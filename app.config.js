@@ -259,6 +259,7 @@ export default {
       "expo-image",
       "expo-sharing",
       "expo-sqlite",
+      "expo-asset",
       [
         // Voice input of species (Notion #291). On-device recognition: iOS
         // SFSpeechRecognizer, Android SpeechRecognizer. Adds RECORD_AUDIO and
