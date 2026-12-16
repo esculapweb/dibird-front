@@ -23,7 +23,7 @@ type MockGesture = {
 // The real Gesture builders hand their callbacks to the native side, which
 // never runs under jest — so record the builders instead and drive the
 // worklets straight from the test. Everything they touch (shared values,
-// runOnJS(setZoomed)) is the component's own real code.
+// scheduleOnRN(setZoomed)) is the component's own real code.
 const mockGestures: MockGesture[] = [];
 
 jest.mock("react-native-gesture-handler", () => {
@@ -55,6 +55,8 @@ jest.mock("react-native-gesture-handler", () => {
       Race: (...gs: unknown[]) => ({ gs }),
     },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+    GestureHandlerRootView: ({ children }: { children: React.ReactNode }) =>
+      children,
   };
 });
 
@@ -137,7 +139,7 @@ const transformOf = (index = 0) => {
 
 // Two things land a frame or more after a gesture callback returns: withTiming
 // (used by `reset()` and the double-tap zoom) needs the frame loop to reach its
-// target, and runOnJS(setZoomed) only gets back to the JS thread on the next
+// target, and scheduleOnRN(setZoomed) only gets back to the JS thread on the next
 // tick. That is why the assertions below poll with waitFor rather than reading
 // straight after the act().
 const pinch = (scale: number) =>

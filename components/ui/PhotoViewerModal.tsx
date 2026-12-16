@@ -10,13 +10,17 @@ import {
   NativeScrollEvent,
 } from "react-native";
 import { Image } from "expo-image";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import IconButton from "./IconButton";
 
@@ -60,7 +64,7 @@ const ZoomableImage = ({
     translateY.value = withTiming(0);
     savedTranslateX.value = 0;
     savedTranslateY.value = 0;
-    runOnJS(onZoomChange)(false);
+    scheduleOnRN(onZoomChange, false);
   };
 
   // Drop the zoom of a photo the user paged away from. This has to read the
@@ -81,7 +85,7 @@ const ZoomableImage = ({
       if (scale.value === 1) {
         reset();
       } else {
-        runOnJS(onZoomChange)(true);
+        scheduleOnRN(onZoomChange, true);
       }
     });
 
@@ -104,7 +108,7 @@ const ZoomableImage = ({
       } else {
         scale.value = withTiming(DOUBLE_TAP_SCALE);
         savedScale.value = DOUBLE_TAP_SCALE;
-        runOnJS(onZoomChange)(true);
+        scheduleOnRN(onZoomChange, true);
       }
     });
 
@@ -191,7 +195,10 @@ const PhotoViewerModal = ({
       statusBarTranslucent
       onRequestClose={handleClose}
     >
-      <View style={styles.backdrop}>
+      {/* On Android a <Modal> is a separate native window outside the app's
+          root GestureHandlerRootView (App.tsx), so gestures inside it are
+          not recognized unless the modal content gets its own root. */}
+      <GestureHandlerRootView style={styles.backdrop}>
         <IconButton
           onPress={handleClose}
           icon="close"
@@ -254,7 +261,7 @@ const PhotoViewerModal = ({
             </Text>
           </View>
         )}
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 };
