@@ -59,12 +59,18 @@ tags:
     visible:
       id: "sort-option-2-checked"
     timeout: 6000
-- tapOn:
-    id: "bottom-sheet-cancel-button"
-    optional: true
-- swipe:
-    direction: DOWN
+# Closed by a tap on the backdrop, not a swipe down: a swipe from the middle
+# of the screen lands on the backdrop rather than the sheet, and on iOS that
+# leaves the sheet open (same as species-from-my-lists.yaml). Here the
+# relaunch below hid it; at the end of the flow it left the sheet over the
+# list, Back never got through, and the final MainScreen check failed (iOS,
+# 2026-12-16).
+- tapOn: "Bottom sheet backdrop"
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: "sort-option-2-checked"
+    timeout: 6000
 
 # ---- and now the part that needs a real restart ----
 - launchApp
@@ -95,9 +101,13 @@ tags:
     visible:
       id: "sort-option-0-checked"
     timeout: 6000
-- swipe:
-    direction: DOWN
+# Backdrop tap, see the first close above.
+- tapOn: "Bottom sheet backdrop"
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: "sort-option-0-checked"
+    timeout: 6000
 - runFlow: common/back.yaml
 # Scroll back up first: MainScreen keeps the offset left by the scrollUntilVisible
 # that reached the section grid, so on return the top of the dashboard sits under

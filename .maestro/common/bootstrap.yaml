@@ -118,10 +118,12 @@ appId: ${APP_ID}
 #
 # It is still quick on a leftover screen, because it accepts any state the steps
 # below know how to handle: MainScreen ("+ Observation", in either language),
-# Welcome, or a pushed screen's "Navigate up" (Android; on iOS a leftover screen
-# has nothing to match, and costs the full wait).
+# Welcome, or a pushed screen's back button: "Navigate up" on Android, "Back"
+# on iOS (the accessibility label of id: BackButton, see back.yaml). Without
+# the iOS label a leftover screen matched nothing and cost the full wait —
+# ~140s on every flow that started from one (2026-12-16).
 - extendedWaitUntil:
-    visible: ".*\\+ (Observation|Наблюдение).*|Navigate up|.*Continue with email.*"
+    visible: ".*\\+ (Observation|Наблюдение).*|Navigate up|Back|.*Continue with email.*"
     timeout: 150000
     optional: true
 - runFlow:

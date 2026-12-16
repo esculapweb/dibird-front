@@ -307,6 +307,21 @@ run_maestro() {
 # Only for a whole-directory Android run: a single explicit flow path has
 # nothing to cascade into, and iOS has no airplane-mode toggle to begin with.
 if [ "$PLATFORM" != "android" ] || [ "$TARGET_PATH" != ".maestro" ]; then
+  # A whole-directory run here is one `maestro test` for every flow, so
+  # run_maestro's per-flow hook lookup finds nothing (it looks for
+  # `common/.maestro.pre.sh`) and the seeds were silently skipped:
+  # moderation-report-block then met the previous run's leftovers — A already
+  # reported, so gone from the feed — and failed on its first step
+  # (iOS batch, 2026-12-16). Seed every flow of this platform up front instead.
+  # Safe for the current hooks: each one seeds data no other flow touches.
+  if [ "$TARGET_PATH" = ".maestro" ]; then
+    for flow in $(grep -lE "^[[:space:]]*-[[:space:]]*$PLATFORM[[:space:]]*$" .maestro/*.yaml | sort); do
+      pre=".maestro/common/$(basename "$flow" .yaml).pre.sh"
+      if [ -f "$pre" ]; then
+        TARGET="$TARGET" bash "$pre" || exit 1
+      fi
+    done
+  fi
   exec_status=0
   run_maestro "$TARGET_PATH" || exec_status=$?
   exit $exec_status

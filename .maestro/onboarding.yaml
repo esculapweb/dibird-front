@@ -76,8 +76,14 @@ tags:
     id: "burger-menu-button"
 - waitForAnimationToEnd
 - tapOn: ".*Settings.*"
-- extendedWaitUntil:
-    visible: ".*Replay onboarding.*"
+# scrollUntilVisible, not a bare wait: the Debug section sits near the bottom
+# of settings and no longer fits on the iPhone 18 Pro / iOS 27.2 simulator
+# (2026-12-16) — a bare wait reported it as missing. The later "landed back on
+# settings" waits need no scroll: settings stays mounted under the onboarding
+# screen and keeps its scroll position.
+- scrollUntilVisible:
+    element: ".*Replay onboarding.*"
+    direction: DOWN
     timeout: 10000
 
 # ---- "Skip" on the first step ----
