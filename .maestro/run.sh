@@ -285,9 +285,17 @@ run_maestro() {
     mkdir -p .maestro/.logs
     local log=".maestro/.logs/$(basename "$flow" .yaml).logcat"
     # ReactNativeJS carries the app's own console output; AndroidRuntime and
-    # ExpoModules catch the crashes that never reach it.
+    # ExpoModules catch the crashes that never reach it. The system's own
+    # lines about the app's process and activity (ActivityManager /
+    # ActivityTaskManager: intent START, Start proc, Killing, Force stopping,
+    # Displayed, died) and the low-memory killer answer the question none of
+    # those can: was the app running at all. account-change-password failed on
+    # 2026-12-17 with the launcher on screen and nothing in the log to say
+    # whether the deep link in common/connect.yaml never started the app or
+    # something killed it. Verbose WindowManager transitions are left out.
     adb -s "$TARGET" logcat -d 2>/dev/null \
-      | grep -E "ReactNativeJS|AndroidRuntime|ExpoModules" > "$log" || true
+      | grep -E "ReactNativeJS|AndroidRuntime|ExpoModules|lmkd|(ActivityManager|ActivityTaskManager).*($APP_ID|exp\+dibird)" \
+      > "$log" || true
     echo "App log: $log ($(wc -l < "$log" | tr -d ' ') lines)" >&2
   fi
 

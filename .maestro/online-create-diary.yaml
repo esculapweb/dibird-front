@@ -22,6 +22,8 @@ tags:
     visible:
       id: "diaries-stat-value"
     timeout: 20000
+# Server truth, not the persisted cache — see common/refresh-dashboard.yaml.
+- runFlow: common/refresh-dashboard.yaml
 - copyTextFrom:
     id: "diaries-stat-value"
 - evalScript: ${output.diaryBaselineCount = maestro.copiedText}

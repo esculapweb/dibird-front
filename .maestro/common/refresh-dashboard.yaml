@@ -1,0 +1,40 @@
+# Pull-to-refresh on MainScreen, for flows that take a baseline from the
+# dashboard stats (observations-stat-value / diaries-stat-value) and compare
+# against it at the end. Run it right before the first copyTextFrom.
+#
+# Without it the baseline can be a number the server no longer has. The stats
+# come from the persisted react-query cache with a 10-minute staleTime, so a
+# relaunch shows whatever the previous flow left there without asking the
+# server. Flows that delete their records from the host, behind the app's back
+# (offline-observation-photo.yaml and onboarding.yaml, in onFlowComplete),
+# leave that cache one record ahead: the next flow copied the stale count, its
+# own delete then invalidated the stat to the server's value, and the final
+# comparison failed (offline-observation-with-offline-place, 2026-12-17 Android
+# batch: baseline "1", server "0"). Refreshing here covers every such source,
+# including a flow that died before it could tidy up in the app.
+#
+# MainScreen's RefreshControl refetches every active query regardless of
+# staleTime. The pause is a plain wait — the spinner is not in the hierarchy —
+# and a round trip to the local backend fits it with room to spare.
+#
+# Expects MainScreen scrolled to the top, which is where bootstrap leaves it.
+#
+# appId is inert here — see common/back.yaml.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "observations-stat-value"
+    timeout: 20000
+- swipe:
+    start: 50%, 35%
+    end: 50%, 80%
+    duration: 600
+- extendedWaitUntil:
+    visible: "__never_rendered__"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "observations-stat-value"
+    timeout: 10000

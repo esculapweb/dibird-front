@@ -20,12 +20,16 @@
 # are listed there, and on any other account this flow fails honestly on its
 # very first step.
 #
-# The flow leaves one observation on the account: step 5 *is* the creation of
-# that first record, and there is nothing here to delete it with (the species
-# is picked from backend data, so the flow doesn't know its name). Neighbouring
-# flows take their own baseline before their checks, so the extra record
-# doesn't bother them; what accumulates is cleared by
-# `.maestro/reset-state.sh`.
+# Step 5 *is* the creation of a first record, and the flow has no way to
+# delete it in the app: the species is picked from backend data, so the flow
+# doesn't know its name. It is deleted from the host instead, by
+# common/new-observation-photo.js: `read` remembers the newest observation id
+# before anything happens, `cleanup` in onFlowComplete deletes everything above
+# it — on failure too, and a no-op when `read` never ran. The record used to be
+# left behind, one per run per platform (id 357575 on the Android account,
+# 2026-12-17). Deleting behind the app's back leaves its dashboard cache one
+# observation ahead; flows that take a baseline from it refresh first, see
+# common/refresh-dashboard.yaml.
 #
 # An unfinished run is dangerous for the whole batch: `restart()` writes the
 # flag to disk, so after a failure halfway through, onboarding would become the
@@ -38,7 +42,17 @@ appId: ${APP_ID}
 tags:
   - ios
   - android
+onFlowComplete:
+  - runScript:
+      file: common/new-observation-photo.js
+      env:
+        ACTION: "cleanup"
 ---
+- runScript:
+    file: common/new-observation-photo.js
+    env:
+      ACTION: "read"
+
 # Location is granted up front — step 4 asks for it itself, and the system
 # dialog on top of the screen would swallow taps. The permission value is
 # spelled differently per platform: Maestro hands it to the OS as is, and iOS

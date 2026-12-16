@@ -29,6 +29,25 @@ appId: ${APP_ID}
     timeout: 120000
     optional: true
 
+# The deep link in connect.yaml can fail to start the app at all: no new process
+# after stopApp + openLink, the Android launcher on screen for the whole wait
+# above, and then the unwind below pressing back on the launcher
+# (account-change-password in the 2026-12-17 Android batch; green on its own
+# rerun). Nothing on screen can recover from that, so connect once more. A
+# single visibility check when the app is up; on a JS start that is merely
+# slower than the wait above, it costs one more cold start, nothing else.
+- runFlow:
+    when:
+      notVisible:
+        id: "toast-container"
+    commands:
+      - runFlow: connect.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "toast-container"
+          timeout: 120000
+          optional: true
+
 # A run that died on the Login form — or a session left there by hand — puts
 # the app inside AuthStack but *past* its root, and the sign-in guard below
 # recognises only Welcome, by its "Continue with email" button. Nothing then

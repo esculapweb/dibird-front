@@ -52,6 +52,8 @@ tags:
 
 # Server truth before anything local exists. Both the "+1 after relogin" proof
 # below and the "back to baseline" cleanup check hang off this number.
+# Server truth, not the persisted cache — see common/refresh-dashboard.yaml.
+- runFlow: common/refresh-dashboard.yaml
 - copyTextFrom:
     id: "diaries-stat-value"
 # maestro.copiedText is clipboard-backed, not a dedicated result slot — stash

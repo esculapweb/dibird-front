@@ -38,6 +38,8 @@ tags:
 
 # Capture the server-truth count now — real proof the delete at the end
 # reached the server, not just that its confirm dialog was tapped.
+# Server truth, not the persisted cache — see common/refresh-dashboard.yaml.
+- runFlow: common/refresh-dashboard.yaml
 - copyTextFrom:
     id: "observations-stat-value"
 # maestro.copiedText is clipboard-backed, not a dedicated result slot —

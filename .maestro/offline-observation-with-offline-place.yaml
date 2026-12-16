@@ -61,6 +61,8 @@ tags:
     visible:
       id: "observations-stat-value"
     timeout: 20000
+# Server truth, not the persisted cache — see common/refresh-dashboard.yaml.
+- runFlow: common/refresh-dashboard.yaml
 - copyTextFrom:
     id: "observations-stat-value"
 - evalScript: ${output.observationBaselineCount = maestro.copiedText}

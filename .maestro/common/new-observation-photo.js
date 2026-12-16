@@ -1,6 +1,8 @@
 // Checks on the backend what became of the observation created by
 // offline-observation-photo.yaml. "New" means an id above the newest one seen
 // at the start of the flow, which needs no marker on the record itself.
+// onboarding.yaml uses only `read` and `cleanup`, to delete the first
+// observation its step 5 creates.
 // ACTION picks what it does:
 //
 //   read    — remembers the account's newest observation id in
