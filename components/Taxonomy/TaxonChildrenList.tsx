@@ -67,6 +67,8 @@ interface TaxonChildrenListProps {
   // switching costs no fetch.
   layout?: SpeciesLayout;
   showCaptions?: boolean;
+  // See ItemsList: only where nothing (a tab bar) sits under the list.
+  bottomInset?: boolean;
 }
 
 const TaxonChildrenList = ({
@@ -91,6 +93,7 @@ const TaxonChildrenList = ({
   speciesSource,
   layout = "list",
   showCaptions = true,
+  bottomInset = false,
 }: TaxonChildrenListProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
@@ -174,6 +177,7 @@ const TaxonChildrenList = ({
   return (
     <ItemsList
       data={items}
+      bottomInset={bottomInset}
       onEndReached={handleLoadMore}
       isLoadingMore={isFetchingNextPage}
       numColumns={isPhotos ? PHOTO_GRID_COLUMNS : 1}

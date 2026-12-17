@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
@@ -104,6 +105,8 @@ const groupByGenus = (descendants: TaxonDescendant[]): GenusSection[] => {
   return sections;
 };
 
+const LIST_PADDING = 8;
+
 const TaxonDescendantsList = ({
   descendants,
   showGroupHeaders = false,
@@ -118,6 +121,7 @@ const TaxonDescendantsList = ({
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<AppStackNavigationProp>();
   const openSpecies = useOpenSpecies();
   const [search, setSearch] = useState("");
@@ -201,6 +205,9 @@ const TaxonDescendantsList = ({
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[
         styles.list,
+        // Nothing sits under this list (the group page has no tab bar), so
+        // its end has to clear the home indicator / navigation bar itself.
+        { paddingBottom: LIST_PADDING + insets.bottom },
         sections.length === 0 && { flexGrow: 1 },
       ]}
       ListHeaderComponent={
@@ -304,7 +311,7 @@ export default TaxonDescendantsList;
 
 const stylesFn = (Colors: ThemeColors) =>
   StyleSheet.create({
-    list: { paddingHorizontal: 12, paddingVertical: 8 },
+    list: { paddingHorizontal: 12, paddingVertical: LIST_PADDING },
     // The same cell geometry as ItemsList's grid — see there.
     gridRow: { flexDirection: "row", marginHorizontal: -GRID_GAP / 2 },
     cell: { padding: GRID_GAP / 2 },

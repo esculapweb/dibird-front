@@ -13,6 +13,10 @@ jest.mock("@expo/vector-icons", () => {
   };
 });
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn() }));
+let mockCompactHeight = false;
+jest.mock("../../../hooks/useIsCompactHeight", () => ({
+  useIsCompactHeight: () => mockCompactHeight,
+}));
 
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
@@ -29,6 +33,7 @@ const mockSetTabsMode = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCompactHeight = false;
 });
 
 it("renders a label for every tab option", async () => {
@@ -65,4 +70,18 @@ it("fires a haptic and switches mode when a tab is pressed", async () => {
 
   expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
   expect(mockSetTabsMode).toHaveBeenCalledWith("unseen");
+});
+
+describe("phone landscape", () => {
+  it("stacks icon, label and count in portrait", async () => {
+    await render(<Tabs tabOptions={TAB_OPTIONS} tabsMode="seen" setTabsMode={mockSetTabsMode} />);
+    expect(screen.getByTestId("tab-seen")).not.toHaveStyle({ flexDirection: "row" });
+  });
+
+  it("puts icon, label and count in one row so the bar takes less height", async () => {
+    mockCompactHeight = true;
+    await render(<Tabs tabOptions={TAB_OPTIONS} tabsMode="seen" setTabsMode={mockSetTabsMode} />);
+    expect(screen.getByTestId("tab-seen")).toHaveStyle({ flexDirection: "row" });
+    expect(screen.getByTestId("tab-all")).toHaveStyle({ flexDirection: "row" });
+  });
 });

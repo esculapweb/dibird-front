@@ -8,6 +8,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../../store/theme-context";
 import EmptyState from "../Empty/EmptyState";
@@ -30,7 +31,15 @@ interface ItemsListProps<T> {
   // A grid instead of rows (the species photo layout). Each item gets an
   // equal-width cell, so renderItem only has to fill the width it is given.
   numColumns?: number;
+  // Pass when nothing sits between the list and the bottom of the screen.
+  // The screen runs under the home indicator / edge-to-edge navigation bar,
+  // so without it the last row stopped under them (landscape, 2026-12-17).
+  // Off by default: a list above a tab bar must not get it — the bar already
+  // clears the inset, and the list would end in an empty gap.
+  bottomInset?: boolean;
 }
+
+const LIST_PADDING = 8;
 
 // Space between grid cells, in both directions.
 export const GRID_GAP = 6;
@@ -48,8 +57,10 @@ const ItemsList = <T,>({
   onRefresh,
   isRefreshing,
   numColumns = 1,
+  bottomInset = false,
 }: ItemsListProps<T>) => {
   const { Colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const isGrid = numColumns > 1;
 
@@ -95,6 +106,7 @@ const ItemsList = <T,>({
         columnWrapperStyle={isGrid ? styles.gridRow : undefined}
         contentContainerStyle={[
           styles.list,
+          bottomInset && { paddingBottom: LIST_PADDING + insets.bottom },
           data.length === 0 && { flexGrow: 1 },
         ]}
         onEndReached={() => {
@@ -148,7 +160,7 @@ const ItemsList = <T,>({
 export default ItemsList;
 
 const styles = StyleSheet.create({
-    list: { paddingHorizontal: 12, paddingVertical: 8 },
+    list: { paddingHorizontal: 12, paddingVertical: LIST_PADDING },
     gridRow: { marginHorizontal: -GRID_GAP / 2 },
     cell: { padding: GRID_GAP / 2 },
   });

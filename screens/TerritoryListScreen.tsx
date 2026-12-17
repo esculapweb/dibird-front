@@ -165,6 +165,7 @@ const TerritoryListScreen = () => {
     <Layout>
       <ItemsList
         data={items}
+        bottomInset
         onEndReached={() => {
           if (hasNextPage && !isFetchingNextPage) fetchNextPage();
         }}

@@ -1,3 +1,8 @@
+// Mutable so a test can put the screen under a home indicator / nav bar.
+let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   initReactI18next: { type: "3rdParty", init: () => {} },
@@ -97,5 +102,27 @@ describe("as a grid", () => {
     expect(
       StyleSheet.flatten(cellOf("row 1").props.style)?.width,
     ).toBeUndefined();
+  });
+});
+
+describe("bottomInset", () => {
+  afterEach(() => {
+    mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+  });
+
+  it("ends the list clear of the home indicator / nav bar when asked", async () => {
+    mockInsets = { top: 0, bottom: 24, left: 0, right: 0 };
+
+    await renderList({ bottomInset: true });
+
+    expect(StyleSheet.flatten(listProps().contentContainerStyle).paddingBottom).toBe(32);
+  });
+
+  it("leaves the inset to a tab bar below the list by default", async () => {
+    mockInsets = { top: 0, bottom: 24, left: 0, right: 0 };
+
+    await renderList();
+
+    expect(StyleSheet.flatten(listProps().contentContainerStyle).paddingBottom).toBeUndefined();
   });
 });

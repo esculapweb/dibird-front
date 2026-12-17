@@ -67,6 +67,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { Dimensions, FlatList } from "react-native";
 import { getAnimatedStyle } from "react-native-reanimated";
 import PhotoViewerModal, { PhotoViewerItem } from "../PhotoViewerModal";
 
@@ -244,6 +245,38 @@ describe("paging", () => {
     });
 
     expect(screen.getByText("1 / 3")).toBeOnTheScreen();
+  });
+
+  // Regression: after a rotation the list kept the offset of the old width
+  // and stopped between two photos, while the counter still named the
+  // current one (iOS landscape sweep, 2026-12-17).
+  it("stays on the same photo when the screen rotates", async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, "scrollToOffset");
+    const portrait = Dimensions.get("window");
+    await renderViewer();
+    await scrollToPage(2);
+    scrollToOffset.mockClear();
+
+    try {
+      await act(async () => {
+        Dimensions.set({
+          window: { ...portrait, width: 874, height: 402 },
+          screen: { ...portrait, width: 874, height: 402 },
+        });
+      });
+
+      expect(pageWidth()).toBe(874);
+      expect(scrollToOffset).toHaveBeenCalledWith({
+        offset: 874 * 2,
+        animated: false,
+      });
+      expect(screen.getByText("3 / 3")).toBeOnTheScreen();
+    } finally {
+      await act(async () => {
+        Dimensions.set({ window: portrait, screen: portrait });
+      });
+      scrollToOffset.mockRestore();
+    }
   });
 });
 

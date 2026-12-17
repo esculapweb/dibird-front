@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { MODAL_SUPPORTED_ORIENTATIONS } from "../../constants/modalOrientations";
 
 import IconButton from "./IconButton";
 
@@ -42,6 +43,7 @@ const ModalWrapper = ({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
@@ -50,9 +52,11 @@ const ModalWrapper = ({
         keyboardVerticalOffset={56}
       >
         {/* Left/right too: in landscape the modal runs to the screen edges and
-            the camera cutout sits at one side, over the list rows. */}
+            the camera cutout sits at one side, over the list rows. Bottom:
+            nothing is pinned under the content, so without it the end of the
+            list stopped under the home indicator / navigation bar. */}
         <SafeAreaView
-          edges={["top", "left", "right"]}
+          edges={["top", "left", "right", "bottom"]}
           style={{ flex: 1, backgroundColor: Colors.backgroundMain }}
         >
           <View style={styles.header}>

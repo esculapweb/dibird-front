@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Modal,
   View,
@@ -23,6 +23,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import IconButton from "./IconButton";
+import { MODAL_SUPPORTED_ORIENTATIONS } from "../../constants/modalOrientations";
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -164,6 +165,7 @@ const PhotoViewerModal = ({
   const { width, height } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoomed, setZoomed] = useState(false);
+  const listRef = useRef<FlatList<PhotoViewerItem>>(null);
 
   useEffect(() => {
     if (visible) {
@@ -171,6 +173,18 @@ const PhotoViewerModal = ({
       setZoomed(false);
     }
   }, [visible, initialIndex]);
+
+  // On rotation the pages are re-laid out at the new width, but the list keeps
+  // its old contentOffset (index × the previous width), so it came to rest
+  // between two photos while the counter and credit still named the current
+  // one. Re-snap to the current page whenever the width changes. currentIndex
+  // is left out of the deps on purpose: paging already moves the offset.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({
+      offset: currentIndex * width,
+      animated: false,
+    });
+  }, [width]);
 
   const handleClose = () => {
     setZoomed(false);
@@ -193,6 +207,7 @@ const PhotoViewerModal = ({
       transparent
       animationType="fade"
       statusBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       onRequestClose={handleClose}
     >
       {/* On Android a <Modal> is a separate native window outside the app's
@@ -220,6 +235,7 @@ const PhotoViewerModal = ({
         )}
 
         <FlatList
+          ref={listRef}
           testID="photo-viewer-list"
           data={photos}
           keyExtractor={(item, i) => `${item.uri}-${i}`}

@@ -161,6 +161,10 @@ jest.mock("../../components/ui/Tabs", () => {
     ),
   };
 });
+let mockCompactHeight = false;
+jest.mock("../../hooks/useIsCompactHeight", () => ({
+  useIsCompactHeight: () => mockCompactHeight,
+}));
 const mockOpenSpecies = jest.fn();
 const mockListScreenCapture = jest.fn();
 jest.mock("../ListScreen", () => ({
@@ -266,6 +270,19 @@ describe("checklist layout switch", () => {
     const stats = await render(<StatScreen />);
     expect(stats.getByTestId("stat-view-list")).toBeOnTheScreen();
     expect(stats.getByTestId("stat-view-photos")).toBeOnTheScreen();
+  });
+
+  it("hands the switch to ListScreen as topEl in phone landscape, to share a row with the chips", async () => {
+    mockCompactHeight = true;
+    try {
+      await renderChecklist();
+      const { topEl, listHeader } = latestProps();
+      expect(listHeader).toBeUndefined();
+      const switchEl = await render(<>{topEl}</>);
+      expect(switchEl.getByTestId("checklist-view-tree")).toBeOnTheScreen();
+    } finally {
+      mockCompactHeight = false;
+    }
   });
 
   it("opens on the tree, group headers and all", async () => {

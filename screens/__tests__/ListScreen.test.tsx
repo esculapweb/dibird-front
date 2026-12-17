@@ -31,8 +31,14 @@ jest.mock("@expo/vector-icons", () => {
   const { View } = require("react-native");
   return { Ionicons: View };
 });
+let mockCompactHeight = false;
+jest.mock("../../hooks/useIsCompactHeight", () => ({
+  useIsCompactHeight: () => mockCompactHeight,
+}));
+// Mutable so a test can put the screen in landscape, next to a side cutout.
+let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("../../components/ui/Layout", () => {
   const { View } = require("react-native");
@@ -117,7 +123,7 @@ jest.mock("../../components/ui/IconsHeader", () => {
   };
 });
 
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { useSyncedFilters } from "../../hooks/useSyncedFilters";
 import { useList } from "../../hooks/useList";
@@ -223,6 +229,45 @@ it("keeps topEl in place while the first page loads, so it doesn't jump", async 
   expect(screen.queryByTestId("items-list")).not.toBeOnTheScreen();
 });
 
+describe("phone landscape", () => {
+  afterEach(() => {
+    mockCompactHeight = false;
+  });
+
+  it("keeps topEl pinned above the list in portrait", async () => {
+    await render(
+      <ListScreen {...defaultProps()} topEl={<Text>view-switch</Text>} />,
+    );
+    expect(
+      within(screen.getByTestId("items-list")).queryByText("view-switch"),
+    ).not.toBeOnTheScreen();
+    expect(screen.getByText("view-switch")).toBeOnTheScreen();
+    expect(screen.queryByTestId("list-controls-row")).not.toBeOnTheScreen();
+  });
+
+  it("moves topEl into the list header so it scrolls away", async () => {
+    mockCompactHeight = true;
+    await render(
+      <ListScreen {...defaultProps()} topEl={<Text>view-switch</Text>} />,
+    );
+    const list = within(screen.getByTestId("items-list"));
+    expect(list.getByTestId("list-controls-row")).toBeOnTheScreen();
+    expect(list.getByText("view-switch")).toBeOnTheScreen();
+    expect(screen.getAllByText("view-switch")).toHaveLength(1);
+  });
+
+  it("keeps the controls pinned while the first page loads, so they don't jump", async () => {
+    mockCompactHeight = true;
+    mockListQuery({ data: undefined, isLoading: true });
+    await render(
+      <ListScreen {...defaultProps()} topEl={<Text>view-switch</Text>} />,
+    );
+    expect(screen.getByTestId("list-controls-row")).toBeOnTheScreen();
+    expect(screen.getByText("view-switch")).toBeOnTheScreen();
+    expect(screen.queryByTestId("items-list")).not.toBeOnTheScreen();
+  });
+});
+
 it("shows an error overlay with retry when the first page fails and there's no data yet", async () => {
   mockListQuery({ data: undefined, isError: true, error: { message: "boom" } });
   await render(<ListScreen {...defaultProps()} />);
@@ -282,6 +327,19 @@ describe("FAB", () => {
   it("is absent when onAdd is not provided", async () => {
     await render(<ListScreen {...defaultProps()} />);
     expect(screen.queryByTestId("list-add-button")).not.toBeOnTheScreen();
+  });
+
+  it("clears the side safe area in landscape", async () => {
+    mockInsets = { top: 0, bottom: 21, left: 62, right: 62 };
+    try {
+      await render(<ListScreen {...defaultProps()} onAdd={jest.fn()} />);
+      expect(screen.getByTestId("list-add-button")).toHaveStyle({
+        right: 82,
+        bottom: 21,
+      });
+    } finally {
+      mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+    }
   });
 });
 

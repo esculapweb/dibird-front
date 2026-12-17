@@ -5,6 +5,7 @@ import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { TabOption } from "../../types";
+import { useIsCompactHeight } from "../../hooks/useIsCompactHeight";
 
 interface TabsProps<T extends string> {
   tabOptions: TabOption<T>[];
@@ -15,16 +16,24 @@ interface TabsProps<T extends string> {
 const Tabs = <T extends string>({ tabOptions, tabsMode, setTabsMode }: TabsProps<T>) => {
   const { Colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const compact = useIsCompactHeight();
   const styles = stylesFn(Colors, insets);
 
+  // In phone landscape the stacked icon / label / count took ~87pt of a ~400pt
+  // screen and left list screens a strip about one row tall, so there the three
+  // sit side by side in a single row.
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, compact && styles.containerCompact]}>
       {tabOptions.map(({ value, icon, iconInactive, labelKey, count }) => {
         const isActive = tabsMode === value;
         return (
           <Pressable
             key={value}
-            style={[styles.tab, isActive && styles.activeTab]}
+            style={[
+              styles.tab,
+              compact && styles.tabCompact,
+              isActive && styles.activeTab,
+            ]}
             testID={`tab-${value}`}
             onPress={() => {
               Haptics.selectionAsync();
@@ -40,7 +49,13 @@ const Tabs = <T extends string>({ tabOptions, tabsMode, setTabsMode }: TabsProps
               {labelKey}
             </Text>
             {count != null && (
-              <View style={[styles.badge, isActive && styles.activeBadge]}>
+              <View
+                style={[
+                  styles.badge,
+                  compact && styles.badgeCompact,
+                  isActive && styles.activeBadge,
+                ]}
+              >
                 <Text
                   style={[styles.badgeText, isActive && styles.activeBadgeText]}
                 >
@@ -66,6 +81,9 @@ const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
       borderTopColor: Colors.tabBorder,
       paddingBottom: Math.max(16, insets.bottom - 8),
     },
+    containerCompact: {
+      paddingBottom: Math.max(4, insets.bottom - 8),
+    },
     tab: {
       flex: 1,
       alignItems: "center",
@@ -75,6 +93,12 @@ const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
       gap: 2,
       borderTopWidth: 2,
       borderTopColor: "transparent",
+    },
+    tabCompact: {
+      flexDirection: "row",
+      paddingTop: 8,
+      paddingBottom: 6,
+      gap: 6,
     },
     activeTab: {
       borderTopColor: Colors.main100,
@@ -96,6 +120,9 @@ const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 5,
+    },
+    badgeCompact: {
+      marginTop: 0,
     },
     activeBadge: {
       backgroundColor: Colors.main300,

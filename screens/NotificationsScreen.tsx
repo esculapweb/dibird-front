@@ -167,6 +167,7 @@ export default function NotificationsScreen() {
     <Layout>
       <ItemsList
         data={items}
+        bottomInset
         renderItem={renderItem}
         keyExtractor={(item) => `notif-${item.id}`}
         onEndReached={() => hasNextPage && fetchNextPage()}

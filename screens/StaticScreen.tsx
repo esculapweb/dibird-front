@@ -4,7 +4,6 @@ import {
 } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import RenderHtml from "react-native-render-html";
-import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
 
@@ -15,7 +14,7 @@ import { htmlBaseStyle, htmlTagsStyles } from "../util/htmlStyles";
 import { htmlRenderers } from "../components/ui/HtmlImage";
 import { StaleTime } from "../constants/staleTime";
 import { useLanguage } from "../store/language-context";
-import { useTheme, ThemeColors } from "../store/theme-context";
+import { useTheme } from "../store/theme-context";
 import { useContentWidth } from "../hooks/useContentWidth";
 
 const H_PAD = 16;
@@ -23,8 +22,7 @@ const H_PAD = 16;
 const StaticScreen = () => {
   const { Colors } = useTheme();
   const width = useContentWidth();
-  const insets = useSafeAreaInsets();
-  const styles = stylesFn(Colors, insets);
+  const styles = stylesFn();
   const { language } = useLanguage();
   const route = useRoute();
   const { t } = useTranslation();
@@ -83,14 +81,15 @@ const StaticScreen = () => {
 
 export default StaticScreen;
 
-const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
+const stylesFn = () =>
   StyleSheet.create({
     base: {
       paddingHorizontal: H_PAD,
       paddingTop: H_PAD,
     },
     content: {
-      paddingBottom: insets.bottom + 24,
+      // The home-indicator / nav-bar inset comes from Layout's spacer.
+      paddingBottom: 24,
     },
     loader: {
       flex: 1,

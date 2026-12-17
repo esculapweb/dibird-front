@@ -25,6 +25,7 @@ import SortSheetContent from "../components/Sort/SortSheetContent";
 import IconsHeader from "../components/ui/IconsHeader";
 import FilterChips from "../components/Filters/FilterChips";
 import { useList } from "../hooks/useList";
+import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
 import ItemsList from "../components/ui/ItemsList";
 import HeaderTitleWithBadge from "../components/ui/HeaderTitleWithBadge";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
@@ -142,7 +143,12 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const styles = stylesFn(Colors, fabBottomOffset + insets.bottom);
+  const isCompactHeight = useIsCompactHeight();
+  const styles = stylesFn(
+    Colors,
+    fabBottomOffset + insets.bottom,
+    FAB_EDGE_OFFSET + insets.right,
+  );
   const resolvedGetItemId = (item: T): string | number =>
     getItemId
       ? getItemId(item)
@@ -417,6 +423,35 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     <ListSkeleton numColumns={numColumns} />
   );
 
+  const chips = hasActiveFilters && (
+    <FilterChips
+      filters={filters}
+      onRemove={removeFilter}
+      onEdit={handleFilterEdit}
+      extraFilters={extraFilters}
+      hints={filterHints}
+      allowed={allowedFilters}
+    />
+  );
+  const controlsInList = isCompactHeight && !isInitialLoading && !renderContent;
+  const controls = isCompactHeight ? (
+    (topEl || chips) && (
+      <View style={styles.controlsRow} testID="list-controls-row">
+        {chips && <View style={styles.controlsChips}>{chips}</View>}
+        {topEl && <View style={styles.controlsTop}>{topEl}</View>}
+      </View>
+    )
+  ) : (
+    <>
+      {/* topEl sits outside the list, so it misses the padding ItemsList's
+          contentContainerStyle gives everything inside it — without this the
+          view switch is pressed flat against the navigation header, unlike the
+          same switch in the checklist's list header. */}
+      {topEl && <View style={styles.topEl}>{topEl}</View>}
+      {chips}
+    </>
+  );
+
   return (
     <Layout
       bottom={
@@ -438,21 +473,12 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
         </>
       }
     >
-      {/* topEl sits outside the list, so it misses the padding ItemsList's
-          contentContainerStyle gives everything inside it — without this the
-          view switch is pressed flat against the navigation header, unlike the
-          same switch in the checklist's list header. */}
-      {topEl && <View style={styles.topEl}>{topEl}</View>}
-      {hasActiveFilters && (
-        <FilterChips
-          filters={filters}
-          onRemove={removeFilter}
-          onEdit={handleFilterEdit}
-          extraFilters={extraFilters}
-          hints={filterHints}
-          allowed={allowedFilters}
-        />
-      )}
+      {/* In portrait the controls stay pinned above the list. In phone
+          landscape they would leave the list a strip about one row tall, so
+          there they share one row and scroll away with the list — though only
+          once it is a list: the skeleton and a custom body (the map) keep them
+          pinned, so they don't jump while the first page loads. */}
+      {!controlsInList && controls}
       {isInitialLoading ? (
         loadingContent
       ) : renderContent ? (
@@ -463,6 +489,8 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
       ) : (
         <ItemsList
           data={items}
+          // A tab bar under the list (bottomEl) already clears the inset.
+          bottomInset={!bottomEl}
           onEndReached={handleLoadMore}
           isLoadingMore={isFetchingNextPage}
           emptyType={emptyType}
@@ -470,7 +498,16 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           noItems={noItems}
-          listHeader={listHeader}
+          listHeader={
+            controlsInList ? (
+              <>
+                {controls}
+                {listHeader}
+              </>
+            ) : (
+              listHeader
+            )
+          }
           onRefresh={handlePullRefresh}
           isRefreshing={isPullRefreshing}
           numColumns={numColumns}
@@ -482,14 +519,26 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
 export default ListScreen;
 
-const stylesFn = (Colors: ThemeColors, fabBottomOffset: number) =>
+// In landscape the side safe area (notch / camera cutout) is ~60pt wide, so a
+// bare 20pt offset left the FAB inside it, against the rounded screen corner.
+const FAB_EDGE_OFFSET = 20;
+
+const stylesFn = (
+  Colors: ThemeColors,
+  fabBottomOffset: number,
+  fabRightOffset: number,
+) =>
   StyleSheet.create({
     topEl: { paddingTop: 8 },
+    controlsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    // The chips scroll sideways on their own, so they give way to topEl.
+    controlsChips: { flexShrink: 1 },
+    controlsTop: { flex: 1, paddingTop: 8 },
     blockSkeleton: { flex: 1 },
     fab: {
       position: "absolute",
       bottom: fabBottomOffset,
-      right: 20,
+      right: fabRightOffset,
       width: 56,
       height: 56,
       borderRadius: 28,

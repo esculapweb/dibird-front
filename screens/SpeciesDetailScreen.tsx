@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import RenderHtml from "react-native-render-html";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { track } from "../services/analytics";
 
@@ -43,6 +44,7 @@ import { htmlRenderers } from "../components/ui/HtmlImage";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { useContentWidth } from "../hooks/useContentWidth";
+import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
 import { useDefaultTerritory } from "../hooks/useDefaultTerritory";
 import { useRequireAuth } from "../hooks/useRequireAuth";
 import { useProfile } from "../store/profile-context";
@@ -60,11 +62,13 @@ const SpeciesDetailScreen = () => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const width = useContentWidth();
+  const isCompactHeight = useIsCompactHeight();
   const { language } = useLanguage();
   const navigation = useNavigation<CatalogNavigationProp>();
   const route = useRoute<CatalogRouteProp<"SpeciesDetail">>();
   const requireAuth = useRequireAuth();
   const { profile, profileLoading, error: profileError } = useProfile();
+  const insets = useSafeAreaInsets();
   const styles = stylesFn(Colors);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [activeSoundId, setActiveSoundId] = useState<number | null>(null);
@@ -429,7 +433,12 @@ const SpeciesDetailScreen = () => {
       bottom={
         <>
           <Pressable
-            style={[styles.fab, { bottom: tabsHeight + 16 }]}
+            // In landscape the side safe area is ~60pt wide; without it the FAB sat
+            // inside it, against the rounded screen corner.
+            style={[
+              styles.fab,
+              { bottom: tabsHeight + 16, right: 20 + insets.right },
+            ]}
             onPress={handleAddObservation}
             testID="add-observation-fab"
           >
@@ -473,8 +482,14 @@ const SpeciesDetailScreen = () => {
               {data.photos.map((photo, i) => (
                 <Pressable
                   key={`${photo.url}-${i}`}
-                  style={styles.photoWrap}
+                  // In phone landscape a 150pt gallery plus the header and
+                  // tabs filled the screen and pushed the tab content below it.
+                  style={[
+                    styles.photoWrap,
+                    isCompactHeight && styles.photoWrapCompact,
+                  ]}
                   onPress={() => setViewerIndex(i)}
+                  testID={`species-photo-${i}`}
                 >
                   <Image
                     source={{ uri: resolveTaxonImage(photo.thumb) ?? undefined }}
@@ -907,7 +922,6 @@ const stylesFn = (Colors: ThemeColors) =>
     header: { paddingHorizontal: 4, marginBottom: 8 },
     fab: {
       position: "absolute",
-      right: 20,
       width: 56,
       height: 56,
       borderRadius: 28,
@@ -929,6 +943,7 @@ const stylesFn = (Colors: ThemeColors) =>
       overflow: "hidden",
       backgroundColor: Colors.imageBg,
     },
+    photoWrapCompact: { width: 100, height: 100 },
     photo: { width: "100%", height: "100%" },
     photoCreditBar: {
       position: "absolute",

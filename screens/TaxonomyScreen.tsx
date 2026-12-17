@@ -200,6 +200,7 @@ const TaxonomyScreen = () => {
     <Layout>
       <TaxonChildrenList
         speciesSource="catalog"
+        bottomInset
         rank={rank}
         parent={
           parentSegment && parentRank

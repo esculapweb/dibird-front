@@ -29,6 +29,7 @@ import { track } from "../services/analytics";
 import { parseDeepLinkParams } from "../util/parseDeepLinkParams";
 import { BottomSheet } from "../services/bottomSheet";
 import { StaleTime } from "../constants/staleTime";
+import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
 import {
   AppStackNavigationProp,
   AppStackRouteProp,
@@ -43,6 +44,7 @@ import {
 
 const StatScreen = () => {
   const { t } = useTranslation();
+  const isCompactHeight = useIsCompactHeight();
   const navigation = useNavigation<AppStackNavigationProp>();
   const openSpecies = useOpenSpecies();
   const route = useRoute<AppStackRouteProp<"Stat" | "Checklist">>();
@@ -485,6 +487,40 @@ const StatScreen = () => {
     onToggleCaptions: speciesView.toggleCaptions,
   };
 
+  const viewSwitch =
+    viewMode === "checklist" ? (
+      <SpeciesViewSwitch
+        options={[
+          {
+            value: "tree",
+            label: t("by_groups"),
+            icon: "git-branch-outline",
+          },
+          { value: "flat", label: t("as_list"), icon: "list-outline" },
+          speciesView.photosOption,
+        ]}
+        value={isPhotos ? "photos" : checklistView}
+        onChange={(next) => {
+          if (next === "photos") {
+            speciesView.changeLayout("photos");
+            return;
+          }
+          speciesView.changeLayout("list");
+          setChecklistView(next);
+        }}
+        testIDPrefix="checklist-view"
+        {...viewSwitchProps}
+      />
+    ) : (
+      <SpeciesViewSwitch
+        options={speciesView.options}
+        value={speciesView.layout}
+        onChange={speciesView.changeLayout}
+        testIDPrefix="stat-view"
+        {...viewSwitchProps}
+      />
+    );
+
   return (
     <>
       <ListScreen
@@ -515,40 +551,10 @@ const StatScreen = () => {
         }}
         customHeaderBadge={customHeaderBadge}
         onFirstPageData={handleFirstPageData}
-        listHeader={
-          viewMode === "checklist" ? (
-            <SpeciesViewSwitch
-              options={[
-                {
-                  value: "tree",
-                  label: t("by_groups"),
-                  icon: "git-branch-outline",
-                },
-                { value: "flat", label: t("as_list"), icon: "list-outline" },
-                speciesView.photosOption,
-              ]}
-              value={isPhotos ? "photos" : checklistView}
-              onChange={(next) => {
-                if (next === "photos") {
-                  speciesView.changeLayout("photos");
-                  return;
-                }
-                speciesView.changeLayout("list");
-                setChecklistView(next);
-              }}
-              testIDPrefix="checklist-view"
-              {...viewSwitchProps}
-            />
-          ) : (
-            <SpeciesViewSwitch
-              options={speciesView.options}
-              value={speciesView.layout}
-              onChange={speciesView.changeLayout}
-              testIDPrefix="stat-view"
-              {...viewSwitchProps}
-            />
-          )
-        }
+        // In phone landscape ListScreen puts topEl in one row with the filter
+        // chips; the switch moves there so it doesn't take a row of its own.
+        listHeader={isCompactHeight ? undefined : viewSwitch}
+        topEl={isCompactHeight ? viewSwitch : undefined}
         bottomEl={
           <Tabs
             tabOptions={tabOptions}
