@@ -61,8 +61,11 @@ tags:
     visible:
       id: "observations-stat-value"
     timeout: 20000
-# Server truth, not the persisted cache — see common/refresh-dashboard.yaml.
-- runFlow: common/refresh-dashboard.yaml
+# Server truth, not the persisted cache — see common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "observations-stat-value"
 - copyTextFrom:
     id: "observations-stat-value"
 - evalScript: ${output.observationBaselineCount = maestro.copiedText}
@@ -81,6 +84,11 @@ tags:
     visible:
       id: "list-header-badge-count"
     timeout: 10000
+# Server truth, not the persisted cache — see common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
 - copyTextFrom:
     id: "list-header-badge-count"
 - evalScript: ${output.placeBaselineCount = maestro.copiedText}

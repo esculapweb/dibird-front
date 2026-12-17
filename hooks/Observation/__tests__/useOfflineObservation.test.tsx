@@ -177,6 +177,8 @@ describe("useCreateObservation", () => {
     expect(api.post).toHaveBeenCalledWith("/myapi/observation2/", {
       diary: null,
       client_request_id: "client-request-id",
+      // The device clock at save time; its value is covered by clientTime's own test.
+      client_time: expect.stringMatching(/^\d{2}:\d{2}:00$/),
     });
     expect(observationRepository.createLocal).not.toHaveBeenCalled();
   });

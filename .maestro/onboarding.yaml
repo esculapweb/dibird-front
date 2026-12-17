@@ -29,7 +29,7 @@
 # left behind, one per run per platform (id 357575 on the Android account,
 # 2026-12-17). Deleting behind the app's back leaves its dashboard cache one
 # observation ahead; flows that take a baseline from it refresh first, see
-# common/refresh-dashboard.yaml.
+# common/pull-to-refresh.yaml.
 #
 # An unfinished run is dangerous for the whole batch: `restart()` writes the
 # flag to disk, so after a failure halfway through, onboarding would become the

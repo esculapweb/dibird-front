@@ -10,6 +10,7 @@ import { isConnected } from "../../services/sync/networkStatus";
 import { cachedRead } from "../../services/cacheFallback";
 import { track } from "../../services/analytics";
 import { markFirstObservationTracked } from "../../util/storageHelper";
+import { clientTime } from "../../util/timeHelpers";
 import { runObservationSync } from "../../services/sync/observationSync";
 import * as observationRepository from "../repositories/observationRepository";
 import * as diaryRepository from "../repositories/diaryRepository";
@@ -209,6 +210,7 @@ export const useCreateObservation = () => {
           const res = await api.post(OBSERVATION_URL, {
             ...resolvedPayload,
             client_request_id: clientRequestId,
+            client_time: clientTime(),
           });
           observationRepository.upsertFromServer(res.data);
           return res.data;

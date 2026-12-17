@@ -20,6 +20,7 @@ import {
   PlaceDropdownItem,
 } from "../../types";
 import { track } from "../../services/analytics";
+import { clientTime } from "../../util/timeHelpers";
 
 const DIARY_URL = "/myapi/diary2/";
 
@@ -147,6 +148,7 @@ export const useCreateDiary = () => {
           const res = await api.post(DIARY_URL, {
             ...payload,
             client_request_id: clientRequestId,
+            client_time: clientTime(),
           });
           diaryRepository.upsertFromServer(res.data);
           return res.data;

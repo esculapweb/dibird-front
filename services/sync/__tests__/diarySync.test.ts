@@ -70,16 +70,22 @@ describe("create", () => {
   it("posts, replaces local with the server row, invalidates caches, and wakes observation sync", async () => {
     claimNextMutation
       .mockReturnValueOnce(
-        mutation({ op: "create", localId: -1, data: { territory: 5 }, clientRequestId: "r1" }),
+        mutation(
+          { op: "create", localId: -1, data: { territory: 5 }, clientRequestId: "r1" },
+          // Saved at 22:30 (jest runs in UTC), synced whenever this test runs.
+          { createdAt: Date.UTC(2026, 11, 16, 22, 30) },
+        ),
       )
       .mockReturnValueOnce(null);
     apiPost.mockResolvedValueOnce({ data: { id: 55, territory: 5 } });
 
     await runDiarySync();
 
+    // client_time is the save moment, not the sync moment (see clientTime).
     expect(apiPost).toHaveBeenCalledWith("/myapi/diary2/", {
       territory: 5,
       client_request_id: "r1",
+      client_time: "22:30:00",
     });
     expect(replaceLocalWithServer).toHaveBeenCalledWith(-1, { id: 55, territory: 5 });
     expect(queryClient.invalidateQueries).toHaveBeenCalled();

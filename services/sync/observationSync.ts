@@ -9,6 +9,7 @@ import { deleteLocalPhotos } from "../../util/photoFiles";
 import { isConnected } from "./networkStatus";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
+import { clientTime } from "../../util/timeHelpers";
 
 const OBSERVATION_URL = "/myapi/observation2/";
 
@@ -205,6 +206,8 @@ const runObservationSyncInternal = async () => {
         const res = await api.post(OBSERVATION_URL, {
           ...payload.data,
           client_request_id: payload.clientRequestId,
+          // The save moment, not now — see clientTime.
+          client_time: clientTime(mutation.createdAt),
         });
         observationRepository.replaceLocalWithServer(payload.localId, res.data);
         // The observation now has a real server id, which is the only thing

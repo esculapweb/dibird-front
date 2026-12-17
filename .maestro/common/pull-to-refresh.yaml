@@ -1,0 +1,53 @@
+# Pull-to-refresh on the current screen, for flows that take a baseline from a
+# server-side count and compare against it at the end. Run it right before the
+# copyTextFrom that takes the baseline. ANCHOR_ID is the element to wait for
+# before and after the pull — the count itself:
+#  - MainScreen: "observations-stat-value" (the dashboard stats; the diaries
+#    stat lives in the same response);
+#  - a ListScreen (Places, …): "list-header-badge-count".
+#
+# Without it the baseline can be a number the server no longer has. Both come
+# from the persisted react-query cache (dashboard staleTime 10 minutes, place
+# list 5), so a relaunch or a revisit shows whatever was cached without asking
+# the server. Flows that change the account from the host, behind the app's
+# back, leave that cache out of date:
+#  - offline-observation-photo.yaml and onboarding.yaml delete the observation
+#    they created in onFlowComplete: the next flow copied a stale "1" as its
+#    baseline, its own delete then invalidated the stat to the server's "0",
+#    and the final comparison failed (offline-observation-with-offline-place,
+#    2026-12-17 Android batch);
+#  - online-nearby-place.yaml clears leftover places at its GPS fix before it
+#    starts (common/clear-places-at-fix.js). Its own place create invalidates
+#    the list — unless the flow dies before reaching it, and then the place
+#    list is cached with places the server no longer has.
+# Refreshing at the consumer covers every such source, including a flow that
+# died before it could tidy up in the app.
+#
+# Both screens' RefreshControl refetch regardless of staleTime (MainScreen:
+# every active query; ListScreen: its own list). The pause is a plain wait —
+# the spinner is not in the hierarchy — and a round trip to the local backend
+# fits it with room to spare.
+#
+# Expects the screen scrolled to the top: a pull from the middle of a list
+# only scrolls it. That is where bootstrap leaves MainScreen and where a list
+# opens.
+#
+# appId is inert here — see common/back.yaml.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: ${ANCHOR_ID}
+    timeout: 20000
+- swipe:
+    start: 50%, 35%
+    end: 50%, 80%
+    duration: 600
+- extendedWaitUntil:
+    visible: "__never_rendered__"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: ${ANCHOR_ID}
+    timeout: 10000

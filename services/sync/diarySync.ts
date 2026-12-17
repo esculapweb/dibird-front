@@ -7,6 +7,7 @@ import { isConnected } from "./networkStatus";
 import { runObservationSync } from "./observationSync";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
+import { clientTime } from "../../util/timeHelpers";
 
 const DIARY_URL = "/myapi/diary2/";
 
@@ -119,6 +120,8 @@ const runDiarySyncInternal = async () => {
         const res = await api.post(DIARY_URL, {
           ...payload.data,
           client_request_id: payload.clientRequestId,
+          // The save moment, not now — see clientTime.
+          client_time: clientTime(mutation.createdAt),
         });
         diaryRepository.replaceLocalWithServer(payload.localId, res.data);
         invalidateDiaryQueries(payload.localId, res.data.id);

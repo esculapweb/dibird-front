@@ -207,6 +207,8 @@ describe("useCreateDiary", () => {
     expect(api.post).toHaveBeenCalledWith("/myapi/diary2/", {
       name: "New diary",
       client_request_id: "client-request-id",
+      // The device clock at save time; its value is covered by clientTime's own test.
+      client_time: expect.stringMatching(/^\d{2}:\d{2}:00$/),
     });
     expect(diaryRepository.upsertFromServer).toHaveBeenCalledWith({ id: 5, name: "New diary" });
     expect(diaryRepository.createLocal).not.toHaveBeenCalled();
