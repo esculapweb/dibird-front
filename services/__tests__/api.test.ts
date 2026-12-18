@@ -227,12 +227,10 @@ describe("response interceptor: 401 handling", () => {
     setOnUnauthorized(onUnauthorized);
     const cfg = config({ _tokenUsed: "shared-token" });
 
-    // The 401 branch's own promise never settles (`return new Promise(() =>
-    // {})`, by design — see api.ts) once it decides to force a logout, so
-    // it's deliberately not awaited here; just let the internal
-    // clearTokens()/onUnauthorizedCallback() chain run to completion.
-    void responseError(error401(cfg));
-    await flush();
+    // Rejects with LOGGED_OUT once the forced logout has run — it used to
+    // never settle, which froze every awaiting caller (the sync queues'
+    // inFlight locks included) for the rest of the session.
+    await expect(responseError(error401(cfg))).rejects.toMatchObject({ code: "LOGGED_OUT" });
 
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("access");
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("refresh");
@@ -249,11 +247,15 @@ describe("response interceptor: 401 handling", () => {
     const cfg1 = config({ url: "/myapi/a/", _tokenUsed: "shared-token" });
     const cfg2 = config({ url: "/myapi/b/", _tokenUsed: "shared-token" });
 
-    void responseError(error401(cfg1));
-    void responseError(error401(cfg2));
-    await flush();
+    const results = await Promise.allSettled([
+      responseError(error401(cfg1)),
+      responseError(error401(cfg2)),
+    ]);
 
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    results.forEach((r) =>
+      expect(r).toMatchObject({ status: "rejected", reason: { code: "LOGGED_OUT" } }),
+    );
   });
 
   it("does not enter the refresh branch for the refresh/logout endpoints themselves", async () => {

@@ -6,7 +6,7 @@ import i18n from "./i18n";
 import { Config } from "../constants/config";
 import { notifyTokenUpdate } from "./authService";
 import { AppError } from "../types";
-import { normalizeApiError, toUIError } from "./errors";
+import { loggedOutError, normalizeApiError, toUIError } from "./errors";
 import { isConnected } from "./sync/networkStatus";
 
 let onUnauthorizedCallback: (() => void) | null = null;
@@ -215,9 +215,7 @@ api.interceptors.response.use(
 
     if (is401) {
       if (isLoggingOut) {
-        return Promise.reject(
-          Object.assign(new Error("Logged out"), { code: "LOGGED_OUT" }),
-        );
+        return Promise.reject(loggedOutError());
       }
       originalRequest._retry = true;
 
@@ -269,7 +267,12 @@ api.interceptors.response.use(
               });
             }
           }
-          return new Promise(() => {});
+          // Rejects rather than hanging forever, as it once did: a promise
+          // that never settles kept every awaiting caller stuck for the rest
+          // of the session — the sync passes' inFlight lock included, which
+          // froze their whole queue. Callers recognize it via
+          // isLoggedOutError (no toast, mutation left pending).
+          return Promise.reject(loggedOutError());
         }
         reportToSentry(refreshError);
         return Promise.reject(createTranslatedError(refreshError));

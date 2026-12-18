@@ -154,7 +154,9 @@ describe("claimNextMutation", () => {
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(repo.claimNextMutation()).toBeNull();
-    expect(queued()).toHaveLength(0);
+    // Claimed rows stay in the queue until the sync acks them — see
+    // mutationQueue.ts.
+    expect(queued().map((m) => m.status)).toEqual(["inflight", "inflight"]);
   });
 });
 
@@ -180,12 +182,7 @@ describe("requeueFailedMutation", () => {
     const [pending] = photosOf(OBSERVATION_ID);
     const mutation = repo.claimNextMutation()!;
 
-    repo.requeueFailedMutation(
-      mutation.payload as never,
-      mutation.createdAt,
-      mutation.attempts,
-      "Photo limit reached",
-    );
+    repo.requeueFailedMutation(mutation.id, mutation.payload as never, "Photo limit reached");
 
     expect(photoRows()[0].status).toBe("error");
     expect(queued()[0].status).toBe("error");

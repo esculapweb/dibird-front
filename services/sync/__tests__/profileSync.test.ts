@@ -73,6 +73,15 @@ describe("pushPending", () => {
     expect(resolveMutation).not.toHaveBeenCalled();
   });
 
+  it("on a forced logout: leaves the mutation pending for the next session", async () => {
+    getPendingMutations.mockReturnValue([{ id: 1, payload: { first_name: "Jane" } }]);
+    (updateMyProfile as jest.Mock).mockRejectedValueOnce({ code: "LOGGED_OUT", message: "Logged out" });
+
+    await expect(runProfileSync()).resolves.toBeUndefined();
+
+    expect(failMutation).not.toHaveBeenCalled();
+  });
+
   it("on a real (non-network) error: fails the mutation and rethrows", async () => {
     getPendingMutations.mockReturnValue([{ id: 1, payload: { first_name: "Jane" } }]);
     (updateMyProfile as jest.Mock).mockRejectedValueOnce({

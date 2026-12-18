@@ -14,6 +14,8 @@ jest.mock("../../../hooks/repositories/observationRepository", () => ({
 }));
 jest.mock("../../../hooks/repositories/observationPhotoRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   getPhotoRow: jest.fn(),
   resolveUpload: jest.fn(() => "file:///a.jpg"),
   resolveDelete: jest.fn(),
@@ -27,6 +29,7 @@ jest.mock("../../../util/photoFiles", () => ({
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
+  waitForNetworkState: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../../../util/invalidationMap", () => ({
   INVALIDATION_MAP: { Observation: { update: [["Observations"]] } },
@@ -53,6 +56,7 @@ const discardPhoto = photoRepository.discardPhoto as jest.Mock;
 const restorePhoto = photoRepository.restorePhoto as jest.Mock;
 const requeuePendingMutation = photoRepository.requeuePendingMutation as jest.Mock;
 const requeueFailedMutation = photoRepository.requeueFailedMutation as jest.Mock;
+const completeMutation = photoRepository.completeMutation as jest.Mock;
 const resolveObservationId = observationRepository.resolveObservationId as jest.Mock;
 const upload = uploadObservationPhoto as jest.Mock;
 const remove = deleteObservationPhoto as jest.Mock;
@@ -68,6 +72,7 @@ afterEach(() => {
 });
 
 const mutation = (payload: unknown) => ({
+  id: 7,
   payload,
   createdAt: 1000,
   attempts: 0,
@@ -114,6 +119,7 @@ describe("upload", () => {
 
     expect(upload).toHaveBeenCalledWith(55, "file:///a.jpg", 0, "req-1");
     expect(resolveUpload).toHaveBeenCalledWith(-10, [-1, 55], expect.objectContaining({ id: 900 }));
+    expect(completeMutation).toHaveBeenCalledWith(7);
     expect(deleteLocalPhoto).toHaveBeenCalledWith("file:///a.jpg");
   });
 
@@ -126,11 +132,7 @@ describe("upload", () => {
     await runObservationPhotoSync();
 
     expect(upload).not.toHaveBeenCalled();
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ op: "upload" }),
-      1000,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(7);
   });
 
   it("discards a photo whose observation can never resolve", async () => {
@@ -171,9 +173,8 @@ describe("upload", () => {
     await runObservationPhotoSync();
 
     expect(requeueFailedMutation).toHaveBeenCalledWith(
+      7,
       expect.objectContaining({ op: "upload" }),
-      1000,
-      0,
       "Photo limit reached",
     );
     // The file stays: the user can retry it.
@@ -188,6 +189,7 @@ describe("upload", () => {
 
     expect(upload).not.toHaveBeenCalled();
     expect(requeueFailedMutation).not.toHaveBeenCalled();
+    expect(completeMutation).toHaveBeenCalledWith(7);
   });
 });
 
@@ -202,6 +204,7 @@ describe("delete", () => {
 
     expect(remove).toHaveBeenCalledWith(900);
     expect(resolveDelete).toHaveBeenCalledWith(-11);
+    expect(completeMutation).toHaveBeenCalledWith(7);
   });
 
   it("treats a 404 as success — the photo is already gone, which is the point", async () => {
@@ -214,6 +217,7 @@ describe("delete", () => {
 
     expect(resolveDelete).toHaveBeenCalledWith(-11);
     expect(requeueFailedMutation).not.toHaveBeenCalled();
+    expect(completeMutation).toHaveBeenCalledWith(7);
   });
 
   it("puts the photo back into the strip when the deletion really failed", async () => {

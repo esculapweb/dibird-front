@@ -1,8 +1,9 @@
 import api from "../api";
 import { AppError } from "../../types";
+import { isLoggedOutError } from "../errors";
 import * as notificationRepository from "../../hooks/repositories/notificationRepository";
 import { NotificationMutationPayload } from "../../hooks/repositories/notificationRepository";
-import { isConnected } from "./networkStatus";
+import { isConnected, waitForNetworkState } from "./networkStatus";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
 
 const NOTIFICATIONS_READ_URL = "/myapi/notifications/read/";
@@ -62,6 +63,9 @@ export const runNotificationSync = (): Promise<void> => {
 };
 
 const runNotificationSyncInternal = async () => {
+  notificationRepository.recoverInflightMutations();
+  // See waitForNetworkState: an offline cold start must not send anything.
+  await waitForNetworkState();
   if (!isConnected()) return;
 
   for (;;) {
@@ -73,11 +77,18 @@ const runNotificationSyncInternal = async () => {
     try {
       const body = payload.op === "markAll" ? { all: true } : { ids: payload.ids };
       await api.post(NOTIFICATIONS_READ_URL, body);
+      notificationRepository.completeMutation(mutation.id);
       retryDelayMs = RETRY_BASE_MS;
     } catch (e) {
       const error = e as AppError;
+      if (isLoggedOutError(error)) {
+        // Forced logout mid-pass (services/api.ts): keep everything for the
+        // next session, and no retry timer — nothing can sync while signed out.
+        notificationRepository.requeuePendingMutation(mutation.id);
+        return;
+      }
       if (error.isNetworkError || error.isTimeout) {
-        notificationRepository.requeuePendingMutation(payload, mutation.createdAt, mutation.attempts);
+        notificationRepository.requeuePendingMutation(mutation.id);
         scheduleRetry();
         invalidateNotificationQueries();
         return;
@@ -86,6 +97,7 @@ const runNotificationSyncInternal = async () => {
       // retry — the local overlay already shows it as read, so drop it
       // rather than keeping a mutation queue around with no error UI to
       // surface it against (unlike diary/observation/place).
+      notificationRepository.completeMutation(mutation.id);
       retryDelayMs = RETRY_BASE_MS;
     }
   }

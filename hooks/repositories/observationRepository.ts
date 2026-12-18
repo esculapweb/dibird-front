@@ -4,6 +4,7 @@ import { db } from "../../services/db/client";
 import { mutationQueueTable, observationTable } from "../../services/db/schema";
 import { territoryDataFor, ownerFromProfile } from "./shared";
 import * as observationPhotoRepository from "./observationPhotoRepository";
+import * as mutationQueue from "./mutationQueue";
 import {
   DiaryObservationItem,
   ObservationFormData,
@@ -16,7 +17,8 @@ import {
 } from "../../types";
 
 type ObservationRow = typeof observationTable.$inferSelect;
-export type MutationRow = typeof mutationQueueTable.$inferSelect;
+type MutationRow = mutationQueue.MutationRow;
+export type { MutationRow };
 
 export type ObservationMutationPayload =
   | { op: "create"; localId: number; data: ObservationFormData; clientRequestId: string }
@@ -113,6 +115,18 @@ const withPendingPhotos = (
   if (pending.length === 0) return merged;
 
   return { ...merged, photos: [...(item.photos ?? []), ...pending] };
+};
+
+// Same alias redirect as placeRepository.toServerId — a temp id whose create
+// has already synced maps to the real id, so an edit/delete from a screen still
+// holding the temp id reaches the real observation instead of PATCH/DELETE on -123.
+export const toServerId = (id: number): number => {
+  if (id > 0) return id;
+  const row = db.select().from(observationTable).where(eq(observationTable.id, id)).all()[0];
+  const realId = (row?.data as ObservationItem | undefined)?.id;
+  return row && row.op == null && row.status === "synced" && realId != null && realId > 0
+    ? realId
+    : id;
 };
 
 export const upsertFromServer = (item: ObservationItem) => {
@@ -280,12 +294,13 @@ export const createLocal = (
   createLocalMany([{ payload, extras, clientRequestId }], profile)[0];
 
 export const updateLocal = (
-  id: number,
+  rawId: number,
   payload: ObservationFormData,
   currentItem: ObservationItem | null,
   extras: SynthesizeExtras,
   profile: Profile | null | undefined,
 ): ObservationItem => {
+  const id = toServerId(rawId);
   const existingRow = db
     .select()
     .from(observationTable)
@@ -294,7 +309,11 @@ export const updateLocal = (
 
   const isUnsyncedDraft = id < 0 && existingRow?.op === "create" && existingRow.status !== "synced";
 
-  const base = currentItem ?? (existingRow ? (existingRow.data as ObservationItem) : null);
+  // A caller's currentItem was read under the alias, so for a redirected id
+  // the real row is the fresher base.
+  const base =
+    (id === rawId ? currentItem : null) ??
+    (existingRow ? (existingRow.data as ObservationItem) : currentItem);
   const merged = synthesize(id, base, payload, extras, profile);
 
   if (isUnsyncedDraft) {
@@ -364,7 +383,8 @@ export const updateLocal = (
   return merged;
 };
 
-export const deleteLocal = (id: number): void => {
+export const deleteLocal = (rawId: number): void => {
+  const id = toServerId(rawId);
   const existingRow = db
     .select()
     .from(observationTable)
@@ -498,70 +518,20 @@ export const removeLocal = (id: number): string[] => {
   return orphanedFiles;
 };
 
-// Atomically dequeues the single oldest pending mutation (select+delete in one
-// transaction) instead of just reading it. A plain read-then-later-delete left
-// a window where two overlapping sync passes (the reconnect listener, the
-// focus-effect retries, app-foreground — several independent triggers can
-// legitimately fire close together) could both read the same still-pending
-// "create" and each POST it, creating duplicates on the server. Claiming one
-// row at a time, atomically, means a second pass simply finds nothing left to
-// claim for that mutation, no matter how the two calls interleave — this is
-// the actual data-layer guarantee; the in-flight lock in observationSync.ts is
-// just a (redundant but cheap) fast path on top of it.
+// Claim/ack lifecycle shared by every synced queue — see mutationQueue.ts.
+export const recoverInflightMutations = () => mutationQueue.recoverInflightMutations("observation");
+
 export const claimNextMutation = (): MutationRow | null =>
+  mutationQueue.claimNextMutation("observation");
+
+export const completeMutation = (mutationId: number) => mutationQueue.completeMutation(mutationId);
+
+export const requeuePendingMutation = (mutationId: number) =>
+  mutationQueue.releaseMutation(mutationId);
+
+export const requeueFailedMutation = (mutationId: number, localId: number, message: string) => {
   db.transaction((tx) => {
-    const [row] = tx
-      .select()
-      .from(mutationQueueTable)
-      .where(
-        and(
-          eq(mutationQueueTable.entity, "observation"),
-          eq(mutationQueueTable.status, "pending"),
-        ),
-      )
-      .orderBy(asc(mutationQueueTable.createdAt))
-      .limit(1)
-      .all();
-
-    if (!row) return null;
-
-    tx.delete(mutationQueueTable).where(eq(mutationQueueTable.id, row.id)).run();
-    return row;
-  });
-
-// Puts a claimed mutation back after a network/timeout failure so it's retried
-// later, preserving its original ordering and attempt count.
-export const requeuePendingMutation = (
-  payload: ObservationMutationPayload,
-  createdAt: number,
-  attempts: number,
-) => {
-  db.insert(mutationQueueTable)
-    .values({ entity: "observation", payload, createdAt, attempts, status: "pending" })
-    .run();
-};
-
-// Re-inserts a claimed mutation as failed after a real (non-network) error —
-// the original row is already gone (claimed), so this recreates it in the
-// "error" state rather than updating it in place.
-export const requeueFailedMutation = (
-  payload: ObservationMutationPayload,
-  createdAt: number,
-  attempts: number,
-  localId: number,
-  message: string,
-) => {
-  db.transaction((tx) => {
-    tx.insert(mutationQueueTable)
-      .values({
-        entity: "observation",
-        payload,
-        createdAt,
-        attempts: attempts + 1,
-        status: "error",
-        lastError: message,
-      })
-      .run();
+    mutationQueue.failMutation(mutationId, message, tx);
 
     tx.update(observationTable)
       .set({ status: "error", lastError: message })

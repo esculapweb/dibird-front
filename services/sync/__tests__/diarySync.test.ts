@@ -7,6 +7,8 @@ jest.mock("../../queryClient", () => ({
 }));
 jest.mock("../../../hooks/repositories/diaryRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   replaceLocalWithServer: jest.fn(),
   upsertFromServer: jest.fn(),
   removeLocal: jest.fn(),
@@ -18,6 +20,7 @@ jest.mock("../../../hooks/repositories/placeRepository", () => ({
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
+  waitForNetworkState: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../observationSync", () => ({
   runObservationSync: jest.fn(),
@@ -52,7 +55,9 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+// id mirrors createdAt so a test can tell its mutations apart by either.
 const mutation = (payload: unknown, overrides: Partial<{ createdAt: number; attempts: number }> = {}) => ({
+  id: overrides.createdAt ?? 1,
   payload,
   createdAt: overrides.createdAt ?? 1,
   attempts: overrides.attempts ?? 0,
@@ -122,11 +127,7 @@ describe("create", () => {
 
     expect(apiPost).not.toHaveBeenCalled();
     expect(claimNextMutation).toHaveBeenCalledTimes(2);
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
   });
 
   it("fails outright a mutation whose parent place was discarded before it ever synced", async () => {
@@ -140,13 +141,7 @@ describe("create", () => {
     await runDiarySync();
 
     expect(apiPost).not.toHaveBeenCalled();
-    expect(requeueFailedMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-      -1,
-      "Parent place could not be synced",
-    );
+    expect(requeueFailedMutation).toHaveBeenCalledWith(1, -1, "Parent place could not be synced");
     expect(queryClient.invalidateQueries).toHaveBeenCalled();
   });
 });
@@ -188,11 +183,7 @@ describe("failure handling", () => {
 
     await runDiarySync();
 
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
     expect(requeueFailedMutation).not.toHaveBeenCalled();
     expect(claimNextMutation).toHaveBeenCalledTimes(1);
   });
@@ -212,13 +203,7 @@ describe("failure handling", () => {
 
     await runDiarySync();
 
-    expect(requeueFailedMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-      -1,
-      "Validation error",
-    );
+    expect(requeueFailedMutation).toHaveBeenCalledWith(1, -1, "Validation error");
     expect(replaceLocalWithServer).toHaveBeenCalledWith(-2, { id: 60 });
     expect(claimNextMutation).toHaveBeenCalledTimes(3);
   });
@@ -240,7 +225,11 @@ describe("concurrency", () => {
 
     const first = runDiarySync();
     const second = runDiarySync();
+    // The pass claims only after awaiting waitForNetworkState.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(apiPost).toHaveBeenCalledTimes(1);
 
+    expect(second).toBe(first);
     expect(claimNextMutation).toHaveBeenCalledTimes(1);
 
     resolvePost({ data: { id: 1 } });

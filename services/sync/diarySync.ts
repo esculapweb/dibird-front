@@ -1,9 +1,10 @@
 import api from "../api";
 import { AppError } from "../../types";
+import { isLoggedOutError } from "../errors";
 import * as diaryRepository from "../../hooks/repositories/diaryRepository";
 import { DiaryMutationPayload } from "../../hooks/repositories/diaryRepository";
 import * as placeRepository from "../../hooks/repositories/placeRepository";
-import { isConnected } from "./networkStatus";
+import { isConnected, waitForNetworkState } from "./networkStatus";
 import { runObservationSync } from "./observationSync";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
@@ -73,13 +74,16 @@ export const runDiarySync = (): Promise<void> => {
 };
 
 const runDiarySyncInternal = async () => {
+  diaryRepository.recoverInflightMutations();
+  // See waitForNetworkState: an offline cold start must not send anything.
+  await waitForNetworkState();
   if (!isConnected()) return;
 
   // See observationSync.ts's equivalent `deferred` array for the full
   // reasoning: holding a not-yet-ready mutation here instead of stopping the
   // whole pass lets other, independent diary mutations in the same batch
   // still go through this pass instead of being blocked behind it.
-  const deferred: { payload: DiaryMutationPayload; createdAt: number; attempts: number }[] = [];
+  const deferred: number[] = [];
 
   for (;;) {
     const mutation = diaryRepository.claimNextMutation();
@@ -98,9 +102,7 @@ const runDiarySyncInternal = async () => {
         if (resolved == null) {
           retryDelayMs = RETRY_BASE_MS;
           diaryRepository.requeueFailedMutation(
-            payload,
-            mutation.createdAt,
-            mutation.attempts,
+            mutation.id,
             payload.localId,
             "Parent place could not be synced",
           );
@@ -108,7 +110,7 @@ const runDiarySyncInternal = async () => {
           continue;
         }
         if (resolved < 0) {
-          deferred.push({ payload, createdAt: mutation.createdAt, attempts: mutation.attempts });
+          deferred.push(mutation.id);
           continue;
         }
         payload.data = { ...payload.data, place: resolved };
@@ -124,6 +126,7 @@ const runDiarySyncInternal = async () => {
           client_time: clientTime(mutation.createdAt),
         });
         diaryRepository.replaceLocalWithServer(payload.localId, res.data);
+        diaryRepository.completeMutation(mutation.id);
         invalidateDiaryQueries(payload.localId, res.data.id);
         // Any observation queued against this diary's temp id while it was
         // still pending (see observationSync.ts's `resolved < 0` backoff) can
@@ -133,39 +136,38 @@ const runDiarySyncInternal = async () => {
       } else if (payload.op === "update") {
         const res = await api.patch(`${DIARY_URL}${payload.localId}/`, payload.data);
         diaryRepository.upsertFromServer(res.data);
+        diaryRepository.completeMutation(mutation.id);
         invalidateDiaryQueries(payload.localId);
       } else {
         await api.delete(`${DIARY_URL}${payload.localId}/`);
         diaryRepository.removeLocal(payload.localId);
+        diaryRepository.completeMutation(mutation.id);
         invalidateDiaryQueries(payload.localId);
       }
       retryDelayMs = RETRY_BASE_MS;
     } catch (e) {
       const error = e as AppError;
+      if (isLoggedOutError(error)) {
+        // Forced logout mid-pass (services/api.ts): keep everything for the
+        // next session, and no retry timer — nothing can sync while signed out.
+        diaryRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => diaryRepository.requeuePendingMutation(id));
+        return;
+      }
       if (error.isNetworkError || error.isTimeout) {
-        diaryRepository.requeuePendingMutation(payload, mutation.createdAt, mutation.attempts);
-        deferred.forEach((d) =>
-          diaryRepository.requeuePendingMutation(d.payload, d.createdAt, d.attempts),
-        );
+        diaryRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => diaryRepository.requeuePendingMutation(id));
         scheduleRetry();
         return;
       }
       retryDelayMs = RETRY_BASE_MS;
-      diaryRepository.requeueFailedMutation(
-        payload,
-        mutation.createdAt,
-        mutation.attempts,
-        payload.localId,
-        error.message,
-      );
+      diaryRepository.requeueFailedMutation(mutation.id, payload.localId, error.message);
       invalidateDiaryQueries(payload.localId);
     }
   }
 
   if (deferred.length > 0) {
-    deferred.forEach((d) =>
-      diaryRepository.requeuePendingMutation(d.payload, d.createdAt, d.attempts),
-    );
+    deferred.forEach((id) => diaryRepository.requeuePendingMutation(id));
     scheduleRetry();
   } else {
     retryDelayMs = RETRY_BASE_MS;

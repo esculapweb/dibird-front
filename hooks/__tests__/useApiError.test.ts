@@ -1,5 +1,9 @@
 jest.mock("react-native-toast-message", () => ({ hide: jest.fn(), show: jest.fn() }));
-jest.mock("../../services/errors", () => ({ logError: jest.fn(), showError: jest.fn() }));
+jest.mock("../../services/errors", () => ({
+  logError: jest.fn(),
+  showError: jest.fn(),
+  isLoggedOutError: (e: { code?: string } | null) => e?.code === "LOGGED_OUT",
+}));
 jest.mock("../../store/profile-context", () => ({ useProfile: jest.fn() }));
 
 import Toast from "react-native-toast-message";
@@ -26,6 +30,16 @@ describe("showErrorToast", () => {
 
     expect(logError).toHaveBeenCalledWith(error, "MyTag");
     expect(showError).toHaveBeenCalledWith(error, undefined);
+  });
+
+  // Every request rejects this way during a forced logout (services/api.ts) —
+  // the user is already on the way to the login screen.
+  it("stays silent for the forced-logout rejection", async () => {
+    const { result } = await renderHook(() => useApiError());
+
+    result.current.showErrorToast(Object.assign(new Error("Logged out"), { code: "LOGGED_OUT" }));
+
+    expect(showError).not.toHaveBeenCalled();
   });
 
   it("forwards a custom extractor through to showError", async () => {

@@ -1,12 +1,13 @@
 import api from "../api";
 import { AppError } from "../../types";
+import { isLoggedOutError } from "../errors";
 import * as observationRepository from "../../hooks/repositories/observationRepository";
 import { ObservationMutationPayload } from "../../hooks/repositories/observationRepository";
 import * as diaryRepository from "../../hooks/repositories/diaryRepository";
 import * as placeRepository from "../../hooks/repositories/placeRepository";
 import { runObservationPhotoSync } from "./observationPhotoSync";
 import { deleteLocalPhotos } from "../../util/photoFiles";
-import { isConnected } from "./networkStatus";
+import { isConnected, waitForNetworkState } from "./networkStatus";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
 import { clientTime } from "../../util/timeHelpers";
@@ -51,6 +52,9 @@ const invalidateObservationQueries = (...ids: (number | null | undefined)[]) => 
 // before the first one resolves it and POST it again, creating duplicates on
 // the server. inFlight makes every concurrent caller await the one run
 // already in progress instead of starting a second pass over the same queue.
+// It is also what makes recoverInflightMutations at the start of a pass safe:
+// with at most one pass per queue, any "inflight" row seen there belongs to a
+// pass that never finished (see hooks/repositories/mutationQueue.ts).
 let inFlight: Promise<void> | null = null;
 
 // Self-rescheduling backoff for the case NetInfo can't see: a radio that's
@@ -104,11 +108,15 @@ export const runObservationSync = (): Promise<void> => {
 };
 
 const runObservationSyncInternal = async () => {
+  observationRepository.recoverInflightMutations();
+  // See waitForNetworkState: an offline cold start must not send anything.
+  await waitForNetworkState();
   if (!isConnected()) return;
 
   // Mutations whose parent diary/place hasn't synced *yet this pass* are
-  // held here instead of being put straight back on the queue: claimNextMutation
-  // always claims the oldest pending row first, so immediately re-queuing a
+  // held here (their rows stay "inflight") instead of being put straight back
+  // on the queue: claimNextMutation always claims the oldest pending row
+  // first, so immediately re-queuing a
   // not-yet-ready mutation would just make the very next iteration reclaim
   // that exact same row again (a synchronous spin) — but stopping the whole
   // pass instead (the previous approach) meant one observation still waiting
@@ -118,12 +126,12 @@ const runObservationSyncInternal = async () => {
   // them). Holding deferred rows in memory and re-inserting them only once
   // the claimable queue is otherwise empty lets every independently-ready
   // mutation in the batch proceed on this same pass.
-  const deferred: { payload: ObservationMutationPayload; createdAt: number; attempts: number }[] = [];
+  const deferred: number[] = [];
 
-  // Claims (atomically removes) one mutation at a time rather than reading
-  // the whole pending list upfront — any mutation not yet claimed stays
-  // untouched in the queue, so a failure partway through only needs to put
-  // *that* mutation back, not everything after it.
+  // Claims (atomically marks "inflight") one mutation at a time rather than
+  // reading the whole pending list upfront — any mutation not yet claimed
+  // stays untouched in the queue, so a failure partway through only needs to
+  // put *that* mutation back, not everything after it.
   for (;;) {
     const mutation = observationRepository.claimNextMutation();
     if (!mutation) break;
@@ -146,9 +154,7 @@ const runObservationSyncInternal = async () => {
           // of retrying forever.
           retryDelayMs = RETRY_BASE_MS;
           observationRepository.requeueFailedMutation(
-            payload,
-            mutation.createdAt,
-            mutation.attempts,
+            mutation.id,
             payload.localId,
             "Parent diary could not be synced",
           );
@@ -162,7 +168,7 @@ const runObservationSyncInternal = async () => {
           // against a diary created in the same offline session to reach this
           // branch before the diary's own create mutation has resolved. Defer
           // just this one and keep going — see the `deferred` comment above.
-          deferred.push({ payload, createdAt: mutation.createdAt, attempts: mutation.attempts });
+          deferred.push(mutation.id);
           continue;
         }
         payload.data = { ...payload.data, diary: resolved };
@@ -181,9 +187,7 @@ const runObservationSyncInternal = async () => {
           // offline in the same session — see placeRepository.resolvePlaceId.
           retryDelayMs = RETRY_BASE_MS;
           observationRepository.requeueFailedMutation(
-            payload,
-            mutation.createdAt,
-            mutation.attempts,
+            mutation.id,
             payload.localId,
             "Parent place could not be synced",
           );
@@ -191,7 +195,7 @@ const runObservationSyncInternal = async () => {
           continue;
         }
         if (resolved < 0) {
-          deferred.push({ payload, createdAt: mutation.createdAt, attempts: mutation.attempts });
+          deferred.push(mutation.id);
           continue;
         }
         payload.data = { ...payload.data, place: resolved };
@@ -210,6 +214,7 @@ const runObservationSyncInternal = async () => {
           client_time: clientTime(mutation.createdAt),
         });
         observationRepository.replaceLocalWithServer(payload.localId, res.data);
+        observationRepository.completeMutation(mutation.id);
         // The observation now has a real server id, which is the only thing
         // its queued photos were waiting for. Woken synchronously (no await
         // in front of it) — see the invariant in syncBatch.ts.
@@ -218,10 +223,12 @@ const runObservationSyncInternal = async () => {
       } else if (payload.op === "update") {
         const res = await api.patch(`${OBSERVATION_URL}${payload.localId}/`, payload.data);
         observationRepository.upsertFromServer(res.data);
+        observationRepository.completeMutation(mutation.id);
         invalidateObservationQueries(payload.localId);
       } else {
         await api.delete(`${OBSERVATION_URL}${payload.localId}/`);
         deleteLocalPhotos(observationRepository.removeLocal(payload.localId));
+        observationRepository.completeMutation(mutation.id);
         invalidateObservationQueries(payload.localId);
       }
       // Got a real response (this attempt's own success) — the link is
@@ -231,18 +238,22 @@ const runObservationSyncInternal = async () => {
       retryDelayMs = RETRY_BASE_MS;
     } catch (e) {
       const error = e as AppError;
+      if (isLoggedOutError(error)) {
+        // Forced logout mid-pass (services/api.ts): keep everything for the
+        // next session, and no retry timer — nothing can sync while signed out.
+        observationRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => observationRepository.requeuePendingMutation(id));
+        return;
+      }
       if (error.isNetworkError || error.isTimeout) {
         // Likely means connectivity just dropped again — every other
         // request in this pass would fail the same way, so stopping here
         // (unlike the not-yet-ready-dependency case above) is the efficient
         // choice, not a head-of-line problem. Still must put back anything
-        // already deferred earlier in this same pass, or it'd be lost —
-        // claimNextMutation already deleted those rows and they only exist
-        // in the in-memory `deferred` array at this point.
-        observationRepository.requeuePendingMutation(payload, mutation.createdAt, mutation.attempts);
-        deferred.forEach((d) =>
-          observationRepository.requeuePendingMutation(d.payload, d.createdAt, d.attempts),
-        );
+        // already deferred earlier in this same pass — those rows are still
+        // "inflight" and would otherwise wait for the next pass's recovery.
+        observationRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => observationRepository.requeuePendingMutation(id));
         scheduleRetry();
         return;
       }
@@ -250,13 +261,7 @@ const runObservationSyncInternal = async () => {
       // the same reasoning applies — reset the backoff before moving on to
       // the next queued mutation.
       retryDelayMs = RETRY_BASE_MS;
-      observationRepository.requeueFailedMutation(
-        payload,
-        mutation.createdAt,
-        mutation.attempts,
-        payload.localId,
-        error.message,
-      );
+      observationRepository.requeueFailedMutation(mutation.id, payload.localId, error.message);
       invalidateObservationQueries(payload.localId);
     }
   }
@@ -266,9 +271,7 @@ const runObservationSyncInternal = async () => {
     // not-yet-ready dependencies are left. Put them back for the next pass —
     // either woken directly by the dependency's own sync success (see
     // diarySync.ts/placeSync.ts) or this backoff timer as a safety net.
-    deferred.forEach((d) =>
-      observationRepository.requeuePendingMutation(d.payload, d.createdAt, d.attempts),
-    );
+    deferred.forEach((id) => observationRepository.requeuePendingMutation(id));
     scheduleRetry();
   } else {
     retryDelayMs = RETRY_BASE_MS;

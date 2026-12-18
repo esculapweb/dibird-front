@@ -7,10 +7,13 @@ jest.mock("../../queryClient", () => ({
 }));
 jest.mock("../../../hooks/repositories/notificationRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   requeuePendingMutation: jest.fn(),
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
+  waitForNetworkState: jest.fn(() => Promise.resolve()),
 }));
 
 import api from "../../api";
@@ -21,6 +24,7 @@ import { runNotificationSync, stopNotificationSyncRetries } from "../notificatio
 
 const claimNextMutation = notificationRepository.claimNextMutation as jest.Mock;
 const requeuePendingMutation = notificationRepository.requeuePendingMutation as jest.Mock;
+const completeMutation = notificationRepository.completeMutation as jest.Mock;
 const apiPost = api.post as jest.Mock;
 
 beforeEach(() => {
@@ -33,7 +37,9 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+// id mirrors createdAt so a test can tell its mutations apart by either.
 const mutation = (payload: unknown, overrides: Partial<{ createdAt: number; attempts: number }> = {}) => ({
+  id: overrides.createdAt ?? 1,
   payload,
   createdAt: overrides.createdAt ?? 1,
   attempts: overrides.attempts ?? 0,
@@ -100,11 +106,7 @@ describe("failure handling", () => {
 
     await runNotificationSync();
 
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ op: "markAll" }),
-      1,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
     expect(queryClient.invalidateQueries).toHaveBeenCalled();
     expect(claimNextMutation).toHaveBeenCalledTimes(1);
   });
@@ -121,6 +123,9 @@ describe("failure handling", () => {
     await runNotificationSync();
 
     expect(requeuePendingMutation).not.toHaveBeenCalled();
+    // Both acked: the failed one is dropped, the second one landed.
+    expect(completeMutation).toHaveBeenCalledWith(1);
+    expect(completeMutation).toHaveBeenCalledWith(2);
     expect(claimNextMutation).toHaveBeenCalledTimes(3);
     expect(apiPost).toHaveBeenCalledTimes(2);
   });

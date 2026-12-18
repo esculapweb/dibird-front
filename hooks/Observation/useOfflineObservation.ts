@@ -315,6 +315,9 @@ export const useUpdateObservation = (id: number | null | undefined) => {
   return useMutationWithTranslation<ObservationItem, AppError, MutateVars>({
     mutationFn: async ({ payload, speciesData, placeData }) => {
       if (id == null) throw new Error("Missing observation id");
+      // A temp id whose create has synced meanwhile — target the real
+      // observation. See observationRepository.toServerId.
+      const targetId = observationRepository.toServerId(id);
       const {
         payload: resolvedPayload,
         diaryStillPending,
@@ -325,9 +328,9 @@ export const useUpdateObservation = (id: number | null | undefined) => {
         diaryPrivate,
       } = resolveObservationDiary(payload);
 
-      if (id > 0 && isConnected() && !diaryStillPending) {
+      if (targetId > 0 && isConnected() && !diaryStillPending) {
         try {
-          const res = await api.patch(`${OBSERVATION_URL}${id}/`, resolvedPayload);
+          const res = await api.patch(`${OBSERVATION_URL}${targetId}/`, resolvedPayload);
           observationRepository.upsertFromServer(res.data);
           return res.data;
         } catch (e) {
@@ -337,16 +340,16 @@ export const useUpdateObservation = (id: number | null | undefined) => {
       }
 
       const currentItem =
-        queryClient.getQueryData<ObservationItem>(["Observation", id, language]) ??
+        queryClient.getQueryData<ObservationItem>(["Observation", targetId, language]) ??
         null;
       const item = observationRepository.updateLocal(
-        id,
+        targetId,
         resolvedPayload,
         currentItem,
         { speciesData, placeData, diaryTerritory, diaryPlace, diaryPlaceData, diaryDateTime, diaryPrivate },
         profile,
       );
-      if (id > 0) runObservationSync();
+      if (targetId > 0) runObservationSync();
       return item;
     },
     onSettled: () => invalidateObservationCaches(queryClient),
@@ -357,7 +360,10 @@ export const useDeleteObservation = () => {
   const queryClient = useQueryClient();
 
   return useMutationWithTranslation<void, AppError, number>({
-    mutationFn: async (id: number) => {
+    mutationFn: async (rawId: number) => {
+      // Same temp-id redirect as useUpdateObservation.
+      const id = observationRepository.toServerId(rawId);
+
       if (id > 0 && isConnected()) {
         try {
           await api.delete(`${OBSERVATION_URL}${id}/`);

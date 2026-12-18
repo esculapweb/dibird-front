@@ -19,6 +19,7 @@ jest.mock("../../../store/language-context", () => ({ useLanguage: jest.fn() }))
 jest.mock("../../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
 jest.mock("../../../services/sync/observationSync", () => ({ runObservationSync: jest.fn() }));
 jest.mock("../../repositories/observationRepository", () => ({
+  toServerId: jest.fn((id: number) => id),
   getObservation: jest.fn(),
   upsertFromServer: jest.fn(),
   makeClientRequestId: jest.fn(() => "client-request-id"),
@@ -80,6 +81,7 @@ beforeEach(() => {
   (useProfile as jest.Mock).mockReturnValue({ profile: PROFILE });
   (useLanguage as jest.Mock).mockReturnValue({ language: "en" });
   (isConnected as jest.Mock).mockReturnValue(true);
+  (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => id);
   (diaryRepository.resolveDiaryId as jest.Mock).mockImplementation((id: number | null | undefined) => id);
 });
 
@@ -296,6 +298,21 @@ describe("useUpdateObservation", () => {
     expect(observationRepository.updateLocal).not.toHaveBeenCalled();
   });
 
+  // A screen still holding the temp id after the create synced — the edit must
+  // reach the real observation, not PATCH /observation2/-1/.
+  it("redirects a temp id whose create already synced to the real observation", async () => {
+    (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.patch as jest.Mock).mockResolvedValue({ data: { id: 5 } });
+    const { result } = await renderHook(() => useUpdateObservation(-1), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ payload: { diary: null } as never });
+    });
+
+    expect(api.patch).toHaveBeenCalledWith("/myapi/observation2/5/", expect.anything());
+    expect(observationRepository.updateLocal).not.toHaveBeenCalled();
+  });
+
   it("updates locally and re-triggers sync when the patch fails over the network", async () => {
     (api.patch as jest.Mock).mockRejectedValue(networkError());
     (observationRepository.updateLocal as jest.Mock).mockReturnValue({ id: 5 });
@@ -317,6 +334,19 @@ describe("useDeleteObservation", () => {
 
     await act(async () => {
       await result.current.mutateAsync(5);
+    });
+
+    expect(api.delete).toHaveBeenCalledWith("/myapi/observation2/5/");
+    expect(observationRepository.removeLocal).toHaveBeenCalledWith(5);
+  });
+
+  it("redirects a temp id whose create already synced to the real observation", async () => {
+    (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const { result } = await renderHook(() => useDeleteObservation(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(-1);
     });
 
     expect(api.delete).toHaveBeenCalledWith("/myapi/observation2/5/");

@@ -34,7 +34,10 @@ export const mutationQueueTable = sqliteTable("mutation_queue", {
   createdAt: integer("created_at").notNull(),
   attempts: integer("attempts").notNull().default(0),
   lastError: text("last_error"),
-  status: text("status", { enum: ["pending", "error"] })
+  // "inflight" = claimed by a running sync pass — see
+  // hooks/repositories/mutationQueue.ts. A TS-only enum: SQLite stores plain
+  // text, so adding a value needs no migration.
+  status: text("status", { enum: ["pending", "inflight", "error"] })
     .notNull()
     .default("pending"),
 });

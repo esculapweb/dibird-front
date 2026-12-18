@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import {
@@ -7,8 +7,9 @@ import {
   notificationsListCacheTable,
 } from "../../services/db/schema";
 import { AppNotification, PaginatedResponse } from "../../types";
+import * as mutationQueue from "./mutationQueue";
 
-type MutationRow = typeof mutationQueueTable.$inferSelect;
+type MutationRow = mutationQueue.MutationRow;
 
 export type NotificationMutationPayload =
   | { op: "markIds"; ids: number[] }
@@ -176,30 +177,16 @@ export const applyPendingUnreadAdjustment = (count: number): number => {
   return Math.max(0, count - ids.size);
 };
 
-// Same atomic claim-and-remove pattern as diaryRepository.ts's
-// claimNextMutation.
+// Claim/ack lifecycle shared by every synced queue — see mutationQueue.ts.
+// Claimed rows stay in the queue (as "inflight") until acked, so
+// getPendingUnreadAdjustment keeps counting a mark-read while it is on its way.
+export const recoverInflightMutations = () =>
+  mutationQueue.recoverInflightMutations("notification");
+
 export const claimNextMutation = (): MutationRow | null =>
-  db.transaction((tx) => {
-    const [row] = tx
-      .select()
-      .from(mutationQueueTable)
-      .where(eq(mutationQueueTable.entity, "notification"))
-      .orderBy(asc(mutationQueueTable.createdAt))
-      .limit(1)
-      .all();
+  mutationQueue.claimNextMutation("notification");
 
-    if (!row) return null;
+export const completeMutation = (mutationId: number) => mutationQueue.completeMutation(mutationId);
 
-    tx.delete(mutationQueueTable).where(eq(mutationQueueTable.id, row.id)).run();
-    return row;
-  });
-
-export const requeuePendingMutation = (
-  payload: NotificationMutationPayload,
-  createdAt: number,
-  attempts: number,
-) => {
-  db.insert(mutationQueueTable)
-    .values({ entity: "notification", payload, createdAt, attempts, status: "pending" })
-    .run();
-};
+export const requeuePendingMutation = (mutationId: number) =>
+  mutationQueue.releaseMutation(mutationId);

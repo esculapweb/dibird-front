@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import {
@@ -7,9 +7,11 @@ import {
   observationTable,
 } from "../../services/db/schema";
 import { ObservationItem, ObservationPhoto } from "../../types";
+import * as mutationQueue from "./mutationQueue";
 
 type PhotoRow = typeof observationPhotoTable.$inferSelect;
-export type MutationRow = typeof mutationQueueTable.$inferSelect;
+type MutationRow = mutationQueue.MutationRow;
+export type { MutationRow };
 
 const ENTITY = "observationPhoto";
 
@@ -246,60 +248,26 @@ export const getPhotoRow = (localId: number): PhotoRow | null =>
     .where(eq(observationPhotoTable.id, localId))
     .all()[0] ?? null;
 
-// Atomically dequeues the oldest pending photo mutation — same reasoning as
-// observationRepository.claimNextMutation: several sync triggers can fire at
-// once, and a read-then-delete window would upload the same file twice.
-export const claimNextMutation = (): MutationRow | null =>
-  db.transaction((tx) => {
-    const [row] = tx
-      .select()
-      .from(mutationQueueTable)
-      .where(
-        and(
-          eq(mutationQueueTable.entity, ENTITY),
-          eq(mutationQueueTable.status, "pending"),
-        ),
-      )
-      .orderBy(asc(mutationQueueTable.createdAt))
-      .limit(1)
-      .all();
+// Claim/ack lifecycle shared by every synced queue — see mutationQueue.ts.
+export const recoverInflightMutations = () => mutationQueue.recoverInflightMutations(ENTITY);
 
-    if (!row) return null;
+export const claimNextMutation = (): MutationRow | null => mutationQueue.claimNextMutation(ENTITY);
 
-    tx.delete(mutationQueueTable).where(eq(mutationQueueTable.id, row.id)).run();
-    return row;
-  });
+export const completeMutation = (mutationId: number) => mutationQueue.completeMutation(mutationId);
 
-export const requeuePendingMutation = (
-  payload: ObservationPhotoMutationPayload,
-  createdAt: number,
-  attempts: number,
-) => {
-  db.insert(mutationQueueTable)
-    .values({ entity: ENTITY, payload, createdAt, attempts, status: "pending" })
-    .run();
-};
+export const requeuePendingMutation = (mutationId: number) =>
+  mutationQueue.releaseMutation(mutationId);
 
-// A real (non-network) error: the queue row comes back as failed and the
+// A real (non-network) error: the queue row is kept as failed and the
 // optimistic entry in the observation gets an error badge, so the failure is
 // visible on the photo itself rather than on the whole observation.
 export const requeueFailedMutation = (
+  mutationId: number,
   payload: ObservationPhotoMutationPayload,
-  createdAt: number,
-  attempts: number,
   message: string,
 ) => {
   db.transaction((tx) => {
-    tx.insert(mutationQueueTable)
-      .values({
-        entity: ENTITY,
-        payload,
-        createdAt,
-        attempts: attempts + 1,
-        status: "error",
-        lastError: message,
-      })
-      .run();
+    mutationQueue.failMutation(mutationId, message, tx);
 
     tx.update(observationPhotoTable)
       .set({ status: "error", lastError: message })

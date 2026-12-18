@@ -175,10 +175,13 @@ export const useUpdateDiary = (id: number | null | undefined) => {
   return useMutationWithTranslation<DiaryItem, AppError, MutateVars>({
     mutationFn: async ({ payload, placeData }) => {
       if (id == null) throw new Error("Missing diary id");
+      // A temp id whose create has synced meanwhile — target the real diary.
+      // See diaryRepository.toServerId.
+      const targetId = diaryRepository.toServerId(id);
 
-      if (id > 0 && isConnected()) {
+      if (targetId > 0 && isConnected()) {
         try {
-          const res = await api.patch(`${DIARY_URL}${id}/`, payload);
+          const res = await api.patch(`${DIARY_URL}${targetId}/`, payload);
           diaryRepository.upsertFromServer(res.data);
           return res.data;
         } catch (e) {
@@ -190,11 +193,11 @@ export const useUpdateDiary = (id: number | null | undefined) => {
       const currentItem =
         queryClient.getQueryData<diaryRepository.DiaryRecord>([
           "Diary",
-          id,
+          targetId,
           language,
         ]) ?? null;
-      const item = diaryRepository.updateLocal(id, payload, currentItem, { placeData }, profile);
-      if (id > 0) runDiarySync();
+      const item = diaryRepository.updateLocal(targetId, payload, currentItem, { placeData }, profile);
+      if (targetId > 0) runDiarySync();
       return item;
     },
     onSettled: () => invalidateDiaryCaches(queryClient),
@@ -205,7 +208,10 @@ export const useDeleteDiary = () => {
   const queryClient = useQueryClient();
 
   return useMutationWithTranslation<void, AppError, number>({
-    mutationFn: async (id: number) => {
+    mutationFn: async (rawId: number) => {
+      // Same temp-id redirect as useUpdateDiary.
+      const id = diaryRepository.toServerId(rawId);
+
       if (id > 0 && isConnected()) {
         try {
           await api.delete(`${DIARY_URL}${id}/`);

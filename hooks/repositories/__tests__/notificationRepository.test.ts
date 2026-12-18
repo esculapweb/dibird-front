@@ -196,17 +196,18 @@ describe("getPendingUnreadAdjustment / applyPendingUnreadAdjustment", () => {
 });
 
 describe("claimNextMutation", () => {
-  it("claims and removes the oldest pending notification mutation, in FIFO order", () => {
+  it("claims the oldest pending notification mutation, in FIFO order", () => {
     notificationRepository.markIdsReadLocal([1]);
     notificationRepository.markIdsReadLocal([2]);
 
     const first = notificationRepository.claimNextMutation();
     expect(first?.payload).toEqual({ op: "markIds", ids: [1] });
-    expect(mutations()).toHaveLength(1);
+    expect(mutations().map((m) => m.status)).toEqual(["inflight", "pending"]);
 
     const second = notificationRepository.claimNextMutation();
     expect(second?.payload).toEqual({ op: "markIds", ids: [2] });
-    expect(mutations()).toHaveLength(0);
+    expect(mutations().map((m) => m.status)).toEqual(["inflight", "inflight"]);
+    expect(notificationRepository.claimNextMutation()).toBeNull();
   });
 
   it("returns null once the queue is empty", () => {
@@ -222,14 +223,15 @@ describe("claimNextMutation", () => {
 });
 
 describe("requeuePendingMutation", () => {
-  it("re-inserts a claimed mutation back onto the queue with its retry metadata", () => {
+  it("puts a claimed mutation back onto the queue with its retry metadata", () => {
     notificationRepository.markIdsReadLocal([1]);
     const claimed = notificationRepository.claimNextMutation()!;
 
-    notificationRepository.requeuePendingMutation(claimed.payload as never, claimed.createdAt, 2);
+    notificationRepository.requeuePendingMutation(claimed.id);
 
     const [row] = mutations();
-    expect(row.attempts).toBe(2);
+    expect(mutations()).toHaveLength(1);
+    expect(row.attempts).toBe(claimed.attempts);
     expect(row.status).toBe("pending");
     expect(row.payload).toEqual({ op: "markIds", ids: [1] });
   });

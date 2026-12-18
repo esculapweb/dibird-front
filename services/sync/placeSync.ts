@@ -1,8 +1,9 @@
 import api from "../api";
 import { AppError } from "../../types";
+import { isLoggedOutError } from "../errors";
 import * as placeRepository from "../../hooks/repositories/placeRepository";
 import { PlaceMutationPayload } from "../../hooks/repositories/placeRepository";
-import { isConnected } from "./networkStatus";
+import { isConnected, waitForNetworkState } from "./networkStatus";
 import { cancelPlaceReminder, schedulePlaceReminder } from "../placeReminders";
 import { runObservationSync } from "./observationSync";
 import { runDiarySync } from "./diarySync";
@@ -72,6 +73,9 @@ export const runPlaceSync = (): Promise<void> => {
 };
 
 const runPlaceSyncInternal = async () => {
+  placeRepository.recoverInflightMutations();
+  // See waitForNetworkState: an offline cold start must not send anything.
+  await waitForNetworkState();
   if (!isConnected()) return;
 
   for (;;) {
@@ -90,6 +94,7 @@ const runPlaceSyncInternal = async () => {
           client_request_id: payload.clientRequestId,
         });
         placeRepository.replaceLocalWithServer(payload.localId, res.data);
+        placeRepository.completeMutation(mutation.id);
         invalidatePlaceQueries(payload.localId, res.data.id);
         // A reminder set on the offline draft is scheduled under its temp id —
         // move it to the server one, which is what the tap has to open.
@@ -103,28 +108,30 @@ const runPlaceSyncInternal = async () => {
       } else if (payload.op === "update") {
         const res = await api.patch(`${PLACE_URL}${payload.localId}/`, payload.data);
         placeRepository.upsertFromServer(res.data);
+        placeRepository.completeMutation(mutation.id);
         invalidatePlaceQueries(payload.localId);
       } else {
         await api.delete(`${PLACE_URL}${payload.localId}/`);
         placeRepository.removeLocal(payload.localId);
+        placeRepository.completeMutation(mutation.id);
         invalidatePlaceQueries(payload.localId);
       }
       retryDelayMs = RETRY_BASE_MS;
     } catch (e) {
       const error = e as AppError;
+      if (isLoggedOutError(error)) {
+        // Forced logout mid-pass (services/api.ts): keep everything for the
+        // next session, and no retry timer — nothing can sync while signed out.
+        placeRepository.requeuePendingMutation(mutation.id);
+        return;
+      }
       if (error.isNetworkError || error.isTimeout) {
-        placeRepository.requeuePendingMutation(payload, mutation.createdAt, mutation.attempts);
+        placeRepository.requeuePendingMutation(mutation.id);
         scheduleRetry();
         return;
       }
       retryDelayMs = RETRY_BASE_MS;
-      placeRepository.requeueFailedMutation(
-        payload,
-        mutation.createdAt,
-        mutation.attempts,
-        payload.localId,
-        error.message,
-      );
+      placeRepository.requeueFailedMutation(mutation.id, payload.localId, error.message);
       invalidatePlaceQueries(payload.localId);
     }
   }

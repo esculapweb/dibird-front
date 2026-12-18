@@ -3,11 +3,13 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "../../services/db/client";
 import { placeTable, mutationQueueTable } from "../../services/db/schema";
 import { territoryDataFor } from "./shared";
+import * as mutationQueue from "./mutationQueue";
 import * as observationRepository from "./observationRepository";
 import { PaginatedResponse, PlaceDropdownItem, PlaceFormData, PlaceItem } from "../../types";
 
 type PlaceRow = typeof placeTable.$inferSelect;
-export type MutationRow = typeof mutationQueueTable.$inferSelect;
+type MutationRow = mutationQueue.MutationRow;
+export type { MutationRow };
 
 export type PlaceMutationPayload =
   | { op: "create"; localId: number; data: PlaceFormData; clientRequestId: string }
@@ -59,6 +61,21 @@ export const resolvePlaceId = (
   const local = getPlace(id);
   if (!local || local._pendingSync === "error") return undefined;
   return local.id;
+};
+
+// A temp id whose create has already synced is only an alias of the real
+// place (see replaceLocalWithServer) — returns the real id for it, and any
+// other id unchanged. Without this, a screen still holding the temp id (its
+// route params graduate only after the next refetch) queued edits/deletes
+// against the dead temp id: PATCH/DELETE /place2/-123/ answered 404 and the
+// place showed a sync error for a change that never reached the real row.
+export const toServerId = (id: number): number => {
+  if (id > 0) return id;
+  const row = db.select().from(placeTable).where(eq(placeTable.id, id)).all()[0];
+  const realId = (row?.data as PlaceItem | undefined)?.id;
+  return row && row.op == null && row.status === "synced" && realId != null && realId > 0
+    ? realId
+    : id;
 };
 
 export const upsertFromServer = (item: PlaceItem) => {
@@ -144,15 +161,20 @@ export const createLocal = (
 };
 
 export const updateLocal = (
-  id: number,
+  rawId: number,
   payload: Partial<PlaceFormData>,
   currentItem: PlaceItem | null,
 ): PlaceItem => {
+  const id = toServerId(rawId);
   const existingRow = db.select().from(placeTable).where(eq(placeTable.id, id)).all()[0];
 
   const isUnsyncedDraft = id < 0 && existingRow?.op === "create" && existingRow.status !== "synced";
 
-  const base = currentItem ?? (existingRow ? (existingRow.data as PlaceItem) : null);
+  // A caller's currentItem was read under the alias, so for a redirected id
+  // the real row is the fresher base.
+  const base =
+    (id === rawId ? currentItem : null) ??
+    (existingRow ? (existingRow.data as PlaceItem) : currentItem);
   const merged = synthesize(id, base, payload);
 
   if (isUnsyncedDraft) {
@@ -229,7 +251,8 @@ export const updateLocal = (
   return merged;
 };
 
-export const deleteLocal = (id: number): void => {
+export const deleteLocal = (rawId: number): void => {
+  const id = toServerId(rawId);
   const existingRow = db.select().from(placeTable).where(eq(placeTable.id, id)).all()[0];
 
   const isUnsyncedDraft = id < 0 && existingRow?.op === "create" && existingRow.status !== "synced";
@@ -316,52 +339,19 @@ export const removeLocal = (id: number) => {
   db.delete(placeTable).where(eq(placeTable.id, id)).run();
 };
 
-// Same atomic claim-and-remove pattern as observationRepository.ts's
-// claimNextMutation — see its comment for why this needs to be atomic.
-export const claimNextMutation = (): MutationRow | null =>
+// Claim/ack lifecycle shared by every synced queue — see mutationQueue.ts.
+export const recoverInflightMutations = () => mutationQueue.recoverInflightMutations("place");
+
+export const claimNextMutation = (): MutationRow | null => mutationQueue.claimNextMutation("place");
+
+export const completeMutation = (mutationId: number) => mutationQueue.completeMutation(mutationId);
+
+export const requeuePendingMutation = (mutationId: number) =>
+  mutationQueue.releaseMutation(mutationId);
+
+export const requeueFailedMutation = (mutationId: number, localId: number, message: string) => {
   db.transaction((tx) => {
-    const [row] = tx
-      .select()
-      .from(mutationQueueTable)
-      .where(and(eq(mutationQueueTable.entity, "place"), eq(mutationQueueTable.status, "pending")))
-      .orderBy(asc(mutationQueueTable.createdAt))
-      .limit(1)
-      .all();
-
-    if (!row) return null;
-
-    tx.delete(mutationQueueTable).where(eq(mutationQueueTable.id, row.id)).run();
-    return row;
-  });
-
-export const requeuePendingMutation = (
-  payload: PlaceMutationPayload,
-  createdAt: number,
-  attempts: number,
-) => {
-  db.insert(mutationQueueTable)
-    .values({ entity: "place", payload, createdAt, attempts, status: "pending" })
-    .run();
-};
-
-export const requeueFailedMutation = (
-  payload: PlaceMutationPayload,
-  createdAt: number,
-  attempts: number,
-  localId: number,
-  message: string,
-) => {
-  db.transaction((tx) => {
-    tx.insert(mutationQueueTable)
-      .values({
-        entity: "place",
-        payload,
-        createdAt,
-        attempts: attempts + 1,
-        status: "error",
-        lastError: message,
-      })
-      .run();
+    mutationQueue.failMutation(mutationId, message, tx);
 
     tx.update(placeTable)
       .set({ status: "error", lastError: message })

@@ -1,10 +1,11 @@
 import { AppError, ObservationPhoto } from "../../types";
+import { isLoggedOutError } from "../errors";
 import { uploadObservationPhoto, deleteObservationPhoto } from "../../util/fetches";
 import * as observationRepository from "../../hooks/repositories/observationRepository";
 import * as observationPhotoRepository from "../../hooks/repositories/observationPhotoRepository";
 import { ObservationPhotoMutationPayload } from "../../hooks/repositories/observationPhotoRepository";
 import { deleteLocalPhoto } from "../../util/photoFiles";
-import { isConnected } from "./networkStatus";
+import { isConnected, waitForNetworkState } from "./networkStatus";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
 
@@ -68,6 +69,9 @@ export const runObservationPhotoSync = (): Promise<void> => {
 };
 
 const runObservationPhotoSyncInternal = async () => {
+  observationPhotoRepository.recoverInflightMutations();
+  // See waitForNetworkState: an offline cold start must not send anything.
+  await waitForNetworkState();
   if (!isConnected()) return;
 
   // Photos whose observation hasn't synced *yet this pass* are held here
@@ -75,11 +79,7 @@ const runObservationPhotoSyncInternal = async () => {
   // claims the oldest row, so re-queuing would just reclaim the same one
   // forever, while stopping the pass would block every unrelated photo behind
   // it. Same mechanism, and same reasoning, as observationSync's `deferred`.
-  const deferred: {
-    payload: ObservationPhotoMutationPayload;
-    createdAt: number;
-    attempts: number;
-  }[] = [];
+  const deferred: number[] = [];
 
   for (;;) {
     const mutation = observationPhotoRepository.claimNextMutation();
@@ -91,6 +91,7 @@ const runObservationPhotoSyncInternal = async () => {
     if (!row) {
       // The photo was removed locally after this mutation was queued (the
       // user deleted it again before it ever left the device).
+      observationPhotoRepository.completeMutation(mutation.id);
       continue;
     }
 
@@ -110,11 +111,7 @@ const runObservationPhotoSyncInternal = async () => {
     }
 
     if (observationId < 0) {
-      deferred.push({
-        payload,
-        createdAt: mutation.createdAt,
-        attempts: mutation.attempts,
-      });
+      deferred.push(mutation.id);
       continue;
     }
 
@@ -131,34 +128,32 @@ const runObservationPhotoSyncInternal = async () => {
           [payload.observationLocalId, observationId],
           serverPhoto,
         );
+        observationPhotoRepository.completeMutation(mutation.id);
         // The server has its own copy now; the local one is dead weight.
         deleteLocalPhoto(uploadedFile);
       } else {
         await deleteObservationPhoto(row.serverId!);
         observationPhotoRepository.resolveDelete(payload.photoLocalId);
+        observationPhotoRepository.completeMutation(mutation.id);
       }
       invalidatePhotoQueries(payload.observationLocalId, observationId);
       retryDelayMs = RETRY_BASE_MS;
     } catch (e) {
       const error = e as AppError;
 
+      if (isLoggedOutError(error)) {
+        // Forced logout mid-pass (services/api.ts): keep everything for the
+        // next session, and no retry timer — nothing can sync while signed out.
+        observationPhotoRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => observationPhotoRepository.requeuePendingMutation(id));
+        return;
+      }
       if (error.isNetworkError || error.isTimeout) {
         // Connectivity just dropped again — every other request in this pass
-        // would fail the same way. Anything already deferred only exists in
-        // memory at this point (claimNextMutation deleted its row), so it has
-        // to go back too.
-        observationPhotoRepository.requeuePendingMutation(
-          payload,
-          mutation.createdAt,
-          mutation.attempts,
-        );
-        deferred.forEach((d) =>
-          observationPhotoRepository.requeuePendingMutation(
-            d.payload,
-            d.createdAt,
-            d.attempts,
-          ),
-        );
+        // would fail the same way. Anything already deferred is still
+        // "inflight", so it has to go back too.
+        observationPhotoRepository.requeuePendingMutation(mutation.id);
+        deferred.forEach((id) => observationPhotoRepository.requeuePendingMutation(id));
         scheduleRetry();
         return;
       }
@@ -168,6 +163,7 @@ const runObservationPhotoSyncInternal = async () => {
         // mutation wanted. Treating it as an error would leave the row stuck
         // in the queue forever.
         observationPhotoRepository.resolveDelete(payload.photoLocalId);
+        observationPhotoRepository.completeMutation(mutation.id);
         invalidatePhotoQueries(payload.observationLocalId, observationId);
         retryDelayMs = RETRY_BASE_MS;
         continue;
@@ -188,12 +184,7 @@ const runObservationPhotoSyncInternal = async () => {
         } satisfies ObservationPhoto);
       }
 
-      observationPhotoRepository.requeueFailedMutation(
-        payload,
-        mutation.createdAt,
-        mutation.attempts,
-        error.message,
-      );
+      observationPhotoRepository.requeueFailedMutation(mutation.id, payload, error.message);
       invalidatePhotoQueries(payload.observationLocalId, observationId);
     }
   }
@@ -202,13 +193,7 @@ const runObservationPhotoSyncInternal = async () => {
     // Everything claimable this pass was attempted; only photos waiting on
     // their observation are left. They are woken directly by observationSync
     // once that create succeeds — this timer is the safety net.
-    deferred.forEach((d) =>
-      observationPhotoRepository.requeuePendingMutation(
-        d.payload,
-        d.createdAt,
-        d.attempts,
-      ),
-    );
+    deferred.forEach((id) => observationPhotoRepository.requeuePendingMutation(id));
     scheduleRetry();
   } else {
     retryDelayMs = RETRY_BASE_MS;

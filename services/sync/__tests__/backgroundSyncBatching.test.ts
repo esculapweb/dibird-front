@@ -17,6 +17,8 @@ jest.mock("../../queryClient", () => ({
 }));
 jest.mock("../../../hooks/repositories/placeRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   replaceLocalWithServer: jest.fn(),
   upsertFromServer: jest.fn(),
   removeLocal: jest.fn(),
@@ -26,6 +28,8 @@ jest.mock("../../../hooks/repositories/placeRepository", () => ({
 }));
 jest.mock("../../../hooks/repositories/diaryRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   replaceLocalWithServer: jest.fn(),
   upsertFromServer: jest.fn(),
   removeLocal: jest.fn(),
@@ -35,6 +39,8 @@ jest.mock("../../../hooks/repositories/diaryRepository", () => ({
 }));
 jest.mock("../../../hooks/repositories/observationRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   replaceLocalWithServer: jest.fn(),
   upsertFromServer: jest.fn(),
   removeLocal: jest.fn(),
@@ -45,6 +51,8 @@ jest.mock("../../../hooks/repositories/observationRepository", () => ({
 // after a create), so it is left real and simply given an empty queue.
 jest.mock("../../../hooks/repositories/observationPhotoRepository", () => ({
   claimNextMutation: jest.fn(() => null),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
 }));
 jest.mock("../../../util/photoFiles", () => ({
   deleteLocalPhotos: jest.fn(async () => {}),
@@ -52,6 +60,7 @@ jest.mock("../../../util/photoFiles", () => ({
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
+  waitForNetworkState: jest.fn(() => Promise.resolve()),
 }));
 // A minimal map with deliberately overlapping keys across entities (mirrors
 // the real util/invalidationMap.ts, where e.g. Observations/Diaries/Places
@@ -77,7 +86,7 @@ import { runObservationSync, stopObservationSyncRetries } from "../observationSy
 const apiPost = api.post as jest.Mock;
 const invalidateQueries = queryClient.invalidateQueries as jest.Mock;
 
-const mutation = (payload: unknown) => ({ payload, createdAt: 1, attempts: 0 });
+const mutation = (payload: unknown) => ({ id: 1, payload, createdAt: 1, attempts: 0 });
 
 beforeEach(() => {
   jest.clearAllMocks();
