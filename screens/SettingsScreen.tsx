@@ -37,7 +37,7 @@ const SettingsScreen = () => {
   const { t } = useTranslation();
   const { showErrorToast } = useApiError();
   const { logout } = useAuth();
-  const { profile } = useProfile();
+  const { profile, updateProfile } = useProfile();
   const navigation = useNavigation<AppDrawerNavigationProp>();
   const {
     state: exportState,
@@ -204,6 +204,17 @@ const SettingsScreen = () => {
           icon="notifications-outline"
           label={t("alert_settings")}
           onPress={() => navigation.navigate("AlertSettings")}
+        />
+        {/* The daily "you were overtaken" push, for the rating and the photo
+            year alike (myapi/services/rating_push.py). A profile field, so it
+            goes through the offline profile queue like the privacy switches. */}
+        <RowSwitch
+          icon="trophy-outline"
+          label={t("settings_rating_push")}
+          value={profile?.rating_push ?? true}
+          onValueChange={(value) => {
+            void updateProfile({ rating_push: value });
+          }}
         />
       </Section>
 

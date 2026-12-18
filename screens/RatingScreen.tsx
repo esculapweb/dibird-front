@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Share, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
-import Toast from "react-native-toast-message";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
@@ -10,9 +9,8 @@ import { fetchRating } from "../util/fetches";
 import RatingCard from "../components/Rating/RatingCard";
 import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
 import { useFilters } from "../store/filters-context";
-import { useTheme } from "../store/theme-context";
-import FlatButtonBottom from "../components/ui/FlatButtonBottom";
 import { useProfile } from "../store/profile-context";
+import { useRatingCompareSelection } from "../hooks/useRatingCompareSelection";
 import { buildShareUrl } from "../util/helpers";
 import { track } from "../services/analytics";
 import {
@@ -24,7 +22,6 @@ import {
 
 const RatingScreen = () => {
   const { t } = useTranslation();
-  const { Colors } = useTheme();
   const navigation = useNavigation<AppStackNavigationProp>();
   const route = useRoute<AppStackRouteProp<"Rating">>();
 
@@ -36,26 +33,12 @@ const RatingScreen = () => {
   const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
   const [currentSort, setCurrentSort] = useState<string | null>(null);
 
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const { profile } = useProfile();
-
-  const handleToggle = useCallback((profileId: number) => {
-    setSelectedIds((prev) => {
-      const isSelected = prev.includes(profileId);
-      if (isSelected) return prev.filter((id) => id !== profileId);
-
-      if (prev.length >= 2) {
-        Toast.show({
-          type: "info",
-          text1: t("selection_limit"),
-          text2: t("you_can_only_compare_two_profiles"),
-        });
-        return prev;
-      }
-
-      return [...prev, profileId];
-    });
-  }, []);
+  const {
+    selectedIds,
+    toggle: handleToggle,
+    bottomEl,
+  } = useRatingCompareSelection("observations");
 
   const handleAdd = useCallback(async () => {
     // undefined, not null — see ObservationsScreen: it lets the editor fall
@@ -69,12 +52,6 @@ const RatingScreen = () => {
       defaultSpecies,
     });
   }, [navigation, currentFilters, territory]);
-
-  const handleCompare = useCallback(() => {
-    if (selectedIds.length < 2) return;
-    const [profile1, profile2] = selectedIds;
-    navigation.navigate("RatingsCompare", { profile1, profile2 });
-  }, [selectedIds]);
 
   const handleShare = useCallback(async () => {
     const url = buildShareUrl("users/", currentFilters, currentSort);
@@ -111,17 +88,6 @@ const RatingScreen = () => {
       profile={profile}
     />
   );
-
-  const bottomEl =
-    selectedIds.length == 2 ? (
-      <FlatButtonBottom onPress={handleCompare} icon="people-outline">
-        {t("compare_ratings")}
-      </FlatButtonBottom>
-    ) : (
-      <FlatButtonBottom textColor={Colors.textSecondary}>
-        {t("select_two_for_comparison")}
-      </FlatButtonBottom>
-    );
 
   return (
     <ListScreen

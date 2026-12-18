@@ -8,6 +8,7 @@ import RatingCard from "../components/Rating/RatingCard";
 import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
 import { useProfile } from "../store/profile-context";
 import { useFilters } from "../store/filters-context";
+import { useRatingCompareSelection } from "../hooks/useRatingCompareSelection";
 import { photoRatingTitle } from "../util/photoRatingTitle";
 import { track } from "../services/analytics";
 import {
@@ -39,6 +40,9 @@ const PhotoRatingScreen = () => {
     track("photo_rating_viewed");
   }, []);
 
+  // Two photographers side by side — RatingsCompare with kind "photos".
+  const { selectedIds, toggle, bottomEl } = useRatingCompareSelection("photos");
+
   const headerRightBeginning = useMemo(
     () => [
       {
@@ -61,6 +65,8 @@ const PhotoRatingScreen = () => {
       item={item}
       profile={profile}
       countIcon="camera-outline"
+      isSelected={selectedIds.includes(item.profile_id)}
+      onToggle={() => toggle(item.profile_id)}
       onPress={() =>
         navigation.navigate(
           "PhotoCollection",
@@ -85,6 +91,7 @@ const PhotoRatingScreen = () => {
       title={title}
       topEl={<RatingKindSwitch value="photos" />}
       headerRightBeginning={headerRightBeginning}
+      bottomEl={bottomEl}
     />
   );
 };

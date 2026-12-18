@@ -93,6 +93,7 @@ import {
   SpeciesDropdownItem,
   ObservationItem,
   RatingCompareItem,
+  RatingKind,
   RatingItem,
   PhotoCollectionResponse,
   PhotoMissingResponse,
@@ -2194,12 +2195,16 @@ export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
     filters,
   );
 
+// `kind: "photos"` compares two photographers (PHOTO_YEAR_PLAN.md): the same
+// endpoints, narrowed on the server to species with a counted photo.
 export const fetchRatingCompareHeader = (
   profile1: number,
   profile2: number,
   filters: Filters | null,
+  kind?: RatingKind,
 ) => {
-  const cacheKey = `ratingCompareHeader|${profile1}|${profile2}|${stableStringify((filters ?? {}) as Record<string, unknown>)}`;
+  const kindParams = kind === "photos" ? { kind } : {};
+  const cacheKey = `ratingCompareHeader|${profile1}|${profile2}|${kind ?? ""}|${stableStringify((filters ?? {}) as Record<string, unknown>)}`;
 
   return cachedRead(
     "fetchRatingCompareHeader",
@@ -2215,6 +2220,7 @@ export const fetchRatingCompareHeader = (
       const params = {
         profile1,
         profile2,
+        ...kindParams,
         ...apiFilters,
       };
       const res = await api.get(`/myapi/rating-compare2-header/`, { params });

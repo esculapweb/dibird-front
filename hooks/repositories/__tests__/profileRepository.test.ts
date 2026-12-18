@@ -44,6 +44,25 @@ const mutationsFor = (entity: "profile" | "avatar") =>
     .where(and(eq(mutationQueueTable.entity, entity)))
     .all();
 
+describe("rating_push", () => {
+  // A server that predates the field sends nothing: the switch stays on, as
+  // it is on the server by default.
+  it("defaults to on when the server does not send it", () => {
+    profileRepository.upsertProfileFromServer(SERVER_PROFILE);
+
+    expect(profileRepository.rowToProfile(rawRow()!).rating_push).toBe(true);
+  });
+
+  it("round-trips the server's choice", () => {
+    profileRepository.upsertProfileFromServer({
+      ...SERVER_PROFILE,
+      rating_push: false,
+    });
+
+    expect(profileRepository.rowToProfile(rawRow()!).rating_push).toBe(false);
+  });
+});
+
 describe("applyLocalPatch", () => {
   it("merges the patch over the existing row and enqueues a profile mutation", () => {
     profileRepository.upsertProfileFromServer(SERVER_PROFILE);
@@ -365,6 +384,7 @@ describe("applyLocalPatch field by field", () => {
       timezone: "UTC",
       private: true,
       private_diary: true,
+      rating_push: false,
     });
 
     expect(row.firstName).toBe("Janet");
@@ -374,6 +394,7 @@ describe("applyLocalPatch field by field", () => {
     expect(row.timezone).toBe("UTC");
     expect(row.private).toBe(true);
     expect(row.privateDiary).toBe(true);
+    expect(row.ratingPush).toBe(false);
     expect(row.status).toBe("pending");
   });
 

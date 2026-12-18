@@ -21,8 +21,7 @@ const useStyles = (Colors: ThemeColors) =>
 
 interface RatingCardProps {
   item: RatingItem;
-  // Selection for comparison. Without `onToggle` the checkbox is not drawn —
-  // the photo rating has no comparison of its own yet.
+  // Selection for comparison. Without `onToggle` the checkbox is not drawn.
   isSelected?: boolean;
   onToggle?: () => void;
   profile: Profile | null;

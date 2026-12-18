@@ -72,6 +72,22 @@ export const routeNotification = (
       navigate("Settings", undefined);
       break;
 
+    // "You were overtaken" (myapi/services/rating_push.py): the very rating
+    // the place was lost in — the home territory in that year — rather than
+    // whatever the shared filters happen to be. The override does not touch
+    // them (useSyncedFilters).
+    case "Rating":
+    case "PhotoRating":
+      if (typeof payload.territory !== "number") break;
+      if (typeof payload.year !== "number") break;
+      navigate(payload.screen, {
+        filtersOverride: {
+          territory: payload.territory,
+          date: { type: "year", year: payload.year },
+        },
+      });
+      break;
+
     // A local "want to visit" reminder (services/placeReminders.ts).
     case "PlaceDetail":
       if (typeof payload.placeId !== "number") break;

@@ -204,7 +204,8 @@ type EventParams = {
   photo_rating_viewed: undefined;
   /** `own` — the viewer's own collection rather than someone else's. */
   photo_collection_viewed: { own: boolean };
-  rating_compared: undefined;
+  /** `kind` — by observations or by photos (two photographers). */
+  rating_compared: { kind: "observations" | "photos" };
   /** The user switched a list to the map — not a restored map mode. */
   map_opened: { screen: string };
   /**

@@ -211,6 +211,9 @@ export interface Profile {
   avatar_thumbnail: string;
   private: boolean;
   private_diary: boolean;
+  // The daily "you were overtaken" push for the rating and the photo year.
+  // Optional: a server that predates it does not send it.
+  rating_push?: boolean;
   user: number | null;
   registration_ip: string;
   timezone: string;
@@ -324,6 +327,8 @@ export interface Filters {
   // (a record made by a person in the app), "ebird" is the import.
   source?: ObservationSource | null;
   tab?: seenMode | compareMode | null;
+  // RatingsCompare of two photographers — see fetchRatingCompareHeader.
+  kind?: RatingKind | null;
   territory?: number | null;
   user_id?: number | null;
   year?: number | null;
@@ -822,6 +827,7 @@ export interface ProfileFormData {
   timezone?: string;
   private: boolean;
   private_diary: boolean;
+  rating_push?: boolean;
 }
 
 export interface EditorFormData {
@@ -1329,6 +1335,10 @@ export interface ContactMessage {
   message: string;
 }
 
+// The species rating counted by seen species or by photographed ones (the
+// photo year, PHOTO_YEAR_PLAN.md).
+export type RatingKind = "observations" | "photos";
+
 export interface ScreenWithFilters {
   filtersOverride?: Filters;
   o?: string;
@@ -1415,6 +1425,9 @@ export type AppStackParamList = CatalogParamList & {
   RatingsCompare: ScreenWithFilters & {
     profile1: number;
     profile2: number;
+    // "photos" — two photographers: a species counts only with a counted
+    // photo, the photo year's rule. Omitted — the ordinary comparison.
+    kind?: RatingKind;
   };
   UserStat: ScreenWithFilters & { profileId: number };
   Notifications: undefined;
@@ -1596,6 +1609,9 @@ export type NotificationPayload = (
   // A local "want to visit" reminder (services/placeReminders.ts) — never
   // comes from the backend, so it carries no `id` to mark read.
   | { screen: "PlaceDetail"; placeId: number }
+  // "You were overtaken" (myapi/services/rating_push.py): the rating of the
+  // home territory in that year, whatever the shared filters are set to.
+  | { screen: "Rating" | "PhotoRating"; territory: number; year: number }
 ) & { id?: number };
 
 /**

@@ -11,6 +11,10 @@ export const profileTable = sqliteTable("profile", {
   avatarThumbnail: text("avatar_thumbnail"),
   private: integer("private", { mode: "boolean" }).notNull(),
   privateDiary: integer("private_diary", { mode: "boolean" }).notNull(),
+  // The daily "you were overtaken" push (PHOTO_YEAR_PLAN.md). On by default,
+  // like on the server, so a row written before the column existed reads the
+  // same as a fresh account.
+  ratingPush: integer("rating_push", { mode: "boolean" }).notNull().default(true),
   registrationIp: text("registration_ip"),
   timezone: text("timezone"),
   territory: integer("territory"),

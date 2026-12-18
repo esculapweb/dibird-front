@@ -223,6 +223,10 @@ describe("replay onboarding row", () => {
   });
 });
 
+// The biometric switch comes first (Account section); the rating push one
+// sits under Alerts and is always there.
+const biometricSwitch = () => screen.getAllByRole("switch")[0];
+
 describe("biometric section", () => {
   it("is hidden entirely when biometrics aren't available on the device", async () => {
     (canUseBiometrics as jest.Mock).mockResolvedValue(false);
@@ -235,7 +239,7 @@ describe("biometric section", () => {
     await render(<SettingsScreen />);
 
     await screen.findByText("settings_biometric_lock");
-    await fireEvent(screen.getByRole("switch"), "valueChange", true);
+    await fireEvent(biometricSwitch(), "valueChange", true);
     expect(mockToggleBiometric).toHaveBeenCalledWith(true);
   });
 
@@ -249,7 +253,31 @@ describe("biometric section", () => {
     await render(<SettingsScreen />);
 
     await screen.findByText("settings_biometric_lock");
-    expect(screen.getByRole("switch").props.disabled).toBe(true);
+    expect(biometricSwitch().props.disabled).toBe(true);
+  });
+});
+
+describe("rating push switch", () => {
+  it("is on for a profile that has not chosen, and saves the change to the profile", async () => {
+    const updateProfile = jest.fn().mockResolvedValue(undefined);
+    mockProfileCtx({ updateProfile });
+    await render(<SettingsScreen />);
+
+    expect(screen.getByText("settings_rating_push")).toBeOnTheScreen();
+    const toggle = screen.getByRole("switch");
+    expect(toggle.props.value).toBe(true);
+
+    await fireEvent(toggle, "valueChange", false);
+    expect(updateProfile).toHaveBeenCalledWith({ rating_push: false });
+  });
+
+  it("shows the saved choice", async () => {
+    mockProfileCtx({
+      profile: { user: 42, user_data: { email: "user@example.com" }, rating_push: false },
+    });
+    await render(<SettingsScreen />);
+
+    expect(screen.getByRole("switch").props.value).toBe(false);
   });
 });
 

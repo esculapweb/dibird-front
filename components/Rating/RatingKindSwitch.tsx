@@ -2,9 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
 
 import ViewSwitch from "../ui/ViewSwitch";
-import { AppStackNavigationProp } from "../../types";
-
-export type RatingKind = "observations" | "photos";
+import { AppStackNavigationProp, RatingKind } from "../../types";
 
 // Switches between the ordinary rating and the photo rating (PHOTO_YEAR_PLAN.md):
 // the same list counted by seen or by photographed species. Two screens rather

@@ -85,7 +85,11 @@ import { useProfile } from "../../store/profile-context";
 import { createRouteMock, openOverflow, overflowRow } from "../test-utils";
 import RatingsCompareScreen from "../RatingsCompareScreen";
 
-const mockRoute = createRouteMock("RatingsCompare", { profile1: 1, profile2: 2 });
+const mockRoute = createRouteMock<{
+  profile1: number;
+  profile2: number;
+  kind?: "photos";
+}>("RatingsCompare", { profile1: 1, profile2: 2 });
 const originalOS = Platform.OS;
 const latestProps = () => mockListScreenCapture.mock.calls.at(-1)![0];
 
@@ -105,12 +109,46 @@ afterEach(() => {
 it("queries the compare header keyed by both profiles and current filters, enabled only when both ids are present", async () => {
   await render(<RatingsCompareScreen />);
   const call = (useQuery as jest.Mock).mock.calls[0][0];
-  expect(call.queryKey).toEqual(["ratingCompareHeader", 1, 2, null]);
+  expect(call.queryKey).toEqual(["ratingCompareHeader", 1, 2, null, null]);
   expect(call.enabled).toBe(true);
 
   (fetchRatingCompareHeader as jest.Mock).mockResolvedValueOnce({});
   await call.queryFn();
-  expect(fetchRatingCompareHeader).toHaveBeenCalledWith(1, 2, null);
+  expect(fetchRatingCompareHeader).toHaveBeenCalledWith(1, 2, null, undefined);
+});
+
+describe("two photographers (kind: photos)", () => {
+  beforeEach(() => {
+    mockRoute.params = { profile1: 1, profile2: 2, kind: "photos" };
+  });
+  afterEach(() => {
+    mockRoute.params = { profile1: 1, profile2: 2 };
+  });
+
+  it("asks the header and the list for photographed species", async () => {
+    await render(<RatingsCompareScreen />);
+    const call = (useQuery as jest.Mock).mock.calls[0][0];
+    expect(call.queryKey).toEqual(["ratingCompareHeader", 1, 2, "photos", null]);
+    (fetchRatingCompareHeader as jest.Mock).mockResolvedValueOnce({});
+    await call.queryFn();
+    expect(fetchRatingCompareHeader).toHaveBeenCalledWith(1, 2, null, "photos");
+
+    const props = latestProps();
+    expect(props.title).toBe("photographers_comparison");
+    expect(props.extraFilters).toEqual({
+      profile1: 1,
+      profile2: 2,
+      tab: "all",
+      kind: "photos",
+    });
+  });
+
+  // The website compares by observations only — a shared link would show
+  // other numbers than the screen it was shared from.
+  it("offers no share", async () => {
+    await render(<RatingsCompareScreen />);
+    expect(latestProps().headerRightEnd).toEqual([]);
+  });
 });
 
 it("passes fetchRatingCompare, restricted filters, and extraFilters (profiles + active tab) to ListScreen", async () => {
