@@ -14,6 +14,11 @@ export interface ConfirmSheetPayload {
   data?: unknown;
   onConfirm?: (data: unknown) => void | Promise<void>;
   onError?: (error: unknown) => void;
+  // The cancel button only — not a swipe or a backdrop tap. For a sheet whose
+  // second button is an answer rather than a way out (the review pre-prompt:
+  // "Not really" leads to the support email), and a swipe must stay a plain
+  // "no answer".
+  onCancel?: () => void;
 }
 
 export interface ContentSheetPayload {

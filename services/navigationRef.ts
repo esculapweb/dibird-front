@@ -9,6 +9,18 @@ import type { AppStackParamList } from "../types";
 export const navigationRef =
   createRef<NavigationContainerRef<AppStackParamList>>();
 
+export type RouteTree = { routes?: { key?: string; state?: RouteTree }[] };
+
+// getRootState() returns the root navigator only: the screens of nested ones
+// (drawer → native-stack) live in route.state, so the whole tree is walked.
+export const hasRouteKey = (
+  state: RouteTree | undefined,
+  key: string,
+): boolean =>
+  !!state?.routes?.some(
+    (route) => route.key === key || hasRouteKey(route.state, key),
+  );
+
 let pendingNavigation: NavigationAction | null = null;
 
 /**

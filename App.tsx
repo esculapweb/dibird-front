@@ -45,6 +45,8 @@ import { usePlaceSync } from "./hooks/Place/usePlaceSync";
 import { useNotificationSync } from "./hooks/Notification/useNotificationSync";
 import { useSpeciesImagePrefetch } from "./hooks/useSpeciesImagePrefetch";
 import { useAppUpdateNotifications } from "./hooks/useAppUpdateNotifications";
+import { reportInstallReferrer } from "./services/installReferrer";
+import { incrementLaunchCount } from "./util/storageHelper";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -90,6 +92,11 @@ const appInitPromise: Promise<void> = (async () => {
       level: "warning",
     });
   }
+
+  // After the collection switch, so the event is not sent into a disabled
+  // collector; not awaited — neither may hold the splash screen.
+  void reportInstallReferrer();
+  void incrementLaunchCount();
 
   if (!__DEV__ && Updates.isEnabled) {
     try {

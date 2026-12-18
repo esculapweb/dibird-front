@@ -114,7 +114,22 @@ export const toUIError = (
   };
 };
 
+// Whether this process has shown an error toast. The store-review prompt
+// (services/reviewPrompt.ts) stays away from a session where something went
+// wrong: right after an error "Enjoying DiBird?" invites exactly the rating we
+// are trying to keep out of the store. Module state on purpose — a session here
+// is the process, and a cold start clears it.
+let errorShownThisSession = false;
+
+export const hasShownErrorThisSession = (): boolean => errorShownThisSession;
+
+/** Tests only: module state outlives a single test. */
+export const resetErrorShownThisSession = (): void => {
+  errorShownThisSession = false;
+};
+
 export const showError = (e: unknown, extractor?: ErrorExtractor): void => {
+  errorShownThisSession = true;
   const error = e as AppError;
   const { title, message } = toUIError(error, extractor);
   Toast.show({ type: "error", text1: title, text2: message || undefined });

@@ -302,6 +302,32 @@ describe("confirm mode — no required input", () => {
     expect(mockInnerDismiss).toHaveBeenCalledTimes(1);
   });
 
+  // The review pre-prompt's "Not really" is an answer, not a way out — but a
+  // swipe still must not count as one.
+  it("calls onCancel on the cancel button only, not on a swipe", async () => {
+    const onCancel = jest.fn();
+    const ref = await renderSheet();
+    const show = () =>
+      act(async () => {
+        ref.current?.present({
+          mode: "confirm",
+          title: "Enjoying it?",
+          confirmText: "Yes",
+          cancelText: "Not really",
+          onCancel,
+        });
+      });
+
+    await show();
+    await fireEvent.press(screen.getByTestId("bottom-sheet-cancel-button"));
+    expect(mockInnerDismiss).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await show();
+    await act(async () => capturedOnDismiss?.());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it("confirm is enabled by default (no requiredInput), and calls onConfirm then dismisses", async () => {
     const ref = await renderSheet();
     await present(ref);
