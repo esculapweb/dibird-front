@@ -23,6 +23,7 @@ const REASON_LABEL_KEY: Record<ReportReason, string> = {
   hate: "report_reason_hate",
   spam: "report_reason_spam",
   irrelevant: "report_reason_irrelevant",
+  wrong_species: "report_reason_wrong_species",
   other: "report_reason_something_else",
 };
 
@@ -41,7 +42,10 @@ const REASONS_BY_TARGET: Record<ReportTargetKind, ReportReason[]> = {
   // rare one. The heaviest reason sitting on top of the list is what invites a
   // misdirected tap.
   observation: ["irrelevant", "violence", "sexual", "other"],
-  photo: ["irrelevant", "violence", "sexual", "other"],
+  // "wrong_species" sits right after "not a bird": the same kind of everyday
+  // complaint, and unlike the rest it hides nothing — the photo only stops
+  // counting towards the photo year.
+  photo: ["irrelevant", "wrong_species", "violence", "sexual", "other"],
   profile: ["hate", "spam", "other"],
 };
 
@@ -198,4 +202,5 @@ export const useModeration = () => {
 // t("report_reason_hate")
 // t("report_reason_spam")
 // t("report_reason_irrelevant")
+// t("report_reason_wrong_species")
 // t("report_reason_something_else")

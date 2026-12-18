@@ -155,7 +155,35 @@ it("hands compressed copies to the caller, one per picked asset", async () => {
   await press(props);
 
   expect(manipulate).toHaveBeenCalledTimes(2);
-  expect(mockOnPicked).toHaveBeenCalledWith(["file:///a.jpg-small", "file:///b.jpg-small"]);
+  expect(mockOnPicked).toHaveBeenCalledWith([
+    { uri: "file:///a.jpg-small", takenAt: null },
+    { uri: "file:///b.jpg-small", takenAt: null },
+  ]);
+});
+
+// Photo year: the re-encode strips EXIF, so the shooting date has to be read
+// from the picker's asset before it (util/exifDate.ts).
+it("asks the picker for EXIF and passes the shooting date along", async () => {
+  launchLibrary.mockResolvedValue({
+    canceled: false,
+    assets: [
+      {
+        uri: "file:///a.jpg",
+        exif: {
+          DateTimeOriginal: "2026:05:10 08:30:00",
+          OffsetTimeOriginal: "+03:00",
+        },
+      },
+    ],
+  });
+  const props = await renderPicker();
+
+  await press(props);
+
+  expect(launchLibrary).toHaveBeenCalledWith(expect.objectContaining({ exif: true }));
+  expect(mockOnPicked).toHaveBeenCalledWith([
+    { uri: "file:///a.jpg-small", takenAt: "2026-05-10T05:30:00.000Z" },
+  ]);
 });
 
 it("does nothing when the picker comes back empty", async () => {

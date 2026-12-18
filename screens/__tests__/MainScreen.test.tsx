@@ -107,6 +107,10 @@ jest.mock("../../components/Main/CatalogCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>CatalogCard</Text> };
 });
+jest.mock("../../components/Main/PhotoYearCard", () => {
+  const { Text } = require("react-native");
+  return { __esModule: true, default: () => <Text>PhotoYearCard</Text> };
+});
 jest.mock("../../components/Main/WelcomeCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>WelcomeCard</Text> };

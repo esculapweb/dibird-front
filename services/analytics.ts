@@ -56,6 +56,7 @@ export type SpeciesEntryPoint =
   | "stat"
   | "user_stat"
   | "rating_compare"
+  | "photo_collection"
   | "bird_of_the_day"
   | "rare_nearby"
   | "new_species"
@@ -200,6 +201,9 @@ type EventParams = {
   /** Apply in the filter sheet; the count of filters set after applying. */
   filters_applied: { filters_count: number };
   rating_viewed: undefined;
+  photo_rating_viewed: undefined;
+  /** `own` — the viewer's own collection rather than someone else's. */
+  photo_collection_viewed: { own: boolean };
   rating_compared: undefined;
   /** The user switched a list to the map — not a restored map mode. */
   map_opened: { screen: string };

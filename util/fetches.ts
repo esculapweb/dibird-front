@@ -94,6 +94,8 @@ import {
   ObservationItem,
   RatingCompareItem,
   RatingItem,
+  PhotoCollectionResponse,
+  PhotoMissingResponse,
   DiaryObservationItem,
   PlaceItem,
   BirdOfTheDayType,
@@ -818,6 +820,7 @@ export const uploadObservationPhoto = async (
   uri: string,
   sortOrder: number,
   clientRequestId: string,
+  takenAt?: string | null,
 ): Promise<ObservationPhoto> => {
   const formData = new FormData();
 
@@ -831,6 +834,9 @@ export const uploadObservationPhoto = async (
   formData.append("observation", String(observationId));
   formData.append("sort_order", String(sortOrder));
   formData.append("client_request_id", clientRequestId);
+  // Left out rather than sent empty when unknown: the server treats a missing
+  // shooting date as "counts, no date to check" (PHOTO_YEAR_PLAN.md).
+  if (takenAt) formData.append("taken_at", takenAt);
 
   return (
     await api.post<ObservationPhoto>(OBSERVATION_PHOTO_URL, formData, {
@@ -2115,6 +2121,78 @@ export const fetchRating = (
     },
   );
 };
+
+// Photo year (PHOTO_YEAR_PLAN.md): the same list as fetchRating, counted by
+// photographed species. Shares the rating cache table — the cache key starts
+// with the URL, so the two lists never read each other's pages.
+export const fetchPhotoRating = (
+  filters: Filters,
+  order: string | null = "-observations",
+  search?: string,
+  page?: number,
+) =>
+  fetchAbstract<PaginatedResponse<RatingItem>>(
+    "/myapi/photo-rating/",
+    { ...filters },
+    order,
+    search,
+    page,
+    {},
+    undefined,
+    {
+      table: ratingCacheTable,
+      maxEntries: MAX_ENTRIES,
+      resort: (data, ord) => ({
+        ...data,
+        results: resortRatingItems(data.results, ord),
+      }),
+    },
+  );
+
+// One response for the whole collection grid plus its header — not paginated
+// on the server (hundreds of species, not thousands).
+const fetchPhotoCollectionPart = <T>(
+  path: string,
+  cacheName: string,
+  params: Record<string, unknown>,
+  filters: Filters | null,
+) => {
+  const { date, ...restFilters } = filters ?? {};
+  const allParams = { ...params, ...restFilters, ...buildDateParams(date) };
+  const cacheKey = `${cacheName}|${stableStringify(allParams as Record<string, unknown>)}`;
+
+  return cachedRead<T>(
+    cacheName,
+    () => getCachedListResponse<T>(ratingCacheTable, cacheKey) ?? null,
+    async () => {
+      const res = await api.get<T>(path, { params: allParams });
+      cacheListResponse(ratingCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
+    },
+    // Someone else's profile that went private answers 404.
+    assertNotGone,
+  );
+};
+
+export const fetchPhotoCollection = (
+  profileId: number | undefined,
+  filters: Filters | null,
+) =>
+  fetchPhotoCollectionPart<PhotoCollectionResponse>(
+    "/myapi/photo-collection/",
+    "fetchPhotoCollection",
+    profileId != null ? { profile: profileId } : {},
+    filters,
+  );
+
+// Own profile only — the server answers for the signed-in user.
+export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
+  fetchPhotoCollectionPart<PhotoMissingResponse>(
+    "/myapi/photo-collection/missing/",
+    "fetchPhotoCollectionMissing",
+    {},
+    filters,
+  );
 
 export const fetchRatingCompareHeader = (
   profile1: number,

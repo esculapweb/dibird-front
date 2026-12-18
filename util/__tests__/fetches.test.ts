@@ -1553,6 +1553,30 @@ describe("observation photos", () => {
     expect(result).toEqual({ id: 70 });
   });
 
+  it("uploadObservationPhoto sends the shooting date when there is one", async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 71 } });
+    const append = jest.spyOn(FormData.prototype, "append").mockImplementation(() => {});
+
+    await fetches.uploadObservationPhoto(5, "file:///p.jpg", 0, "req-2", "2026-05-10T05:30:00.000Z");
+
+    const fields = Object.fromEntries(append.mock.calls);
+    append.mockRestore();
+    expect(fields.taken_at).toBe("2026-05-10T05:30:00.000Z");
+  });
+
+  it("uploadObservationPhoto leaves out an unknown shooting date", async () => {
+    // The server reads "missing" as "counts, nothing to check"; an empty
+    // string would be a validation error instead.
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 72 } });
+    const append = jest.spyOn(FormData.prototype, "append").mockImplementation(() => {});
+
+    await fetches.uploadObservationPhoto(5, "file:///p.jpg", 0, "req-3", null);
+
+    const fields = Object.fromEntries(append.mock.calls);
+    append.mockRestore();
+    expect(fields).not.toHaveProperty("taken_at");
+  });
+
   it("deleteObservationPhoto deletes by photo id", async () => {
     (api.delete as jest.Mock).mockResolvedValue({});
     await fetches.deleteObservationPhoto(70);

@@ -100,7 +100,9 @@ export const sortOptionsList = (screen: string | undefined) => {
         { label: i18n.t("alphabetic_desc"), value: "-name" },
       ];
 
+    // Photo year: the server orders it with the same keys as Rating.
     case "Rating":
+    case "PhotoRating":
       return [
         { label: i18n.t("observation_count_desc"), value: "-observations" },
         { label: i18n.t("observation_count"), value: "observations" },

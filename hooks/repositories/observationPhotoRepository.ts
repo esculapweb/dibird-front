@@ -30,6 +30,8 @@ export interface PhotoDraft {
   // lives in the cache directory, which the OS may purge before the upload
   // gets its turn.
   sortOrder?: number;
+  // EXIF shooting date, ISO (see util/exifDate.ts); null when unknown.
+  takenAt?: string | null;
 }
 
 let tempIdCounter = 0;
@@ -128,6 +130,7 @@ export const queueUploads = (observationId: number, drafts: PhotoDraft[]): void 
           localUri: draft.uri,
           sortOrder,
           clientRequestId,
+          takenAt: draft.takenAt ?? null,
           op: "upload",
           status: "pending",
           createdAt: now,
@@ -153,6 +156,7 @@ export const queueUploads = (observationId: number, drafts: PhotoDraft[]): void 
         sort_order: sortOrder,
         created_at: new Date(now).toISOString(),
         local_uri: draft.uri,
+        taken_at: draft.takenAt ?? null,
         _pendingSync: "pending",
       });
     });

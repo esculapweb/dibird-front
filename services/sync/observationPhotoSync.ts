@@ -122,6 +122,7 @@ const runObservationPhotoSyncInternal = async () => {
           row.localUri!,
           row.sortOrder,
           row.clientRequestId!,
+          row.takenAt,
         );
         const uploadedFile = observationPhotoRepository.resolveUpload(
           payload.photoLocalId,

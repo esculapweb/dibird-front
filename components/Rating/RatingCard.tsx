@@ -10,22 +10,36 @@ import { formatDateLong, isoToFlagEmoji } from "../../util/helpers";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import ProfileAvatar from "../Profile/ProfileAvatar";
 import { useProfileDisplay } from "../../hooks/Profile/useProfileDisplay";
-import { AppStackNavigationProp, Profile, RatingItem } from "../../types";
+import {
+  AppStackNavigationProp,
+  IconType,
+  Profile,
+  RatingItem,
+} from "../../types";
 const useStyles = (Colors: ThemeColors) =>
   useMemo(() => stylesFn(Colors), [Colors]);
 
 interface RatingCardProps {
   item: RatingItem;
-  isSelected: boolean;
-  onToggle: () => void;
+  // Selection for comparison. Without `onToggle` the checkbox is not drawn —
+  // the photo rating has no comparison of its own yet.
+  isSelected?: boolean;
+  onToggle?: () => void;
   profile: Profile | null;
+  // Replaces the default jump into the profile's statistics (the photo rating
+  // opens the photo collection instead).
+  onPress?: () => void;
+  // Ionicons name drawn instead of the bird next to the count.
+  countIcon?: IconType;
 }
 
 const RatingCard = ({
   item,
-  isSelected,
+  isSelected = false,
   onToggle,
   profile,
+  onPress,
+  countIcon,
 }: RatingCardProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
@@ -44,6 +58,10 @@ const RatingCard = ({
     : null;
 
   const handlePress = () => {
+    if (onPress) {
+      onPress();
+      return;
+    }
     if (profile?.user === item.profile_id) {
       navigation.navigate("Stat");
     } else {
@@ -93,7 +111,11 @@ const RatingCard = ({
           </View>
 
           <View style={styles.countRow}>
-            <BirdSVG size={16} color={Colors.textMain} />
+            {countIcon ? (
+              <Ionicons name={countIcon} size={16} color={Colors.textMain} />
+            ) : (
+              <BirdSVG size={16} color={Colors.textMain} />
+            )}
             <Text style={styles.countNum}>{item.seen_qty}</Text>
           </View>
 
@@ -104,13 +126,15 @@ const RatingCard = ({
           </View>
         </View>
 
-        <Pressable style={styles.addIcon} onPress={onToggle} hitSlop={8}>
-          <Ionicons
-            name={isSelected ? "checkbox" : "square-outline"}
-            size={28}
-            color={isSelected ? Colors.main100 : Colors.textSecondary}
-          />
-        </Pressable>
+        {onToggle && (
+          <Pressable style={styles.addIcon} onPress={onToggle} hitSlop={8}>
+            <Ionicons
+              name={isSelected ? "checkbox" : "square-outline"}
+              size={28}
+              color={isSelected ? Colors.main100 : Colors.textSecondary}
+            />
+          </Pressable>
+        )}
       </View>
     </Pressable>
   );

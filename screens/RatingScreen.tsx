@@ -8,6 +8,7 @@ import ListScreen from "./ListScreen";
 import { overflowButton } from "../components/ui/overflowMenu";
 import { fetchRating } from "../util/fetches";
 import RatingCard from "../components/Rating/RatingCard";
+import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
 import { useFilters } from "../store/filters-context";
 import { useTheme } from "../store/theme-context";
 import FlatButtonBottom from "../components/ui/FlatButtonBottom";
@@ -135,6 +136,7 @@ const RatingScreen = () => {
       noItems={noItems}
       title={t("rating")}
       headerRightEnd={headerRightEnd}
+      topEl={<RatingKindSwitch value="observations" />}
       bottomEl={bottomEl}
     />
   );

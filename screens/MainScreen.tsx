@@ -15,6 +15,7 @@ import NewSpecies from "../components/Main/NewSpecies";
 import QuickActions from "../components/Main/QuickActions";
 import Sections from "../components/Main/Sections";
 import CatalogCard from "../components/Main/CatalogCard";
+import PhotoYearCard from "../components/Main/PhotoYearCard";
 import WelcomeCard from "../components/Main/WelcomeCard";
 import WidgetError from "../components/Main/WidgetError";
 import FilterSheetContent from "../components/Filters/FilterSheetContent";
@@ -209,6 +210,10 @@ const MainScreen = () => {
           filters={filters}
           isLoading={isLoadingDataStat}
         />
+
+        {/* Photo year sits high on purpose: a new feature, and the next
+            thing after the user's own counts (see PhotoYearCard). */}
+        <PhotoYearCard />
 
         {/* Above the "rare nearby" list rather than below it: the card explains
             that no notification will arrive about these very birds. */}

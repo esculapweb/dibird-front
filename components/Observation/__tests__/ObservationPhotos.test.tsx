@@ -47,6 +47,35 @@ const photo = (id: number): ObservationPhoto => ({
 const photos = (count: number) =>
   Array.from({ length: count }, (_, i) => photo(i + 1));
 
+describe("ObservationPhotos — photo year status", () => {
+  // The owner learns why a photo does not count instead of silently losing
+  // the point (PHOTO_YEAR_PLAN.md). The server sends `rating_status` to the
+  // owner only, so the label needs no ownership check of its own.
+  it.each([
+    ["date_mismatch", "photo_status_date_mismatch"],
+    ["duplicate", "photo_status_duplicate"],
+    ["disputed", "photo_status_disputed"],
+  ] as const)("labels a %s photo", async (status, label) => {
+    await render(
+      <ObservationPhotos photos={[{ ...photo(1), rating_status: status }]} />,
+    );
+
+    expect(screen.getByTestId("observation-photo-uncounted-0")).toBeOnTheScreen();
+    expect(screen.getByText(label)).toBeOnTheScreen();
+  });
+
+  it.each([["counted"], [null], [undefined]] as const)(
+    "shows nothing for %s",
+    async (status) => {
+      await render(
+        <ObservationPhotos photos={[{ ...photo(1), rating_status: status }]} />,
+      );
+
+      expect(screen.queryByTestId("observation-photo-uncounted-0")).toBeNull();
+    },
+  );
+});
+
 describe("ObservationPhotos", () => {
   it("captions the read-only strip so it is not read as the species photo", async () => {
     await render(<ObservationPhotos photos={photos(1)} />);

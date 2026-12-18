@@ -91,6 +91,7 @@ const uploadRow = {
   localUri: "file:///a.jpg",
   sortOrder: 0,
   clientRequestId: "req-1",
+  takenAt: "2026-05-10T05:30:00.000Z",
   op: "upload",
   status: "pending",
   lastError: null,
@@ -117,7 +118,13 @@ describe("upload", () => {
 
     await runObservationPhotoSync();
 
-    expect(upload).toHaveBeenCalledWith(55, "file:///a.jpg", 0, "req-1");
+    expect(upload).toHaveBeenCalledWith(
+      55,
+      "file:///a.jpg",
+      0,
+      "req-1",
+      "2026-05-10T05:30:00.000Z",
+    );
     expect(resolveUpload).toHaveBeenCalledWith(-10, [-1, 55], expect.objectContaining({ id: 900 }));
     expect(completeMutation).toHaveBeenCalledWith(7);
     expect(deleteLocalPhoto).toHaveBeenCalledWith("file:///a.jpg");

@@ -27,6 +27,8 @@ import DiaryDetailScreen from "../screens/DiaryDetailScreen";
 import DiaryEditorScreen from "../screens/DiaryEditorScreen";
 import RatingScreen from "../screens/RatingScreen";
 import RatingsCompareScreen from "../screens/RatingsCompareScreen";
+import PhotoRatingScreen from "../screens/PhotoRatingScreen";
+import PhotoCollectionScreen from "../screens/PhotoCollectionScreen";
 import UserStatScreen from "../screens/UserStatScreen";
 import BlockedUsersScreen from "../screens/BlockedUsersScreen";
 import SettingsScreen from "../screens/SettingsScreen";
@@ -451,6 +453,19 @@ const AppNavigator = () => {
         name="RatingsCompare"
         component={RatingsCompareScreen}
         options={{ title: t("rating_compare") }}
+      />
+
+      <Stack.Screen
+        name="PhotoRating"
+        component={PhotoRatingScreen}
+        options={{ title: t("photo_rating") }}
+      />
+
+      {/* The title depends on whose collection it is — set by the screen. */}
+      <Stack.Screen
+        name="PhotoCollection"
+        component={PhotoCollectionScreen}
+        options={{ title: t("photo_collection") }}
       />
 
       <Stack.Screen

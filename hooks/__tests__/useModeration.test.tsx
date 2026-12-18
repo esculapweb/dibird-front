@@ -108,6 +108,22 @@ describe("report", () => {
     expect(reportContent).not.toHaveBeenCalled();
     expect(menuPayload().items.map((item) => item.label)).toEqual([
       "report_reason_irrelevant",
+      "report_reason_wrong_species",
+      "report_reason_violence",
+      "report_reason_sexual",
+      "report_reason_something_else",
+    ]);
+  });
+
+  it("offers \"wrong species\" for a photo only", async () => {
+    // The server refuses it for anything but a photo: it disputes the
+    // identification shown in the picture (PHOTO_YEAR_PLAN.md).
+    const { result } = await renderModeration();
+
+    result.current.report({ observation: 7 });
+
+    expect(menuPayload().items.map((item) => item.label)).toEqual([
+      "report_reason_irrelevant",
       "report_reason_violence",
       "report_reason_sexual",
       "report_reason_something_else",
@@ -143,7 +159,7 @@ describe("report", () => {
     const { result } = await renderModeration();
 
     result.current.report({ photo: 7 });
-    menuPayload().items[1].onPress();
+    menuPayload().items[2].onPress();
 
     await waitFor(() =>
       expect(reportContent).toHaveBeenCalledWith(
@@ -159,7 +175,7 @@ describe("report", () => {
       const { result } = await renderModeration();
 
       result.current.report({ photo: 7 });
-      menuPayload().items[3].onPress();
+      menuPayload().items[4].onPress();
 
       // No hide(): the comment sheet replaces the menu in the same bottom
       // sheet, and dismissing first would close it under the new content.
@@ -174,7 +190,7 @@ describe("report", () => {
       const { result } = await renderModeration();
 
       result.current.report({ photo: 7 });
-      menuPayload().items[3].onPress();
+      menuPayload().items[4].onPress();
       commentSheetProps(dismiss).onSubmit("the bird is not in the photo");
 
       expect(dismiss).toHaveBeenCalledTimes(1);

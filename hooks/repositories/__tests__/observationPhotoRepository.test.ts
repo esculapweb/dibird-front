@@ -87,6 +87,24 @@ describe("queueUploads", () => {
     expect(photo._pendingSync).toBe("pending");
   });
 
+  it("keeps the shooting date for the upload and shows it right away", () => {
+    repo.queueUploads(OBSERVATION_ID, [
+      { uri: "file:///a.jpg", takenAt: "2026-05-10T05:30:00.000Z" },
+      { uri: "file:///b.jpg" },
+    ]);
+
+    // By sort order: temp ids are negative, so the table's own order is reversed.
+    const rows = [...photoRows()].sort((a, b) => a.sortOrder - b.sortOrder);
+    expect(rows.map((row) => row.takenAt)).toEqual([
+      "2026-05-10T05:30:00.000Z",
+      null,
+    ]);
+    expect(photosOf(OBSERVATION_ID).map((p) => p.taken_at)).toEqual([
+      "2026-05-10T05:30:00.000Z",
+      null,
+    ]);
+  });
+
   it("continues sort_order instead of restarting it", () => {
     repo.queueUploads(OBSERVATION_ID, [{ uri: "file:///a.jpg" }]);
     repo.queueUploads(OBSERVATION_ID, [

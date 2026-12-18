@@ -200,6 +200,9 @@ export const observationPhotoTable = sqliteTable(
     localUri: text("local_uri"),
     sortOrder: integer("sort_order").notNull().default(0),
     clientRequestId: text("client_request_id"),
+    // EXIF shooting date (ISO) of a pending upload — sent along as
+    // `taken_at` for the photo-year rating (util/exifDate.ts).
+    takenAt: text("taken_at"),
     op: text("op", { enum: ["upload", "delete"] }).notNull(),
     status: text("status", { enum: ["pending", "error"] })
       .notNull()

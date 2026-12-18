@@ -1,0 +1,1 @@
+ALTER TABLE `observation_photo` ADD `taken_at` text;

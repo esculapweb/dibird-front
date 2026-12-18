@@ -904,8 +904,28 @@ export interface ObservationPhoto {
   // while offline, exactly like profileTable.pendingAvatarUri does for the
   // avatar. Never sent to the server.
   local_uri?: string;
+  // EXIF shooting date (ISO), when the photo had one — see util/exifDate.ts.
+  taken_at?: string | null;
+  // Photo year: whether this photo earns its species a point, and if not, why.
+  // Sent to the owner only (null for everyone else and for a photo that is
+  // still local). See PHOTO_YEAR_PLAN.md.
+  rating_status?: PhotoRatingStatus | null;
   _pendingSync?: "pending" | "error";
   _syncError?: string | null;
+}
+
+export type PhotoRatingStatus =
+  | "counted"
+  | "date_mismatch"
+  | "duplicate"
+  | "disputed"
+  | "hidden";
+
+// A photo straight out of the picker: the re-encoded file plus the shooting
+// date read from EXIF before the re-encode stripped it.
+export interface PickedPhoto {
+  uri: string;
+  takenAt: string | null;
 }
 
 /**
@@ -928,6 +948,9 @@ export const REPORT_REASONS = [
   "hate",
   "spam",
   "irrelevant",
+  // Photos only: disputes the identification, never hides the photo — it
+  // only loses its photo-year point (PHOTO_YEAR_PLAN.md).
+  "wrong_species",
   "other",
 ] as const;
 
@@ -1087,6 +1110,46 @@ export interface RatingItem {
   territory_code: string | null;
   territory_name: string | null;
   last_update: string;
+}
+
+// Photo year (PHOTO_YEAR_PLAN.md). The species shape of these rows is the
+// server's compact one (see _species_data_by_id in the backend).
+export interface PhotoSpeciesData {
+  id: number;
+  name_lang?: string;
+  name_latin?: string;
+  segment?: string;
+  thumb?: string | null;
+  status?: string | null;
+}
+
+export interface PhotoCollectionItem {
+  species_data: PhotoSpeciesData;
+  observation_id: number | null;
+  // null when `hidden`: someone else's photo from a private observation.
+  photo: { id: number; image: string; thumbnail: string | null } | null;
+  hidden: boolean;
+  photos_count: number;
+  date: string | null;
+}
+
+export interface PhotoCollectionResponse {
+  count: number;
+  // Place in the photo rating for the same filters; null when the profile is
+  // not in it.
+  rank: number | null;
+  results: PhotoCollectionItem[];
+}
+
+export interface PhotoMissingItem {
+  species_data: PhotoSpeciesData;
+  observations_count: number;
+  last_seen: string | null;
+}
+
+export interface PhotoMissingResponse {
+  count: number;
+  results: PhotoMissingItem[];
 }
 
 export interface RatingCompareItem {
@@ -1346,6 +1409,9 @@ export type AppStackParamList = CatalogParamList & {
     returnMode?: string;
   };
   Rating: ScreenWithFilters | undefined;
+  PhotoRating: ScreenWithFilters | undefined;
+  // `profileId` omitted = the viewer's own collection.
+  PhotoCollection: ScreenWithFilters & { profileId?: number };
   RatingsCompare: ScreenWithFilters & {
     profile1: number;
     profile2: number;
@@ -1459,6 +1525,7 @@ export type ScreenWithFiltersOnly =
   | "Diaries"
   | "DiaryDetail"
   | "Rating"
+  | "PhotoRating"
   | "RatingsCompare"
   | "UserStat"
   | "Community";
