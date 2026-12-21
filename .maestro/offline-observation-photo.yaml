@@ -16,6 +16,14 @@
 # for why the strip on screen cannot answer them. The created observation is
 # deleted from onFlowComplete, on failure too.
 #
+# Photo year (PHOTO_YEAR_PLAN.md, Notion #75): once uploaded, the photo must
+# count, and Main's PhotoYearCard must pick it up by itself. The card's query
+# has a one-hour staleTime and is restored from the persisted cache on launch,
+# so only the invalidation the photo sync triggers (invalidatePhotoQueries in
+# services/sync/observationPhotoSync.ts → util/invalidationMap.ts) can change
+# its line — which is what the last section waits for. The picked file is
+# assets/icon.png (a PNG, no EXIF), so the date check cannot reject it.
+#
 # After reconnecting, the app is restarted before the upload is checked: on the
 # AVD an airplane cycle leaves the process's HTTP stack dead (RELEASE_CHECKLIST.md
 # §1 "Эмулятор и сеть"; offline-profile-edit.yaml does the same).
@@ -39,6 +47,21 @@ onFlowComplete:
 # No clearState: session reuse — see offline-create-observation.yaml.
 - launchApp
 - runFlow: common/android-bootstrap.yaml
+
+# ---- Photo year card before: server truth, not the persisted cache ----
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "observations-stat-value"
+- scrollUntilVisible:
+    element:
+      id: "photo-year-card-subtitle"
+    direction: DOWN
+    timeout: 10000
+- copyTextFrom:
+    id: "photo-year-card-subtitle"
+# maestro.copiedText is clipboard-backed — keep it in output right away.
+- evalScript: ${output.photoYearCardBefore = maestro.copiedText}
 
 # ---- Create an observation with a photo while offline ----
 - toggleAirplaneMode
@@ -162,3 +185,25 @@ onFlowComplete:
           file: common/new-observation-photo.js
           env:
             ACTION: "photo"
+
+# ---- Photo year: the synced photo counts, and the card updates itself ----
+- runScript:
+    file: common/new-observation-photo.js
+    env:
+      ACTION: "counted"
+# No pull-to-refresh here: that would refetch the card no matter what. The
+# line must change because the sync invalidated it.
+- scrollUntilVisible:
+    element:
+      id: "photo-year-card-subtitle"
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      id: "photo-year-card-subtitle"
+      text: ${output.photoYearCardBefore}
+    timeout: 20000
+- assertVisible:
+    id: "photo-year-card-subtitle"
+    text: ".*species photographed.*"
+

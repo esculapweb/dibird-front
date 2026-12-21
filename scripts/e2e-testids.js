@@ -117,6 +117,14 @@ const collectTestIds = () => {
           }
         }
       }
+
+      // ViewSwitch and friends compose `${testIDPrefix}-${option.value}`; the
+      // template above only yields the fragment "-", so the prefix is read at
+      // the call site. Without this, "rating-kind-photos" was unknown, and
+      // "species-view-photos" passed only by matching an unrelated "species-".
+      for (const match of source.matchAll(/\btestIDPrefix\s*=\s*"([^"]+)"/g)) {
+        prefixes.add(`${match[1]}-`);
+      }
     }
   }
 

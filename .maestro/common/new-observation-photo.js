@@ -6,11 +6,26 @@
 // ACTION picks what it does:
 //
 //   read    — remembers the account's newest observation id in
-//             output.photoFlowMaxId;
+//             output.photoFlowMaxId, and the species already in its photo
+//             collection in output.photoFlowCollected;
 //   none    — throws if a new observation exists (proves the device really
 //             was offline, see the wifi note in RELEASE_CHECKLIST.md §1);
 //   photo   — throws unless there is exactly one new observation holding
 //             exactly one stored photo;
+//   counted — throws unless that photo counts for the photo year
+//             (rating_status "counted") with no shooting date (taken_at
+//             null — the picked PNG has no EXIF, and "no EXIF still counts"
+//             is what this proves; a date that merely matched would pass the
+//             status check alone), its species is in the photo
+//             collection and the account has a place in the photo rating.
+//             Also throws if the species was in the collection before the
+//             flow: then the card on Main has no reason to change, and the
+//             flow's check that it does would prove nothing;
+//   exif    — for online-observation-photo-exif.yaml: throws unless there
+//             is exactly one new observation with two photos — one whose
+//             taken_at is from 2019 and that does not count
+//             (rating_status "date_mismatch"), and one whose taken_at is
+//             within a few days of now and that counts ("counted");
 //   cleanup — deletes the new observations; a no-op when `read` never ran, so
 //             a cleanup from onFlowComplete cannot touch older records.
 //
@@ -20,6 +35,16 @@
 //
 // Runs on the host, inside the Maestro JVM, like profile-first-name.js.
 var base = "http://localhost:8000";
+
+// Unfiltered: all territories, all time — whatever the app's shared filters
+// are, the synced photo is in here.
+function photoCollection(headers) {
+  var res = http.get(base + "/myapi/photo-collection/", { headers: headers });
+  if (res.status !== 200) {
+    throw new Error("photo-collection failed: HTTP " + res.status);
+  }
+  return json(res.body);
+}
 
 (function () {
   var login = http.post(base + "/api-auth/login/", {
@@ -44,6 +69,9 @@ var base = "http://localhost:8000";
     output.photoFlowMaxId = rows.reduce(function (max, row) {
       return Math.max(max, row.id);
     }, 0);
+    output.photoFlowCollected = photoCollection(headers).results.map(function (row) {
+      return row.species_data.id;
+    });
     return;
   }
 
@@ -67,6 +95,67 @@ var base = "http://localhost:8000";
     var photos = fresh[0].photos || [];
     if (photos.length !== 1 || !photos[0].image) {
       throw new Error("expected 1 stored photo, found " + JSON.stringify(photos));
+    }
+  } else if (ACTION === "counted") {
+    if (fresh.length !== 1) {
+      throw new Error("expected 1 new observation, found " + fresh.length);
+    }
+    var obs = fresh[0];
+    var synced = (obs.photos || [])[0] || {};
+    if (synced.rating_status !== "counted") {
+      throw new Error(
+        "the synced photo does not count for the photo year: " + synced.rating_status,
+      );
+    }
+    if (synced.taken_at != null) {
+      throw new Error(
+        "the picked PNG has no EXIF, yet taken_at is " + synced.taken_at +
+          " — did the picker hand over another picture?",
+      );
+    }
+    if ((output.photoFlowCollected || []).indexOf(obs.species) !== -1) {
+      throw new Error(
+        "species " + obs.species + " was photographed before the flow — the card " +
+          "check would prove nothing; delete that account's photos of it first",
+      );
+    }
+    var collection = photoCollection(headers);
+    var found = collection.results.some(function (row) {
+      return row.species_data.id === obs.species;
+    });
+    if (!found) {
+      throw new Error("species " + obs.species + " is missing from the photo collection");
+    }
+    if (collection.rank == null) {
+      throw new Error("the account has no place in the photo rating");
+    }
+  } else if (ACTION === "exif") {
+    if (fresh.length !== 1) {
+      throw new Error("expected 1 new observation, found " + fresh.length);
+    }
+    var shots = fresh[0].photos || [];
+    if (shots.length !== 2) {
+      throw new Error("expected 2 stored photos, found " + JSON.stringify(shots));
+    }
+    // Told apart by taken_at, not by position: the order is the server's.
+    // Year only for 2019: the client turns the EXIF local time into UTC.
+    var old = shots.filter(function (p) {
+      return p.taken_at && p.taken_at.indexOf("2019-") === 0;
+    })[0];
+    var recent = shots.filter(function (p) {
+      return p.taken_at && Math.abs(Date.parse(p.taken_at) - Date.now()) < 3 * 86400000;
+    })[0];
+    if (!old || !recent) {
+      throw new Error(
+        "taken_at did not reach the server as one 2019 and one recent date: " +
+          JSON.stringify(shots.map(function (p) { return p.taken_at; })),
+      );
+    }
+    if (old.rating_status !== "date_mismatch") {
+      throw new Error("2019 photo: expected date_mismatch, got " + old.rating_status);
+    }
+    if (recent.rating_status !== "counted") {
+      throw new Error("recent photo: expected counted, got " + recent.rating_status);
     }
   } else if (ACTION === "cleanup") {
     fresh.forEach(function (row) {

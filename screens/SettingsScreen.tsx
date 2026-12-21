@@ -212,6 +212,7 @@ const SettingsScreen = () => {
           icon="trophy-outline"
           label={t("settings_rating_push")}
           value={profile?.rating_push ?? true}
+          testID="rating-push-switch"
           onValueChange={(value) => {
             void updateProfile({ rating_push: value });
           }}

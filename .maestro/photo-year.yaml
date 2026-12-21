@@ -1,0 +1,206 @@
+# Photo year (PHOTO_YEAR_PLAN.md, Notion #75): the card on Main, the own
+# collection, the "you were overtaken" notification, the rival's collection
+# and the "Rating notifications" switch in Settings.
+#
+# common/photo-year.pre.sh seeds the state and runs the real run_rating_push()
+# twice with an overtake between the runs; see its header for what is seeded
+# and why the push itself is silenced. So run this through `npm run e2e:*`,
+# not bare `maestro test` — without the hook the flow fails at its first check.
+#
+# What it proves:
+#  - Main's PhotoYearCard counts the account's photographed species;
+#  - the owner sees the frame of their own *private* observation in their
+#    collection (no "Photo hidden" placeholder), and the "Not photographed"
+#    tab opens;
+#  - the overtaken notification opens the photo rating (routeNotification —
+#    the same path a tapped push takes) on a "Photo year <year>" slice with
+#    the rival in it;
+#  - in the rival's collection a species photographed only in a private
+#    observation is a placeholder;
+#  - the "By observations | By photos" switch replaces the screen instead of
+#    pushing: after two flips Back still leads to the notifications list;
+#  - the switch reaches the server and survives a relaunch, both ways.
+#
+# Not covered here, still manual (PHOTO_YEAR_PLAN.md "Проверка"): EXIF dates
+# from a real picker (2019 → "not counted"), a banner tap on a real push, the
+# offline-added photo reaching the rating after sync.
+#
+# Cleanup (onFlowComplete, on failure too): the seeded own observation is
+# deleted and rating_push switched back on.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/photo-year-state.js
+      env:
+        ACTION: "cleanup"
+---
+- runScript:
+    file: common/photo-year-state.js
+    env:
+      ACTION: "collection"
+
+# No clearState: session reuse, like every other signed-in flow.
+- launchApp
+- runFlow: common/bootstrap.yaml
+
+# ---- Main: the card counts photographed species ----
+- scrollUntilVisible:
+    element:
+      id: "photo-year-card"
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "photo-year-card-subtitle"
+      text: ".*species photographed.*"
+    timeout: 15000
+
+# ---- own collection: the private frame is shown to its owner ----
+- tapOn:
+    id: "photo-year-card-collection"
+- extendedWaitUntil:
+    visible:
+      id: "photo-collection-header"
+    timeout: 15000
+- assertVisible:
+    id: "photo-collection-tile-${output.photoYearSpecies}"
+- assertNotVisible: "Photo hidden"
+
+- tapOn:
+    id: "tab-missing"
+- extendedWaitUntil:
+    visible: ".*shot list for your next outing.*"
+    timeout: 15000
+
+- runFlow: common/back.yaml
+
+# ---- the overtaken notification opens the photo year ----
+- extendedWaitUntil:
+    visible:
+      id: "navbar-notifications-button"
+    timeout: 10000
+- tapOn:
+    id: "navbar-notifications-button"
+# The title is stored in the language of the account's alert settings.
+- extendedWaitUntil:
+    visible: ".*(You were overtaken in the photo year|Вас обогнали в фотогоде).*"
+    timeout: 15000
+- tapOn: ".*(You were overtaken in the photo year|Вас обогнали в фотогоде).*"
+
+# filtersOverride: the home territory in that year, whatever the shared
+# filters are — hence a year in the title even if they are set to all time.
+- extendedWaitUntil:
+    visible: ".*Photo year \\d{4}.*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: ".*E2E Rival.*"
+    direction: DOWN
+    timeout: 15000
+
+# ---- the rival's collection: their private-only species is a placeholder ----
+- tapOn: ".*E2E Rival.*"
+- extendedWaitUntil:
+    visible:
+      id: "photo-collection-header"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Photo hidden"
+    direction: DOWN
+    timeout: 15000
+- runFlow: common/back.yaml
+
+# ---- the kind switch replaces the screen ----
+- extendedWaitUntil:
+    visible:
+      id: "rating-kind-observations"
+    timeout: 10000
+- tapOn:
+    id: "rating-kind-observations"
+- extendedWaitUntil:
+    visible:
+      id: "rating-kind-photos"
+    timeout: 10000
+- tapOn:
+    id: "rating-kind-photos"
+- extendedWaitUntil:
+    visible:
+      id: "photo-rating-my-collection"
+    timeout: 10000
+# Two flips, one Back: a navigate instead of replace would land on the
+# observations rating here.
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible: ".*(You were overtaken in the photo year|Вас обогнали в фотогоде).*"
+    timeout: 10000
+- runFlow: common/back.yaml
+
+# ---- the "Rating notifications" switch ----
+- runScript:
+    file: common/photo-year-state.js
+    env:
+      ACTION: "push"
+      EXPECTED: "true"
+
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element:
+      id: "rating-push-switch"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "rating-push-switch"
+
+# The change goes through the offline profile queue; give it a few attempts.
+# The optional wait on an element that never exists is the pause between them.
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 3000
+          optional: true
+      - runScript:
+          file: common/photo-year-state.js
+          env:
+            ACTION: "push"
+            EXPECTED: "false"
+
+# ---- fresh process: the switch stays off ----
+- stopApp
+- launchApp
+- runFlow: common/bootstrap.yaml
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element:
+      id: "rating-push-switch"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "rating-push-switch"
+    checked: false
+
+- tapOn:
+    id: "rating-push-switch"
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 3000
+          optional: true
+      - runScript:
+          file: common/photo-year-state.js
+          env:
+            ACTION: "push"
+            EXPECTED: "true"

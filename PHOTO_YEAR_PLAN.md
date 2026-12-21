@@ -273,3 +273,46 @@ multipart. Экраны `PhotoRatingScreen`, `PhotoCollectionScreen`; метка
 выкатки клиента; проверить на устройстве тумблер и тап по пушу (вручную:
 `docker compose exec web python manage.py shell -c "from myapi.services.rating_push import run_rating_push; run_rating_push()"`
 два раза с обгоном между запусками).
+
+### 2026-12-21 — e2e-флоу `photo-year.yaml` (написан, не прогонялся)
+
+`.maestro/photo-year.yaml` (iOS + Android) + pre-хук `common/photo-year.pre.sh`
++ `common/photo-year-state.js`; описание и что вне флоу — в
+[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) §1. Закрывает пункт «e2e-флоу в
+очередь §6» из «Проверки» (очередь §6 закрыта карточкой #476, поэтому флоу
+сразу в составе §1). Тумблер «Уведомления о рейтинге» и тап по уведомлению
+«вас обогнали» после двух `run_rating_push()` — тоже во флоу, но тап идёт по
+строке в колокольчике, а не по баннеру пуша: настоящий пуш на устройстве
+остаётся ручной проверкой. Из ручных пунктов флоу ещё покрывает «приватное
+наблюдение → в своей коллекции видно, в чужой — плейсхолдер». Не покрывает: EXIF
+(2019 → «не засчитано», без EXIF, iOS vs Android) и «офлайн-фото → после синка в
+рейтинге».
+
+Новый `testID` `rating-push-switch` (опциональный проп `testID` у `RowSwitch`).
+`npm run check`, `npm test` (4063), `npm run e2e:lint` — зелёные.
+
+### 2026-12-21 — офлайн-фото → рейтинг после синка (написан, не прогонялся)
+
+Не отдельный флоу, а хвост `.maestro/offline-observation-photo.yaml` (Android):
+офлайн-фото там уже создаётся и дожидается загрузки, второй такой прогон стоил
+бы ещё ~90 с. После загрузки `common/new-observation-photo.js` (`ACTION:
+counted`) проверяет на сервере `rating_status: counted`, вид в коллекции и
+место в фоторейтинге, а флоу ждёт, что строка `PhotoYearCard` сменится сама,
+без pull-to-refresh, то есть через инвалидацию из `observationPhotoSync`.
+Подробности и ограничения — в [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) §3.
+Ручным остаётся EXIF (2019, без EXIF, iOS vs Android).
+
+### 2026-12-21 — EXIF: 2019 → «не засчитано», вчера → засчитано, без EXIF → засчитано (написано, не прогонялось)
+
+`.maestro/online-observation-photo-exif.yaml` (Android): к одному наблюдению с
+сегодняшней датой через настоящий пикер добавляются два JPEG — с EXIF 2019 и с
+EXIF вчерашнего дня (оба кладёт в галерею pre-хук; вчерашний — та же фикстура
+`.maestro/fixtures/exif-2019.jpg` с подменённой строкой даты). Первое фото
+получает метку «не засчитано» и `date_mismatch` на сервере, второе — без
+метки, `counted`. «Без EXIF засчитывается» — в `offline-observation-photo`:
+там PNG без EXIF, и скрипт теперь требует не только `counted`, но и пустой
+`taken_at`. Подробности — в [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) §1 и §3.
+
+Итого из ручного списка «Проверка» в e2e есть всё, кроме EXIF на iOS (ни один
+флоу не водит PHPicker) и баннера настоящего пуша. Всё перечисленное ещё ни
+разу не прогонялось.
