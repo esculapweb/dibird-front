@@ -3,6 +3,10 @@ import { useState, useEffect, useRef } from "react";
 import { Linking } from "react-native";
 import { InitialState, CommonActions } from "@react-navigation/native";
 import { NavigationContainer } from "@react-navigation/native";
+import {
+  ObserveNavigationProvider,
+  type ObserveNavigationProviderProps,
+} from "expo-observe/integrations/react-navigation";
 
 import { track } from "../services/analytics";
 import { useAuth } from "../store/auth-context";
@@ -23,6 +27,13 @@ import {
 import { takeAuthReturn } from "../services/authReturn";
 import { clearOnboardingPending } from "../util/storageHelper";
 import type { MinimalRoute, NavState } from "../types";
+
+// Same object, narrower type: expo-observe declares the `__unsafe_action__`
+// payload as always present, React Navigation's EventArg has `data` optional, so
+// a real container ref does not type-check against it. The library casts the
+// very same way inside its own ObserveNavigationContainer.
+const observeNavigationRef =
+  navigationRef as unknown as ObserveNavigationProviderProps["navigationRef"];
 
 const NAV_STATE_KEY = "NAV_STATE";
 const LAUNCH_URL_KEY = "LAUNCH_URL";
@@ -301,65 +312,74 @@ const Navigation = () => {
 
   if (initialState === undefined) return null;
 
+  // The provider, not ObserveNavigationContainer: that one creates its own ref
+  // and would only hand ours a proxy, while Sentry, push navigation and the
+  // review prompt all hold the shared ref from services/navigationRef.
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      initialState={initialState ?? undefined}
-      linking={linking(isAuthenticated)}
-      theme={theme === "dark" ? DarkNavigationTheme : LightNavigationTheme}
-      onReady={() => {
-        flushPendingNavigation();
+    <ObserveNavigationProvider navigationRef={observeNavigationRef}>
+      <NavigationContainer
+        ref={navigationRef}
+        initialState={initialState ?? undefined}
+        linking={linking(isAuthenticated)}
+        theme={theme === "dark" ? DarkNavigationTheme : LightNavigationTheme}
+        onReady={() => {
+          flushPendingNavigation();
 
-        navigationIntegration.registerNavigationContainer(navigationRef);
-        const current = navigationRef.current?.getCurrentRoute()?.name;
+          navigationIntegration.registerNavigationContainer(navigationRef);
+          const current = navigationRef.current?.getCurrentRoute()?.name;
 
-        routeNameRef.current = current;
-
-        if (current) {
-          track("screen_view", {
-            screen_name: current,
-            screen_class: current,
-          });
-        }
-      }}
-      onStateChange={async (state) => {
-        if (state) {
-          const routes = extractRoutes(state as NavState);
-          if (!isAuthenticated) {
-            lastGuestRouteRef.current = routes.at(-1) ?? null;
-          }
-          // Onboarding is not persisted: buildInitialState always makes "Main"
-          // the root, and a saved [Onboarding] would come back as [Main,
-          // Onboarding] — a flow on top of the dashboard, from which "back" leads
-          // to a half-configured account. While the flag is unset the screen ends
-          // up as the root of the stack anyway (see AppStack), there is nothing to
-          // restore. Persistence only: the screen_view below must be sent for
-          // onboarding, otherwise the whole step between sign_up and the first
-          // screen would vanish from the funnel.
-          if (routes.at(-1)?.name !== "Onboarding") {
-            if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-            saveTimeoutRef.current = setTimeout(() => {
-              AsyncStorage.setItem(NAV_STATE_KEY, JSON.stringify(routes)).catch(
-                (e) => __DEV__ && console.warn("[NAV] failed to save state", e),
-              );
-            }, 300);
-          }
-        }
-
-        const current = navigationRef.current?.getCurrentRoute()?.name;
-        const previous = routeNameRef.current;
-
-        if (current && previous !== current) {
-          track("screen_view", {
-            screen_name: current,
-            screen_class: current,
-          });
           routeNameRef.current = current;
-        }
-      }}
-    >
-      {isAuthenticated ? <AppNavigator /> : <AuthNavigator />}
-    </NavigationContainer>
+
+          if (current) {
+            track("screen_view", {
+              screen_name: current,
+              screen_class: current,
+            });
+          }
+        }}
+        onStateChange={async (state) => {
+          if (state) {
+            const routes = extractRoutes(state as NavState);
+            if (!isAuthenticated) {
+              lastGuestRouteRef.current = routes.at(-1) ?? null;
+            }
+            // Onboarding is not persisted: buildInitialState always makes "Main"
+            // the root, and a saved [Onboarding] would come back as [Main,
+            // Onboarding] — a flow on top of the dashboard, from which "back" leads
+            // to a half-configured account. While the flag is unset the screen ends
+            // up as the root of the stack anyway (see AppStack), there is nothing to
+            // restore. Persistence only: the screen_view below must be sent for
+            // onboarding, otherwise the whole step between sign_up and the first
+            // screen would vanish from the funnel.
+            if (routes.at(-1)?.name !== "Onboarding") {
+              if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+              saveTimeoutRef.current = setTimeout(() => {
+                AsyncStorage.setItem(
+                  NAV_STATE_KEY,
+                  JSON.stringify(routes),
+                ).catch(
+                  (e) =>
+                    __DEV__ && console.warn("[NAV] failed to save state", e),
+                );
+              }, 300);
+            }
+          }
+
+          const current = navigationRef.current?.getCurrentRoute()?.name;
+          const previous = routeNameRef.current;
+
+          if (current && previous !== current) {
+            track("screen_view", {
+              screen_name: current,
+              screen_class: current,
+            });
+            routeNameRef.current = current;
+          }
+        }}
+      >
+        {isAuthenticated ? <AppNavigator /> : <AuthNavigator />}
+      </NavigationContainer>
+    </ObserveNavigationProvider>
   );
 };
 

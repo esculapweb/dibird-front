@@ -37,6 +37,30 @@ jest.mock("expo-speech-recognition", () => ({
   useSpeechRecognitionEvent: jest.fn(),
 }));
 
+// EAS Observe (Notion #437) is a native module too. Its components are reduced
+// to pass-throughs: ObserveNavigationProvider would otherwise insist on a real
+// container ref, and screen tests mock navigationRef with a bare object.
+jest.mock("expo-observe", () => {
+  const ObserveRoot = ({ children }) => children;
+  ObserveRoot.wrap = (Component) => Component;
+  return {
+    Observe: {
+      configure: jest.fn(),
+      markInteractive: jest.fn(),
+      logEvent: jest.fn(),
+      reportError: jest.fn(),
+      setGlobalAttributes: jest.fn(),
+    },
+    ObserveRoot,
+    ObserveErrorBoundary: ({ children }) => children,
+    ObserveInteractiveMarker: () => null,
+    useObserve: () => ({ markInteractive: jest.fn() }),
+  };
+});
+jest.mock("expo-observe/integrations/react-navigation", () => ({
+  ObserveNavigationProvider: ({ children }) => children,
+}));
+
 jest.mock("./services/db/client", () => ({
   db: {},
   sqliteDb: {},

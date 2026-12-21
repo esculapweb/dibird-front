@@ -40,6 +40,12 @@
 Даты вступления в силу и `TERMS_VERSION` при переносе не поднимаются —
 обоснование там же, в MODERATION_PLAN §4.
 
+**EAS Observe — разово, до сабмита первой сборки с `expo-observe`**
+([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3)):
+`privacy` (en и ru) называет Expo только сервисом пушей. Готовые правки —
+в [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5. Перенести через админку так же и
+проверить на проде.
+
 ## 1. App Store
 
 ### До сборки (App Store Connect, можно параллельно с билдом)
@@ -58,6 +64,27 @@
    не уходит — тогда `Audio Data` в App Privacy не заявляется. Перед
    сабмитом сверить с тем, как #291 реализован на самом деле (включён ли
    `requiresOnDeviceRecognition`; без него iOS может отправлять звук в Apple).
+
+   **EAS Observe — разово, с первой сборкой, где есть `expo-observe`**
+   ([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3),
+   разбор — [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5). В анкете у каждого
+   типа данных один ответ на всё приложение. Если тип уже заявлен (за Sentry
+   или Firebase), к нему **добавляется цель**, а «linked» остаётся прежним.
+   Если тип новый, он заводится как **not linked**. Tracking везде «нет».
+
+   | Тип в App Privacy | Цель от Observe |
+   |---|---|
+   | Diagnostics → Crash Data | App Functionality |
+   | Diagnostics → Performance Data | App Functionality |
+   | Diagnostics → Other Diagnostic Data | App Functionality |
+   | Identifiers → Device ID | App Functionality, Analytics |
+   | Location → Coarse Location (страна по IP) | Analytics |
+   | Usage Data → Product Interaction (имена экранов) | Analytics |
+
+   Локация в анкете уже есть за алерты (см. п. 2). Если это Coarse Location,
+   к ней добавляется Analytics. Если заявлена только Precise Location,
+   Coarse заводится отдельным пунктом (not linked, Analytics). `Other User Content` за Observe не
+   нужен: `reportFeedback` мы не вызываем.
 2. **Точную геолокацию из фотографий заявлять не нужно.** Каждый снимок перед
    отправкой пересобирается в JPEG
    ([ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx#L78-L83)),
@@ -140,6 +167,23 @@
    терминологии Google. Заодно проверить, что на месте прошлые пункты
    (`Files and docs` за импорт eBird, локация, фото аватара) и что аудио с
    камерой по-прежнему сняты.
+
+   **EAS Observe — разово, с первой сборкой, где есть `expo-observe`**
+   ([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3),
+   [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5). Каждый тип: collected, **не**
+   shared, **не** processed ephemerally, encrypted in transit, **required**
+   (отключить сбор пользователь не может; sampling optional не делает), цель
+   Analytics. Если тип уже заявлен, добавить цель:
+
+   - App info and performance → **Crash logs**, **Diagnostics**;
+   - **Device or other IDs** (client ID установки);
+   - Location → **Approximate location**: страна по IP теперь собирается
+     всегда. Если пункт был заявлен как optional (за разрешение на
+     геолокацию), он становится **required**;
+   - App activity → **App interactions** (имена экранов).
+
+   Ответ про удаление данных общий на приложение и остаётся прежним
+   (удаление аккаунта). Observe сам стирает данные через ~90 дней.
 2. **Photo and Video Permissions declaration — скорее всего не нужна.** Она
    требуется только при `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` в манифесте, а
    `expo-image-picker` ходит через системный Photo Picker. Проверить **после**

@@ -24,8 +24,8 @@
     "e2e:scratch": "bash .maestro/scratch.sh",
     "e2e:ids": "node scripts/e2e-ids.js",
     "e2e:lint": "node scripts/e2e-lint.js",
-    "update:production": "NODE_ENV=production eas update --branch production --environment production",
-    "update:preview": "NODE_ENV=preview eas update --branch preview --environment preview",
+    "update:production": "NODE_ENV=production eas update --branch production --environment production --upload-source-maps",
+    "update:preview": "NODE_ENV=preview eas update --branch preview --environment preview --upload-source-maps",
     "update:development": "eas update --branch development --environment development"
   },
   "dependencies": {

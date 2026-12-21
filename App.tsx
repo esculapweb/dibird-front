@@ -30,6 +30,8 @@ import { runMigrations } from "./services/db/client";
 import GlobalBottomSheet from "./components/Providers/GlobalBottomSheet";
 import CustomSplash from "./components/ui/CustomSplash";
 import { initSentry } from "./services/sentry";
+import { initObserve } from "./services/observe";
+import { ObserveRoot } from "expo-observe";
 import { usePushNotifications } from "./hooks/usePushNotifications";
 import { useLocation } from "./store/location-context";
 import { useLanguage } from "./store/language-context";
@@ -58,6 +60,7 @@ Notifications.setNotificationHandler({
 });
 
 initSentry();
+initObserve();
 
 initGoogleSignIn();
 
@@ -248,17 +251,23 @@ const AppContent = () => {
 };
 
 export default Sentry.wrap(function App() {
+  // No errorBoundaryFallback: a root boundary would replace React Native's
+  // default crash behaviour that Sentry relies on. Render errors still reach
+  // Observe through the global ErrorUtils handler, just without the component
+  // stack. ObserveRoot is here for the time-to-first-render mark.
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <LanguageProvider>
-          <ThemeProvider>
-            <AuthContextProvider>
-              <AppContent />
-            </AuthContextProvider>
-          </ThemeProvider>
-        </LanguageProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <ObserveRoot>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <LanguageProvider>
+            <ThemeProvider>
+              <AuthContextProvider>
+                <AppContent />
+              </AuthContextProvider>
+            </ThemeProvider>
+          </LanguageProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </ObserveRoot>
   );
 });

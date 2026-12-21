@@ -115,6 +115,26 @@ export default {
         LSApplicationQueriesSchemes: ["mailto"],
         UIBackgroundModes: ["fetch", "remote-notification"],
       },
+      // Merged by prebuild into the app's PrivacyInfo.xcprivacy, on top of the
+      // template's required-reason APIs. expo-observe ships a manifest for its
+      // crash, performance, diagnostic, device ID and product interaction data,
+      // but not for the country Expo derives from the dispatch IP — Expo's
+      // store-privacy-declarations page says to add that one in the app
+      // (OBSERVE_PLAN.md §5). Not linked: no user identifier is ever passed to
+      // Observe (services/observe.ts).
+      privacyManifests: {
+        NSPrivacyCollectedDataTypes: [
+          {
+            NSPrivacyCollectedDataType:
+              "NSPrivacyCollectedDataTypeCoarseLocation",
+            NSPrivacyCollectedDataTypeLinked: false,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: [
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
+            ],
+          },
+        ],
+      },
     },
     android: {
       package: "com.dibird.app",

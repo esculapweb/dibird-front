@@ -1,13 +1,16 @@
-import { createRef } from "react";
 import {
-  NavigationContainerRef,
+  createNavigationContainerRef,
   CommonActions,
   type NavigationAction,
 } from "@react-navigation/native";
 import type { AppStackParamList } from "../types";
 
-export const navigationRef =
-  createRef<NavigationContainerRef<AppStackParamList>>();
+// A container ref rather than a bare createRef: EAS Observe's
+// ObserveNavigationProvider (navigation/Navigation.tsx) is rendered above the
+// container and subscribes through the ref's own addListener/getRootState/
+// isReady, which a container ref buffers until the container mounts. `.current`
+// stays a plain settable property, so every existing caller is unchanged.
+export const navigationRef = createNavigationContainerRef<AppStackParamList>();
 
 export type RouteTree = { routes?: { key?: string; state?: RouteTree }[] };
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ObserveInteractiveMarker } from "expo-observe";
 import {
   StyleSheet,
   Text,
@@ -880,6 +881,9 @@ const SpeciesDetailScreen = () => {
         initialIndex={viewerIndex ?? 0}
         onClose={() => setViewerIndex(null)}
       />
+      {/* TTI (OBSERVE_PLAN.md §3): first frame past the skeleton, i.e. with
+          the species card from cache or from the network, whichever came first. */}
+      <ObserveInteractiveMarker />
     </Layout>
   );
 };

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useCallback, useMemo, useEffect } from "react";
+import { ObserveInteractiveMarker } from "expo-observe";
 import {
   View,
   Text,
@@ -549,6 +550,9 @@ const ObservationDetailScreen = () => {
           )}
         </View>
       </Section>
+      {/* TTI (OBSERVE_PLAN.md §3): first frame past the skeleton, i.e. with
+          the observation from cache or from the network, whichever came first. */}
+      <ObserveInteractiveMarker />
     </Layout>
   );
 };

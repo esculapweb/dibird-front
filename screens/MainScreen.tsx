@@ -34,6 +34,7 @@ import { BottomSheet } from "../services/bottomSheet";
 import { lifelistBucket, setUserProps } from "../services/analytics";
 import { useTheme } from "../store/theme-context";
 import { useProfileReviewPrompt } from "../hooks/useProfileReviewPrompt";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 // Offline, react-query pauses refetches and never settles their promise, so
 // the wait for a refresh has to be capped or the spinner spins forever.
@@ -229,6 +230,11 @@ const MainScreen = () => {
 
         <Sections />
       </ScrollView>
+
+      {/* TTI (OBSERVE_PLAN.md §3): the first frame with the dashboard counts,
+          which on a warm cache is the restored react-query data, not the
+          network. The other widgets load on their own and are not waited for. */}
+      {dataStats && <ObserveInteractiveMarker />}
     </Layout>
   );
 };

@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 16.32.0",
+    "version": ">= 28.3.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -21,22 +21,31 @@
     },
     "preview": {
       "distribution": "internal",
+      // EAS Observe symbolication (OBSERVE_PLAN.md §4): JS source map, iOS
+      // dSYMs, Android R8 mapping.txt. Cloud builds only; needs eas-cli >= 28.3.0.
+      "uploadSourceMaps": true,
       "ios": {
-        "resourceClass": "medium"
+        "resourceClass": "medium",
+        "uploadDebugSymbols": true
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "uploadDebugSymbols": true
       },
       "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
       "distribution": "store",
+      // Same uploads as preview (OBSERVE_PLAN.md §4).
+      "uploadSourceMaps": true,
       "ios": {
-        "resourceClass": "medium"
+        "resourceClass": "medium",
+        "uploadDebugSymbols": true
       },
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "app-bundle",
+        "uploadDebugSymbols": true
       },
       "channel": "production"
     }
