@@ -153,7 +153,7 @@ jest.mock("../../../hooks/useIsOnline", () => ({
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import SelectListModal from "../SelectListModal";
-import { DropdownItem } from "../../../types";
+import { DropdownItem, SpeciesDropdownItem } from "../../../types";
 
 const OPTIONS: DropdownItem[] = [
   { value: 1, label: "France" },
@@ -234,6 +234,46 @@ describe("search filtering", () => {
 
     await render(<SelectListModal {...baseProps({ search: "елочная" })} />);
     expect(screen.getByText("Ёлочная")).toBeOnTheScreen();
+  });
+
+  // Notion #497: a species is found by any of its names, whatever the UI
+  // language is; other lists keep searching their label only.
+  describe("species", () => {
+    const SPECIES: SpeciesDropdownItem[] = [
+      {
+        value: 1,
+        label: "Common Cuckoo",
+        name: "Cuculus canorus",
+        name_en: "Common Cuckoo",
+        name_ru: "Обыкновенная кукушка",
+      },
+      { value: 2, label: "White Stork", name: "Ciconia ciconia" },
+    ];
+    const speciesProps = (search: string) =>
+      baseProps({ options: SPECIES, type: "SpeciesDropdown", search });
+
+    it.each(["кукушка", "обыкновённая", "canorus", "common cuckoo"])(
+      "finds a species by %s",
+      async (search) => {
+        await render(<SelectListModal {...speciesProps(search)} />);
+        expect(screen.getByText("Common Cuckoo")).toBeOnTheScreen();
+        expect(screen.queryByText("White Stork")).not.toBeOnTheScreen();
+      },
+    );
+
+    it("still finds a species cached without per-language names", async () => {
+      await render(<SelectListModal {...speciesProps("ciconia")} />);
+      expect(screen.getByText("White Stork")).toBeOnTheScreen();
+    });
+
+    it("does not search other names outside the species list", async () => {
+      await render(
+        <SelectListModal
+          {...baseProps({ options: SPECIES, search: "кукушка" })}
+        />,
+      );
+      expect(screen.getByText("nothing_found")).toBeOnTheScreen();
+    });
   });
 
   it("shows 'nothing_found' when the search matches no option", async () => {

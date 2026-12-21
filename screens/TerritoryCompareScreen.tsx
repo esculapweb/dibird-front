@@ -23,6 +23,7 @@ import { buildTerritoryCompareUrl } from "../util/taxonShareLink";
 import { isoToFlagEmoji } from "../util/helpers";
 import { StaleTime } from "../constants/staleTime";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
+import { matchesSearch } from "../util/speciesSearch";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import {
@@ -209,14 +210,11 @@ const TerritoryCompareScreen = () => {
       return true;
     });
 
-    const query = search.trim().toLowerCase();
-    const found = !query
-      ? byTab
-      : byTab.filter(
-          (s) =>
-            s.name.toLowerCase().includes(query) ||
-            s.name_lang.toLowerCase().includes(query),
-        );
+    // Any of the names — Latin, English, Russian — whatever the UI language
+    // (Notion #497).
+    const found = byTab.filter((s) =>
+      matchesSearch(search, [s.name, s.name_lang, s.name_en, s.name_ru]),
+    );
 
     if (sort === "name" || sort === "-name") {
       const sorted = [...found].sort((a, b) =>

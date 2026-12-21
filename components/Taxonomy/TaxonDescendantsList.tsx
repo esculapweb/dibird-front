@@ -16,6 +16,7 @@ import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
 
 import SearchInput from "../ui/SearchInput";
+import { matchesSearch } from "../../util/speciesSearch";
 import EmptyState from "../Empty/EmptyState";
 import TaxonRow from "./TaxonRow";
 import SpeciesTile, { PHOTO_GRID_COLUMNS } from "./SpeciesTile";
@@ -130,22 +131,24 @@ const TaxonDescendantsList = ({
   // subtree), so filtering is local and instant — no debounce needed.
   const sections = useMemo(() => {
     const grouped = sortSections(groupByGenus(descendants), sort);
-    const query = search.trim().toLowerCase();
-    if (!query) return grouped.filter((s) => s.data.length > 0);
+    if (!search.trim()) return grouped.filter((s) => s.data.length > 0);
 
+    // Any of the names — Latin, English, Russian — whatever the UI language
+    // (Notion #497).
+    const names = (d: TaxonDescendant) => [
+      d.d_name,
+      d.d_name_lang,
+      d.d_name_en,
+      d.d_name_ru,
+    ];
     return grouped
       .map((section) => {
-        const genusMatches = section.genus?.d_name
-          .toLowerCase()
-          .includes(query);
+        const genusMatches =
+          !!section.genus && matchesSearch(search, names(section.genus));
         if (genusMatches) return section;
         return {
           ...section,
-          data: section.data.filter(
-            (d) =>
-              d.d_name.toLowerCase().includes(query) ||
-              d.d_name_lang.toLowerCase().includes(query),
-          ),
+          data: section.data.filter((d) => matchesSearch(search, names(d))),
         };
       })
       .filter((section) => section.data.length > 0);

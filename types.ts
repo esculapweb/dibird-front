@@ -401,7 +401,12 @@ export interface DropdownItem {
 }
 
 export interface SpeciesDropdownItem extends DropdownItem {
+  // Latin.
   name?: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   thumb?: string;
   seen?: boolean;
   segment?: string;
@@ -424,6 +429,10 @@ export interface SpeciesItem {
   sp_name: string;
   sp_latin: string;
   sp_name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  sp_name_en?: string | null;
+  sp_name_ru?: string | null;
   sp_thumb: string | null;
   segment: string;
   seen: boolean;
@@ -446,6 +455,10 @@ export interface SpeciesItem {
 export interface ChecklistItem {
   latin: string;
   name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   segment: string;
   seen: boolean;
   species_id?: number;
@@ -513,6 +526,10 @@ export interface TaxonDescendant {
   thumb: string | null;
   d_name: string;
   d_name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  d_name_en?: string | null;
+  d_name_ru?: string | null;
   d_segment: string;
   // IUCN category code ("LC", "VU", …) — the status table is keyed by code.
   d_status: string | null;
@@ -776,6 +793,10 @@ export interface TerritoryDetail {
 export interface TerritoryCompareSpecies {
   name: string;
   name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   segment: string;
   status: string | null;
   // Raw stored path (the row comes from a .values() queryset) — resolve it

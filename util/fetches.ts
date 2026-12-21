@@ -473,6 +473,9 @@ interface TerritoryTreeRow {
   depth: number;
   d_name: string;
   d_name_lang: string;
+  // Per-language names for search (Notion #497); absent from older caches.
+  d_name_en?: string | null;
+  d_name_ru?: string | null;
   d_segment: string;
   thumb: string | null;
   // The IUCN category ("LC", "VU", …).
@@ -518,6 +521,8 @@ export const fetchTerritoryTree = (
     const items: ChecklistItem[] = rows.map((row) => ({
       latin: row.d_name,
       name_lang: row.d_name_lang,
+      name_en: row.d_name_en,
+      name_ru: row.d_name_ru,
       segment: row.d_segment,
       // There is no personal layer on the country page, but the field is required
       // by ChecklistItem — `personal={false}` does not read it anyway.
@@ -746,6 +751,11 @@ export const fetchSpecies = (
         label: item.sp_name,
         name: item.sp_latin,
         name_lang: item.sp_name_lang,
+        // Entries cached before these fields existed lack them; the picker
+        // then searches by the names it has until the next fetch (the cache
+        // key is deliberately unchanged so offline keeps working).
+        name_en: item.sp_name_en,
+        name_ru: item.sp_name_ru,
         thumb: item.sp_thumb ?? undefined,
         seen: item.seen,
         segment: item.segment,

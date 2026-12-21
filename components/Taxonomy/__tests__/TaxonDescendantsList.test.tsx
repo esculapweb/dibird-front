@@ -59,7 +59,10 @@ const DESCENDANTS: TaxonDescendant[] = [
   descendant(5, "Osprey / Pandion haliaetus", "Osprey", "osprey", "LC"),
   descendant(4, "Aquila", "Aquila", "aquila"),
   descendant(5, "Golden Eagle / Aquila chrysaetos", "Golden Eagle", "golden-eagle", "LC"),
-  descendant(5, "Spanish Imperial Eagle / Aquila adalberti", "Spanish Imperial Eagle", "spanish-imperial-eagle", "VU"),
+  {
+    ...descendant(5, "Spanish Imperial Eagle / Aquila adalberti", "Spanish Imperial Eagle", "spanish-imperial-eagle", "VU"),
+    d_name_ru: "Испанский могильник",
+  },
 ];
 
 beforeEach(() => jest.clearAllMocks());
@@ -129,6 +132,17 @@ it("filters species locally and drops the genera left without matches", async ()
   expect(screen.queryByText("Osprey")).toBeNull();
   expect(screen.queryByText("Pandion")).toBeNull();
   expect(screen.getByText("Aquila")).toBeOnTheScreen();
+});
+
+// Notion #497: the name in another app language is searched too.
+it("finds a species by its name in another app language", async () => {
+  await renderList();
+
+  await fireEvent.changeText(screen.getByPlaceholderText("search"), "могильник");
+
+  expect(screen.getByText("Spanish Imperial Eagle")).toBeOnTheScreen();
+  expect(screen.queryByText("Golden Eagle")).toBeNull();
+  expect(screen.queryByText("Osprey")).toBeNull();
 });
 
 it("keeps the whole genus when the genus name itself matches", async () => {
