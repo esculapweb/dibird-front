@@ -261,6 +261,21 @@ describe("search filtering", () => {
       },
     );
 
+    // "щёгол" is the redshank, not the goldfinch: ё in the query is meant.
+    it("honours ё in the query", async () => {
+      const options: SpeciesDropdownItem[] = [
+        { value: 1, label: "Черноголовый щегол", name: "Carduelis carduelis" },
+        { value: 2, label: "Щёголь", name: "Tringa erythropus" },
+      ];
+      await render(
+        <SelectListModal
+          {...baseProps({ options, type: "SpeciesDropdown", search: "щёгол" })}
+        />,
+      );
+      expect(screen.getByText("Щёголь")).toBeOnTheScreen();
+      expect(screen.queryByText("Черноголовый щегол")).not.toBeOnTheScreen();
+    });
+
     it("still finds a species cached without per-language names", async () => {
       await render(<SelectListModal {...speciesProps("ciconia")} />);
       expect(screen.getByText("White Stork")).toBeOnTheScreen();

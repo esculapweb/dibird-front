@@ -16,7 +16,7 @@ import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
 
 import SearchInput from "../ui/SearchInput";
-import { matchesSearch } from "../../util/speciesSearch";
+import { createSearchMatcher } from "../../util/speciesSearch";
 import EmptyState from "../Empty/EmptyState";
 import TaxonRow from "./TaxonRow";
 import SpeciesTile, { PHOTO_GRID_COLUMNS } from "./SpeciesTile";
@@ -134,22 +134,16 @@ const TaxonDescendantsList = ({
     if (!search.trim()) return grouped.filter((s) => s.data.length > 0);
 
     // Any of the names — Latin, English, Russian — whatever the UI language
-    // (Notion #497).
-    const names = (d: TaxonDescendant) => [
-      d.d_name,
-      d.d_name_lang,
-      d.d_name_en,
-      d.d_name_ru,
-    ];
+    // (Notion #497); ё in the query decided over genera and species alike.
+    const matches = createSearchMatcher(
+      search,
+      grouped.flatMap((s) => (s.genus ? [s.genus, ...s.data] : s.data)),
+      (d: TaxonDescendant) => [d.d_name, d.d_name_lang, d.d_name_en, d.d_name_ru],
+    );
     return grouped
       .map((section) => {
-        const genusMatches =
-          !!section.genus && matchesSearch(search, names(section.genus));
-        if (genusMatches) return section;
-        return {
-          ...section,
-          data: section.data.filter((d) => matchesSearch(search, names(d))),
-        };
+        if (section.genus && matches(section.genus)) return section;
+        return { ...section, data: section.data.filter(matches) };
       })
       .filter((section) => section.data.length > 0);
   }, [descendants, search, sort]);

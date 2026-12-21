@@ -1,4 +1,8 @@
-import { matchesSearch, normalizeSearchText } from "../speciesSearch";
+import {
+  createSearchMatcher,
+  matchesSearch,
+  normalizeSearchText,
+} from "../speciesSearch";
 
 describe("normalizeSearchText", () => {
   it("lowercases and treats ё as е", () => {
@@ -8,6 +12,10 @@ describe("normalizeSearchText", () => {
   it("keeps й distinct from и", () => {
     expect(normalizeSearchText("Сойка")).toBe("сойка");
     expect(normalizeSearchText("Сойка")).not.toBe("соика");
+  });
+
+  it("keeps ё apart from е when asked to", () => {
+    expect(normalizeSearchText("Щёголь", true)).toBe("щёголь");
   });
 
   it("strips Latin accents", () => {
@@ -51,5 +59,29 @@ describe("matchesSearch", () => {
       true,
     );
     expect(matchesSearch("cuckoo", [null, undefined])).toBe(false);
+  });
+});
+
+describe("createSearchMatcher", () => {
+  const BIRDS = ["Черноголовый щегол", "Щёголь", "Обыкновенная чечетка"];
+  const search = (query: string) =>
+    BIRDS.filter(createSearchMatcher(query, BIRDS, (name) => [name]));
+
+  // "щёгол" is the redshank, not the goldfinch: ё in the query is meant.
+  it("matches ё strictly when the query has it", () => {
+    expect(search("щёгол")).toEqual(["Щёголь"]);
+  });
+
+  it("treats ё and е as one letter when the query has no ё", () => {
+    expect(search("щегол")).toEqual(["Черноголовый щегол", "Щёголь"]);
+  });
+
+  // Older names are often written with е; they must still be found.
+  it("falls back when nothing matches ё strictly", () => {
+    expect(search("чечётка")).toEqual(["Обыкновенная чечетка"]);
+  });
+
+  it("matches everything on an empty query", () => {
+    expect(search("")).toEqual(BIRDS);
   });
 });

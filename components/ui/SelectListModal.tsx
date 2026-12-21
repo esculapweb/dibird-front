@@ -7,7 +7,7 @@ import ModalWrapper from "./ModalWrapper";
 import DefaultOptionRow from "./DefaultOptionRow";
 import SearchInput from "./SearchInput";
 import { sortOptionsList } from "../../util/sortOptionsList";
-import { matchesSearch } from "../../util/speciesSearch";
+import { createSearchMatcher } from "../../util/speciesSearch";
 import RadioGroup from "./RadioGroup";
 import FlatButtonBottom from "./FlatButtonBottom";
 import ViewSwitch from "./ViewSwitch";
@@ -131,18 +131,15 @@ const SelectListModal = ({
 
   // Species are found by any of their names — Latin, English, Russian —
   // whatever the UI language is (Notion #497); other lists by their label.
+  // ё in the query is honoured — see createSearchMatcher.
   const filteredOptions = useMemo(() => {
     if (!options || !search) return options ?? [];
-    return options.filter((o) => {
-      if (type !== "SpeciesDropdown") return matchesSearch(search, [o.label]);
+    const matcher = createSearchMatcher(search, options, (o) => {
+      if (type !== "SpeciesDropdown") return [o.label];
       const species = o as SpeciesDropdownItem;
-      return matchesSearch(search, [
-        species.label,
-        species.name,
-        species.name_en,
-        species.name_ru,
-      ]);
+      return [species.label, species.name, species.name_en, species.name_ru];
     });
+    return options.filter(matcher);
   }, [options, search, type]);
 
   useEffect(() => {

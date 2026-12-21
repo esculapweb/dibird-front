@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import ItemsList from "../ui/ItemsList";
 import SearchInput from "../ui/SearchInput";
-import { matchesSearch } from "../../util/speciesSearch";
+import { createSearchMatcher } from "../../util/speciesSearch";
 import ErrorOverlay from "../Error/ErrorOverlay";
 import { ListSkeleton } from "../ui/Skeleton";
 import ChecklistCard from "../Stats/ChecklistCard";
@@ -84,6 +84,15 @@ const TerritoryChecklist = ({
     const rows = data ?? [];
     if (!search.trim()) return rows;
 
+    // Any of the names — Latin, English, Russian — whatever the UI language
+    // (Notion #497). Only species rows are matched; ё in the query is
+    // decided over all of them.
+    const matches = createSearchMatcher(
+      search,
+      rows.filter((row) => row.type === "species"),
+      (row) => [row.name_lang, row.latin, row.name_en, row.name_ru],
+    );
+
     const kept: ChecklistItem[] = [];
     let pending: ChecklistItem[] = [];
 
@@ -98,16 +107,7 @@ const TerritoryChecklist = ({
         pending.push(row);
         continue;
       }
-      // Any of the names — Latin, English, Russian — whatever the UI
-      // language (Notion #497).
-      if (
-        matchesSearch(search, [
-          row.name_lang,
-          row.latin,
-          row.name_en,
-          row.name_ru,
-        ])
-      ) {
+      if (matches(row)) {
         kept.push(...pending, row);
         pending = [];
       }
