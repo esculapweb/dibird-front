@@ -1,0 +1,358 @@
+jest.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      options ? `${key}:${JSON.stringify(options)}` : key,
+  }),
+  initReactI18next: { type: "3rdParty", init: () => {} },
+}));
+jest.mock("../../../store/theme-context", () => ({
+  useTheme: () => require("../../../screens/mockTheme").mockUseTheme(),
+}));
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { ScrollView, TextInput } = require("react-native");
+  return { BottomSheetScrollView: ScrollView, BottomSheetTextInput: TextInput };
+});
+jest.mock("../../../util/fetches", () => ({
+  fetchSpecies: jest.fn(),
+  fetchDiarySpeciesObservations: jest.fn(),
+}));
+jest.mock("../../../store/language-context", () => ({
+  useLanguage: () => ({ language: "ru" }),
+}));
+jest.mock("../../../store/filters-context", () => ({
+  useFilters: () => ({ date: null }),
+}));
+jest.mock("../../../hooks/useDropdownQuery", () => ({ useDropdownQuery: jest.fn() }));
+jest.mock("../../../util/storageHelper", () => ({
+  hasSeenVoiceIntro: jest.fn(),
+  markVoiceIntroSeen: jest.fn(async () => {}),
+}));
+jest.mock("../../../hooks/repositories/observationRepository", () => ({
+  getOverlay: jest.fn(),
+}));
+const mockCreate = jest.fn();
+const mockUpdate = jest.fn();
+jest.mock("../../../hooks/Observation/useOfflineObservation", () => ({
+  useCreateObservations: () => ({ mutateAsync: mockCreate }),
+  useUpdateObservations: () => ({ mutateAsync: mockUpdate }),
+}));
+
+// Recognition is driven by the test: `mockSpeech.set` changes what the hook
+// returns, as recognizer events would.
+const mockStart = jest.fn(async () => true);
+const mockStop = jest.fn();
+const mockSpeech: { set: (patch: Record<string, unknown>) => void } = { set: () => {} };
+jest.mock("../../../hooks/useSpeechInput", () => {
+  const { useState } = jest.requireActual("react");
+  return {
+    useSpeechInput: () => {
+      const [state, setState] = useState({
+        status: "idle",
+        isListening: false,
+        transcript: "",
+        volume: 0,
+      });
+      mockSpeech.set = (patch) => setState((prev: object) => ({ ...prev, ...patch }));
+      return {
+        ...state,
+        available: true,
+        start: mockStart,
+        stop: mockStop,
+        reset: () => setState((prev: object) => ({ ...prev, transcript: "" })),
+      };
+    },
+  };
+});
+
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { useDropdownQuery } from "../../../hooks/useDropdownQuery";
+import { fetchDiarySpeciesObservations } from "../../../util/fetches";
+import * as observationRepository from "../../../hooks/repositories/observationRepository";
+import VoiceChecklistSheet from "../VoiceChecklistSheet";
+import { hasSeenVoiceIntro, markVoiceIntroSeen } from "../../../util/storageHelper";
+import { DiarySpeciesObservation, SpeciesDropdownItem } from "../../../types";
+
+// Query results land inside the act that awaited them, not a tick later
+// outside it (same as useOfflineObservation.test.tsx).
+notifyManager.setScheduler((callback) => callback());
+
+const DIARY = 10;
+const species: SpeciesDropdownItem[] = [
+  { value: 1, label: "Зяблик" },
+  { value: 2, label: "Большая синица" },
+  { value: 3, label: "Длиннохвостая синица" },
+  { value: 4, label: "Зарянка" },
+  { value: 5, label: "Сорока" },
+];
+
+let queryClient: QueryClient;
+const dismiss = jest.fn();
+
+const renderSheet = async () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <VoiceChecklistSheet
+        diaryId={DIARY}
+        territory={7}
+        defaultLocationPrivate={true}
+        dismiss={dismiss}
+      />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(fetchDiarySpeciesObservations).toHaveBeenCalled());
+};
+
+// One listening round: the sheet hears `phrase`, then the session ends.
+const say = async (phrase: string) => {
+  await act(async () => mockSpeech.set({ status: "listening", isListening: true, transcript: phrase }));
+  await act(async () => mockSpeech.set({ status: "idle", isListening: false }));
+};
+
+// State updates land only inside an awaited act in this testing-library.
+const press = (element: Parameters<typeof fireEvent.press>[0]) =>
+  act(async () => fireEvent.press(element));
+
+const existingRow = (over: Partial<DiarySpeciesObservation>): DiarySpeciesObservation => ({
+  id: 100,
+  species: 4,
+  quantity: 2,
+  time: "07:30:00",
+  notes: "у кормушки",
+  location_private: false,
+  ...over,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  jest.mocked(useDropdownQuery).mockReturnValue({
+    query: { data: species, isLoading: false },
+  } as never);
+  jest.mocked(fetchDiarySpeciesObservations).mockResolvedValue([]);
+  jest.mocked(observationRepository.getOverlay).mockReturnValue({
+    pendingCreates: [],
+    patchesById: new Map(),
+    deletedIds: new Set(),
+  });
+  jest.mocked(hasSeenVoiceIntro).mockResolvedValue(true);
+  mockCreate.mockResolvedValue([]);
+  mockUpdate.mockResolvedValue([]);
+});
+
+afterEach(() => queryClient.clear());
+
+it("starts listening by itself once the species list is there", async () => {
+  await renderSheet();
+  expect(mockStart).toHaveBeenCalledTimes(1);
+});
+
+describe("first use", () => {
+  it("explains dictation once before listening", async () => {
+    jest.mocked(hasSeenVoiceIntro).mockResolvedValue(false);
+    await renderSheet();
+
+    expect(screen.getByTestId("voice-intro")).toBeTruthy();
+    expect(screen.getByText("voice_intro_text")).toBeTruthy();
+    expect(mockStart).not.toHaveBeenCalled();
+
+    await press(screen.getByTestId("voice-intro-start-button"));
+    expect(markVoiceIntroSeen).toHaveBeenCalled();
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("voice-intro")).toBeNull();
+  });
+
+  it("goes straight to listening once the intro was seen", async () => {
+    await renderSheet();
+    expect(screen.queryByTestId("voice-intro")).toBeNull();
+    expect(mockStart).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("explains a species list that was never loaded instead of listening", async () => {
+  jest.mocked(useDropdownQuery).mockReturnValue({
+    query: { data: [], isLoading: false },
+  } as never);
+  await renderSheet();
+  expect(screen.getByTestId("voice-species-list-missing")).toBeTruthy();
+  expect(mockStart).not.toHaveBeenCalled();
+});
+
+it("shows a live preview while listening and a stop button", async () => {
+  await renderSheet();
+  await act(async () =>
+    mockSpeech.set({ status: "listening", isListening: true, transcript: "три зяблика" }),
+  );
+  expect(screen.getByText("Зяблик  ×3")).toBeTruthy();
+  await press(screen.getByTestId("voice-stop-button"));
+  expect(mockStop).toHaveBeenCalled();
+});
+
+it("adds what was heard to the diary in one tap", async () => {
+  await renderSheet();
+  await say("зяблик, три большие синицы");
+
+  expect(screen.getByText('voice_add_count:{"count":2}')).toBeTruthy();
+  await press(screen.getByTestId("voice-save-button"));
+
+  expect(mockCreate).toHaveBeenCalledWith({
+    items: [
+      {
+        payload: {
+          species: 1,
+          diary: DIARY,
+          time: null,
+          quantity: null,
+          notes: "",
+          location_private: true,
+        },
+        speciesData: species[0],
+      },
+      {
+        payload: {
+          species: 2,
+          diary: DIARY,
+          time: null,
+          quantity: 3,
+          notes: "",
+          location_private: true,
+        },
+        speciesData: species[1],
+      },
+    ],
+  });
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(dismiss).toHaveBeenCalled();
+});
+
+it("adds a said count to a species already in the diary and leaves the rest of it alone", async () => {
+  jest.mocked(fetchDiarySpeciesObservations).mockResolvedValue([
+    existingRow({ id: 100, species: 4, quantity: 2 }),
+    existingRow({ id: 101, species: 5, quantity: null }),
+  ]);
+  await renderSheet();
+  await waitFor(() => expect(screen.queryByTestId("voice-save-button")).toBeTruthy());
+  await say("две зарянки, сорока");
+
+  expect(screen.getByText('voice_exists_change:{"from":2,"to":4}')).toBeTruthy();
+  expect(screen.getByText("voice_exists")).toBeTruthy();
+  await press(screen.getByTestId("voice-save-button"));
+
+  expect(mockCreate).not.toHaveBeenCalled();
+  expect(mockUpdate).toHaveBeenCalledWith({
+    items: [
+      {
+        id: 100,
+        payload: {
+          species: 4,
+          diary: DIARY,
+          time: "07:30:00",
+          quantity: 4,
+          notes: "у кормушки",
+          location_private: false,
+        },
+        speciesData: species[3],
+      },
+    ],
+  });
+  expect(dismiss).toHaveBeenCalled();
+});
+
+it("counts a species added offline a moment ago as already in the diary", async () => {
+  jest.mocked(observationRepository.getOverlay).mockReturnValue({
+    pendingCreates: [
+      { id: -3, diary: DIARY, species: 1, quantity: 1, time: null, notes: null, location_private: true },
+    ] as never,
+    patchesById: new Map(),
+    deletedIds: new Set(),
+  });
+  await renderSheet();
+  await say("зяблик два");
+  await press(screen.getByTestId("voice-save-button"));
+
+  expect(mockCreate).not.toHaveBeenCalled();
+  expect(mockUpdate).toHaveBeenCalledWith({
+    items: [expect.objectContaining({ id: -3, payload: expect.objectContaining({ quantity: 3 }) })],
+  });
+});
+
+it("lets the user pick the species of an ambiguous row", async () => {
+  await renderSheet();
+  await say("синица");
+
+  expect(screen.getByText("voice_choose_species")).toBeTruthy();
+  expect(screen.getByText('voice_add_count:{"count":0}')).toBeTruthy();
+  await press(screen.getByTestId("voice-row-candidate-3"));
+  expect(screen.getByText("Длиннохвостая синица")).toBeTruthy();
+  expect(screen.getByText('voice_add_count:{"count":1}')).toBeTruthy();
+});
+
+it("lets the user correct a count", async () => {
+  await renderSheet();
+  await say("три зяблика");
+
+  const chip = screen.getByText("×3");
+  await press(chip);
+  const input = screen.getByDisplayValue("3");
+  await act(async () => fireEvent(input, "endEditing", { nativeEvent: { text: "5" } }));
+  expect(screen.getByText("×5")).toBeTruthy();
+});
+
+it("ignores a count that is not a positive whole number", async () => {
+  await renderSheet();
+  await say("три зяблика");
+
+  await press(screen.getByText("×3"));
+  await act(async () =>
+    fireEvent(screen.getByDisplayValue("3"), "endEditing", { nativeEvent: { text: "0" } }),
+  );
+  expect(screen.getByText("×3")).toBeTruthy();
+});
+
+it("adds a second round to the same rows", async () => {
+  await renderSheet();
+  await say("зяблик два");
+  await press(screen.getByTestId("voice-say-more-button"));
+  expect(mockStart).toHaveBeenCalledTimes(2);
+  await say("зяблик три, зарянка");
+
+  expect(screen.getByText("×5")).toBeTruthy();
+  expect(screen.getByText('voice_add_count:{"count":2}')).toBeTruthy();
+});
+
+it("removes a row", async () => {
+  await renderSheet();
+  await say("зяблик, зарянка");
+  const removeButtons = screen.getAllByLabelText("voice_remove_row");
+  await press(removeButtons[0]);
+  expect(screen.queryByText("Зяблик")).toBeNull();
+  expect(screen.getByText('voice_add_count:{"count":1}')).toBeTruthy();
+});
+
+it("does not save before it knows what is already in the diary", async () => {
+  jest.mocked(fetchDiarySpeciesObservations).mockRejectedValue(new Error("offline, no cache"));
+  await renderSheet();
+  await waitFor(() => expect(screen.getByTestId("voice-existing-unavailable")).toBeTruthy());
+  await say("зяблик");
+
+  await press(screen.getByTestId("voice-save-button"));
+  expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it("keeps the sheet with what was not saved when an update fails", async () => {
+  jest.mocked(fetchDiarySpeciesObservations).mockResolvedValue([
+    existingRow({ id: 100, species: 4, quantity: 2 }),
+  ]);
+  mockUpdate.mockRejectedValue(new Error("server"));
+  await renderSheet();
+  await waitFor(() => expect(screen.queryByTestId("voice-save-button")).toBeTruthy());
+  await say("зяблик, две зарянки");
+  await press(screen.getByTestId("voice-save-button"));
+
+  expect(mockCreate).toHaveBeenCalledTimes(1);
+  expect(dismiss).not.toHaveBeenCalled();
+  // The created chaffinch left the sheet; the robin whose update failed stayed.
+  expect(screen.queryByText("Зяблик")).toBeNull();
+  expect(screen.getByText("Зарянка")).toBeTruthy();
+  expect(screen.getByText('voice_add_count:{"count":1}')).toBeTruthy();
+});

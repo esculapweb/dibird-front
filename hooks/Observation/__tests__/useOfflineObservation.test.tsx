@@ -49,6 +49,7 @@ import {
   useCreateObservation,
   useCreateObservations,
   useUpdateObservation,
+  useUpdateObservations,
   useDeleteObservation,
 } from "../useOfflineObservation";
 
@@ -324,6 +325,76 @@ describe("useUpdateObservation", () => {
 
     expect(observationRepository.updateLocal).toHaveBeenCalledTimes(1);
     expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useUpdateObservations", () => {
+  it("patches each observation in turn when online", async () => {
+    (api.patch as jest.Mock).mockImplementation(async (url: string) => ({
+      data: { id: Number(url.split("/").at(-2)) },
+    }));
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    let updated: { id: number }[] = [];
+    await act(async () => {
+      updated = await result.current.mutateAsync({
+        items: [
+          { id: 5, payload: { diary: null, quantity: 3 } as never },
+          { id: 6, payload: { diary: null, quantity: 4 } as never },
+        ],
+      });
+    });
+
+    expect(api.patch).toHaveBeenNthCalledWith(1, "/myapi/observation2/5/", {
+      diary: null,
+      quantity: 3,
+    });
+    expect(api.patch).toHaveBeenNthCalledWith(2, "/myapi/observation2/6/", {
+      diary: null,
+      quantity: 4,
+    });
+    expect(updated.map((item) => item.id)).toEqual([5, 6]);
+  });
+
+  it("writes each locally and queues it when offline", async () => {
+    (isConnected as jest.Mock).mockReturnValue(false);
+    (observationRepository.updateLocal as jest.Mock).mockImplementation((id: number) => ({ id }));
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        items: [
+          { id: 5, payload: { diary: null } as never },
+          { id: -2, payload: { diary: null } as never },
+        ],
+      });
+    });
+
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(observationRepository.updateLocal).toHaveBeenCalledTimes(2);
+    // Only a real id has a queued update for the sync to send; a draft's
+    // create is amended in place.
+    expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at the first update the server rejects", async () => {
+    (api.patch as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error("server"), { isServerError: true, code: "SERVER" }),
+    );
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          items: [
+            { id: 5, payload: { diary: null } as never },
+            { id: 6, payload: { diary: null } as never },
+          ],
+        }),
+      ).rejects.toThrow("server");
+    });
+
+    expect(api.patch).toHaveBeenCalledTimes(1);
   });
 });
 

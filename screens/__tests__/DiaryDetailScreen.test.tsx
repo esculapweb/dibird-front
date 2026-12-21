@@ -34,9 +34,15 @@ jest.mock("../../services/sync/diarySync", () => ({
 }));
 jest.mock("../../util/fetches", () => ({
   fetchDiaryObservations: jest.fn(),
+  fetchDiarySpeciesObservations: jest.fn(async () => []),
 }));
 jest.mock("../../services/bottomSheet", () => ({
-  BottomSheet: { show: jest.fn(), showMenu: jest.fn(), hide: jest.fn() },
+  BottomSheet: { show: jest.fn(), showContent: jest.fn(), showMenu: jest.fn(), hide: jest.fn() },
+}));
+jest.mock("../../components/Diary/VoiceChecklistSheet", () => ({
+  __esModule: true,
+  default: () => null,
+  diarySpeciesObservationsKey: (diaryId: number) => ["DiarySpecies", diaryId, "observations"],
 }));
 jest.mock("../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
@@ -99,6 +105,9 @@ import {
   overflowRow,
 } from "../test-utils";
 import DiaryDetailScreen from "../DiaryDetailScreen";
+import { queryClient } from "../../services/queryClient";
+import { fetchDiarySpeciesObservations } from "../../util/fetches";
+import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 
 const mockShowErrorToast = jest.fn();
 const mockNavigation = createNavigationMock();
@@ -152,6 +161,9 @@ beforeEach(() => {
 
 afterEach(() => {
   Platform.OS = originalOS;
+  // The voice checklist's cache warm-up is a prefetch on the app's shared
+  // client; its gc timer would keep jest from exiting.
+  queryClient.clear();
 });
 
 it("retries the diary sync queue on focus", async () => {
@@ -444,5 +456,46 @@ describe("listHeader", () => {
       expect(screen.queryByText("approximate_area")).not.toBeOnTheScreen();
       expect(screen.queryByText("City Park")).not.toBeOnTheScreen();
     });
+  });
+});
+
+describe("voice checklist", () => {
+  const setRecognition = (available: boolean) => {
+    jest.mocked(ExpoSpeechRecognitionModule.isRecognitionAvailable).mockReturnValue(available);
+    jest.mocked(ExpoSpeechRecognitionModule.supportsOnDeviceRecognition).mockReturnValue(available);
+  };
+
+  afterEach(() => setRecognition(false));
+
+  it("has no microphone where the phone cannot recognize speech on its own", async () => {
+    setRecognition(false);
+    await render(<DiaryDetailScreen />);
+    expect(latestProps().secondaryFab).toBeUndefined();
+    expect(fetchDiarySpeciesObservations).not.toHaveBeenCalled();
+  });
+
+  it("offers the microphone to the owner and warms the cache it adds counts from", async () => {
+    setRecognition(true);
+    await render(<DiaryDetailScreen />);
+    const fab = latestProps().secondaryFab;
+    // Spelled out: dictation of names, not identification by birdsong.
+    expect(fab).toMatchObject({
+      icon: "mic",
+      label: "voice_dictate",
+      accessibilityLabel: "voice_checklist_button",
+      testID: "diary-voice-button",
+    });
+    expect(fetchDiarySpeciesObservations).toHaveBeenCalledWith(1);
+
+    fab.onPress();
+    expect(BottomSheet.showContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no microphone on someone else's diary", async () => {
+    setRecognition(true);
+    mockDiaryItem({ data: { ...DIARY, is_owner: false } });
+    await render(<DiaryDetailScreen />);
+    expect(latestProps().secondaryFab).toBeUndefined();
+    expect(fetchDiarySpeciesObservations).not.toHaveBeenCalled();
   });
 });

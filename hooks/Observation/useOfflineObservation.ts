@@ -307,50 +307,89 @@ export const useCreateObservations = () => {
   });
 };
 
+// One update, online first: PATCH when it can reach the server, otherwise
+// the local copy is changed and the update queued. Shared by the editor's
+// single update and the voice checklist's batch of quantity additions.
+const updateObservation = async (
+  queryClient: ReturnType<typeof useQueryClient>,
+  profile: ReturnType<typeof useProfile>["profile"],
+  language: string,
+  id: number,
+  { payload, speciesData, placeData }: MutateVars,
+): Promise<ObservationItem> => {
+  // A temp id whose create has synced meanwhile — target the real
+  // observation. See observationRepository.toServerId.
+  const targetId = observationRepository.toServerId(id);
+  const {
+    payload: resolvedPayload,
+    diaryStillPending,
+    diaryTerritory,
+    diaryPlace,
+    diaryPlaceData,
+    diaryDateTime,
+    diaryPrivate,
+  } = resolveObservationDiary(payload);
+
+  if (targetId > 0 && isConnected() && !diaryStillPending) {
+    try {
+      const res = await api.patch(`${OBSERVATION_URL}${targetId}/`, resolvedPayload);
+      observationRepository.upsertFromServer(res.data);
+      return res.data;
+    } catch (e) {
+      const err = e as AppError;
+      if (!err.isNetworkError && !err.isTimeout) throw err;
+    }
+  }
+
+  const currentItem =
+    queryClient.getQueryData<ObservationItem>(["Observation", targetId, language]) ??
+    null;
+  const item = observationRepository.updateLocal(
+    targetId,
+    resolvedPayload,
+    currentItem,
+    { speciesData, placeData, diaryTerritory, diaryPlace, diaryPlaceData, diaryDateTime, diaryPrivate },
+    profile,
+  );
+  if (targetId > 0) runObservationSync();
+  return item;
+};
+
 export const useUpdateObservation = (id: number | null | undefined) => {
   const queryClient = useQueryClient();
   const { profile } = useProfile();
   const { language } = useLanguage();
 
   return useMutationWithTranslation<ObservationItem, AppError, MutateVars>({
-    mutationFn: async ({ payload, speciesData, placeData }) => {
+    mutationFn: async (vars) => {
       if (id == null) throw new Error("Missing observation id");
-      // A temp id whose create has synced meanwhile — target the real
-      // observation. See observationRepository.toServerId.
-      const targetId = observationRepository.toServerId(id);
-      const {
-        payload: resolvedPayload,
-        diaryStillPending,
-        diaryTerritory,
-        diaryPlace,
-        diaryPlaceData,
-        diaryDateTime,
-        diaryPrivate,
-      } = resolveObservationDiary(payload);
+      return updateObservation(queryClient, profile, language, id, vars);
+    },
+    onSettled: () => invalidateObservationCaches(queryClient),
+  });
+};
 
-      if (targetId > 0 && isConnected() && !diaryStillPending) {
-        try {
-          const res = await api.patch(`${OBSERVATION_URL}${targetId}/`, resolvedPayload);
-          observationRepository.upsertFromServer(res.data);
-          return res.data;
-        } catch (e) {
-          const err = e as AppError;
-          if (!err.isNetworkError && !err.isTimeout) throw err;
-        }
+interface UpdateManyVars {
+  items: ({ id: number } & MutateVars)[];
+}
+
+// Several updates in a row — the voice checklist adding spoken counts to
+// observations already in the diary. One at a time, like the editor's single
+// update: offline each is a local write, online each a PATCH. A failure stops
+// the batch and is shown (useMutationWithTranslation); the updates before it
+// stay, and the caller tells the user what did not go through.
+export const useUpdateObservations = () => {
+  const queryClient = useQueryClient();
+  const { profile } = useProfile();
+  const { language } = useLanguage();
+
+  return useMutationWithTranslation<ObservationItem[], AppError, UpdateManyVars>({
+    mutationFn: async ({ items }) => {
+      const updated: ObservationItem[] = [];
+      for (const { id, ...vars } of items) {
+        updated.push(await updateObservation(queryClient, profile, language, id, vars));
       }
-
-      const currentItem =
-        queryClient.getQueryData<ObservationItem>(["Observation", targetId, language]) ??
-        null;
-      const item = observationRepository.updateLocal(
-        targetId,
-        resolvedPayload,
-        currentItem,
-        { speciesData, placeData, diaryTerritory, diaryPlace, diaryPlaceData, diaryDateTime, diaryPrivate },
-        profile,
-      );
-      if (targetId > 0) runObservationSync();
-      return item;
+      return updated;
     },
     onSettled: () => invalidateObservationCaches(queryClient),
   });

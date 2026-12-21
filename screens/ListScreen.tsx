@@ -12,6 +12,7 @@ import {
   Pressable,
   View,
   ListRenderItem,
+  Text,
   FlatListProps,
 } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -65,6 +66,17 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   headerRightBeginning?: IconButtonConfig[];
   headerRightEnd?: IconButtonConfig[];
   fabIcon?: IconType;
+  // A second round button stacked above the add button (the diary's voice
+  // checklist microphone). Takes the add button's place when there is none.
+  secondaryFab?: {
+    icon: IconType;
+    // Turns the round button into a pill with this text next to the icon,
+    // for an action an icon alone would not explain.
+    label?: string;
+    onPress: () => void;
+    accessibilityLabel: string;
+    testID?: string;
+  };
   getItemId?: (item: T) => string | number;
   onFiltersChange?: (val: Filters | null) => Promise<void>;
   onSortChange?: (val: string | null) => Promise<void>;
@@ -120,6 +132,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   headerRightBeginning,
   headerRightEnd,
   fabIcon,
+  secondaryFab,
   getItemId,
   onFiltersChange,
   onSortChange,
@@ -469,6 +482,28 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
               />
             </Pressable>
           )}
+          {secondaryFab && (
+            <Pressable
+              style={[
+                styles.fab,
+                secondaryFab.label && styles.fabExtended,
+                onAdd && styles.fabStacked,
+              ]}
+              onPress={secondaryFab.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={secondaryFab.accessibilityLabel}
+              testID={secondaryFab.testID}
+            >
+              <Ionicons
+                name={secondaryFab.icon}
+                size={secondaryFab.label ? 22 : 26}
+                color={Colors.textOpposite}
+              />
+              {secondaryFab.label && (
+                <Text style={styles.fabLabel}>{secondaryFab.label}</Text>
+              )}
+            </Pressable>
+          )}
           {bottomEl}
         </>
       }
@@ -550,5 +585,20 @@ const stylesFn = (
       shadowRadius: 6,
       shadowOffset: { width: 0, height: 3 },
       elevation: 6,
+    },
+    // Above the add button: its 56pt height plus a 16pt gap.
+    fabStacked: {
+      bottom: fabBottomOffset + 72,
+    },
+    fabExtended: {
+      width: "auto",
+      flexDirection: "row",
+      gap: 8,
+      paddingHorizontal: 20,
+    },
+    fabLabel: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: Colors.textOpposite,
     },
   });

@@ -1031,6 +1031,19 @@ export interface DiaryObservationItem extends ObservationBaseItem {
   species_data: SpeciesData;
 }
 
+// One of the caller's observations in a diary, as the voice checklist needs it
+// to add a spoken count to it (GET diary-observation2/species-observations/,
+// Notion #291). An update sends the whole diary payload, as the editor does,
+// so time, notes and location privacy come along.
+export interface DiarySpeciesObservation {
+  id: number;
+  species: number;
+  quantity: number | null;
+  time: string | null;
+  notes: string | null;
+  location_private: boolean;
+}
+
 interface DiaryBase {
   date_time: string;
   id: number;

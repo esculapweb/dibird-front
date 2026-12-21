@@ -107,6 +107,28 @@ export const markFirstObservationTracked = async (): Promise<boolean> => {
   }
 };
 
+// The species dictation intro (Notion #291) is shown once: it tells the
+// microphone apart from identifying birds by their song, which comes later.
+// A failed read shows it again — harmless, unlike skipping it.
+const VOICE_INTRO_KEY = "voice_dictation_intro_seen";
+
+export const hasSeenVoiceIntro = async (): Promise<boolean> => {
+  try {
+    return !!(await AsyncStorage.getItem(VOICE_INTRO_KEY));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to read ${VOICE_INTRO_KEY}`, e);
+    return false;
+  }
+};
+
+export const markVoiceIntroSeen = async (): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(VOICE_INTRO_KEY, "true");
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${VOICE_INTRO_KEY}`, e);
+  }
+};
+
 /**
  * The "a signup has just happened" flag, set at the three `sign_up` points
  * (util/auth.ts). The gate is deliberately built on it rather than on "the

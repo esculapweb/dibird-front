@@ -329,6 +329,44 @@ describe("FAB", () => {
     expect(screen.queryByTestId("list-add-button")).not.toBeOnTheScreen();
   });
 
+  it("stacks a labeled secondary button above the add button", async () => {
+    const onPress = jest.fn();
+    await render(
+      <ListScreen
+        {...defaultProps()}
+        onAdd={jest.fn()}
+        secondaryFab={{
+          icon: "mic",
+          label: "Dictate",
+          onPress,
+          accessibilityLabel: "Dictate species names",
+          testID: "secondary-fab",
+        }}
+      />,
+    );
+    const button = screen.getByTestId("secondary-fab");
+    expect(screen.getByText("Dictate")).toBeOnTheScreen();
+    expect(button).toHaveStyle({ bottom: 72 });
+    expect(button.props.accessibilityLabel).toBe("Dictate species names");
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the secondary button in the add button's place when there is none", async () => {
+    await render(
+      <ListScreen
+        {...defaultProps()}
+        secondaryFab={{
+          icon: "mic",
+          onPress: jest.fn(),
+          accessibilityLabel: "Dictate",
+          testID: "secondary-fab",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("secondary-fab")).toHaveStyle({ bottom: 0 });
+  });
+
   it("clears the side safe area in landscape", async () => {
     mockInsets = { top: 0, bottom: 21, left: 62, right: 62 };
     try {

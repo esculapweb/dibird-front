@@ -68,7 +68,7 @@ const APP_LINK_PATHS = [
 // `false`, delete the key and block RECORD_AUDIO), and the last plugin to run
 // wins. Localized copies live in plugins/withLocationStrings.js.
 const MICROPHONE_USAGE =
-  "DiBird uses the microphone so you can name the birds you see by voice when your hands are busy, for example to add a species to an observation or a checklist.";
+  "DiBird uses the microphone so you can dictate the names of the birds you see when your hands are busy, for example to add species to a checklist. It listens to your speech, not to birdsong.";
 const SPEECH_RECOGNITION_USAGE =
   "DiBird uses speech recognition to turn the bird names you say into species in your observations and checklists.";
 

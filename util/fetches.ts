@@ -98,6 +98,7 @@ import {
   PhotoCollectionResponse,
   PhotoMissingResponse,
   DiaryObservationItem,
+  DiarySpeciesObservation,
   PlaceItem,
   BirdOfTheDayType,
   ActivityResponse,
@@ -763,6 +764,33 @@ export const fetchSpecies = (
       }));
       cacheListResponse(speciesDropdownCacheTable, cacheKey, items, MAX_ENTRIES);
       return items;
+    },
+  );
+};
+
+// The caller's observations of a diary with what the voice checklist edits.
+// Cached like the species ids next to it, so a diary opened online once can be
+// added to by voice offline. A temp (negative) id is a diary that never
+// reached the server, so it has nothing there — local observations come from
+// the repository overlay instead.
+export const fetchDiarySpeciesObservations = (
+  diaryId: number,
+): Promise<DiarySpeciesObservation[]> => {
+  if (diaryId < 0) return Promise.resolve([]);
+  const cacheKey = `diary-species-observations|${diaryId}`;
+
+  return cachedRead(
+    "fetchDiarySpeciesObservations",
+    () =>
+      getCachedListResponse<DiarySpeciesObservation[]>(diarySpeciesIdsCacheTable, cacheKey) ??
+      null,
+    async () => {
+      const res = await api.get<DiarySpeciesObservation[]>(
+        "/myapi/diary-observation2/species-observations/",
+        { params: { diary: diaryId } },
+      );
+      cacheListResponse(diarySpeciesIdsCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
     },
   );
 };

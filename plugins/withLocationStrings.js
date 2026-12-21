@@ -9,12 +9,12 @@ const path = require("path");
 const strings = {
   en: [
     `"NSLocationWhenInUseUsageDescription" = "DiBird uses your location to sort bird watching spots by distance from you and save them on the map.";`,
-    `"NSMicrophoneUsageDescription" = "DiBird uses the microphone so you can name the birds you see by voice when your hands are busy, for example to add a species to an observation or a checklist.";`,
+    `"NSMicrophoneUsageDescription" = "DiBird uses the microphone so you can dictate the names of the birds you see when your hands are busy, for example to add species to a checklist. It listens to your speech, not to birdsong.";`,
     `"NSSpeechRecognitionUsageDescription" = "DiBird uses speech recognition to turn the bird names you say into species in your observations and checklists.";`,
   ].join("\n"),
   ru: [
     `"NSLocationWhenInUseUsageDescription" = "DiBird использует геолокацию для сортировки точек наблюдений по удалённости от вас и сохранения их на карте.";`,
-    `"NSMicrophoneUsageDescription" = "DiBird использует микрофон, чтобы вы могли называть увиденных птиц голосом, когда руки заняты, — например, добавить вид в наблюдение или чек-лист.";`,
+    `"NSMicrophoneUsageDescription" = "DiBird использует микрофон, чтобы вы могли надиктовывать названия увиденных птиц, когда руки заняты, — например, добавлять виды в чек-лист. Приложение слушает вашу речь, а не пение птиц.";`,
     `"NSSpeechRecognitionUsageDescription" = "DiBird использует распознавание речи, чтобы превращать названные вами птиц в виды в наблюдениях и чек-листах.";`,
   ].join("\n"),
 };

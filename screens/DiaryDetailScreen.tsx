@@ -32,7 +32,10 @@ import Section from "../components/ui/Section";
 import PrivacyToggle from "../components/ui/PrivacyToggle";
 import ListScreen from "./ListScreen";
 import { overflowButton } from "../components/ui/overflowMenu";
-import { fetchDiaryObservations } from "../util/fetches";
+import {
+  fetchDiaryObservations,
+  fetchDiarySpeciesObservations,
+} from "../util/fetches";
 import { StaleTime } from "../constants/staleTime";
 import SwipeableDiaryObservationCard from "../components/Diary/SwipeableDiaryObservationCard";
 import ProfileAvatar from "../components/Profile/ProfileAvatar";
@@ -40,6 +43,11 @@ import { useProfileDisplay } from "../hooks/Profile/useProfileDisplay";
 import { shareDiary } from "../util/share";
 import { useConfirmDelete } from "../hooks/useConfirmDelete";
 import FailedEditBanner from "../components/Profile/FailedEditBanner";
+import VoiceChecklistSheet, {
+  diarySpeciesObservationsKey,
+} from "../components/Diary/VoiceChecklistSheet";
+import { isSpeechInputAvailable } from "../hooks/useSpeechInput";
+import { BottomSheet } from "../services/bottomSheet";
 
 import {
   AppStackNavigationProp,
@@ -288,6 +296,38 @@ const DiaryDetailScreen = () => {
     [navigation, diary],
   );
 
+  // Voice checklist (Notion #291): shown only where the phone can recognize
+  // speech on its own — see useSpeechInput.
+  const [voiceAvailable] = useState(isSpeechInputAvailable);
+  const voiceEnabled = voiceAvailable && !!diary?.is_owner;
+
+  // Warms the cache the voice checklist adds counts from (fetchDiarySpecies-
+  // Observations keeps it in SQLite), on every visit of the owner: the sheet
+  // may well be opened later in the field, offline. A prefetch never throws —
+  // offline it simply leaves the last cached list in place.
+  useEffect(() => {
+    if (!voiceEnabled) return;
+    void queryClient.prefetchQuery({
+      queryKey: diarySpeciesObservationsKey(diaryId),
+      queryFn: () => fetchDiarySpeciesObservations(diaryId),
+      staleTime: 0,
+    });
+  }, [voiceEnabled, diaryId]);
+
+  const handleVoice = useCallback(() => {
+    if (!diary) return;
+    BottomSheet.showContent({
+      renderContent: (dismiss) => (
+        <VoiceChecklistSheet
+          diaryId={diary.id}
+          territory={diary.territory}
+          defaultLocationPrivate={diary.location_private}
+          dismiss={dismiss}
+        />
+      ),
+    });
+  }, [diary]);
+
   // Kept argument-less: it is handed straight to onPress, whose event must
   // not end up in openObservationEditor's flag.
   const handleAdd = useCallback(
@@ -440,6 +480,20 @@ const DiaryDetailScreen = () => {
       onSortChange={async (val) => setCurrentSort(val)}
       errorTitle={t("observations_unavailable")}
       onAdd={diary.is_owner ? handleAdd : undefined}
+      secondaryFab={
+        voiceEnabled
+          ? {
+              icon: "mic",
+              // Spelled out, not a bare microphone: this is dictation of
+              // species names, not identifying birds by their song (planned
+              // later, with its own icon and name).
+              label: t("voice_dictate"),
+              onPress: handleVoice,
+              accessibilityLabel: t("voice_checklist_button"),
+              testID: "diary-voice-button",
+            }
+          : undefined
+      }
       renderItem={renderItem}
       noItems={noItems}
       title={t("diary")}
