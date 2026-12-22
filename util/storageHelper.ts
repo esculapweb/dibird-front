@@ -81,6 +81,39 @@ export const getLastLoggedInUserId = async (): Promise<number | null> => {
   }
 };
 
+// The Expo push token this install last registered with the backend. Logout
+// unregisters exactly this one instead of asking expo-notifications again:
+// getExpoPushTokenAsync waits on APNs/FCM and on Expo's servers with no timeout
+// of its own, and awaited at logout it left the confirm button spinning forever
+// when either was silent (offline, or an iOS simulator whose APNs never
+// answers) — the session was never cleared. Removed by logout itself.
+const PUSH_TOKEN_KEY = "expo_push_token";
+
+export const savePushToken = async (token: string): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${PUSH_TOKEN_KEY}`, e);
+  }
+};
+
+export const loadPushToken = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${PUSH_TOKEN_KEY}`, e);
+    return null;
+  }
+};
+
+export const clearPushToken = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to clear ${PUSH_TOKEN_KEY}`, e);
+  }
+};
+
 export const setLastLoggedInUserId = async (userId: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(LAST_USER_KEY, String(userId));

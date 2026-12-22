@@ -12,6 +12,7 @@ jest.mock("../../services/api", () => ({
   saveTokens: jest.fn(),
   clearTokens: jest.fn(),
   getRefreshToken: jest.fn(),
+  LOGOUT_REQUEST_TIMEOUT_MS: 3000,
 }));
 jest.mock("../../services/errors", () => ({
   logError: jest.fn(),
@@ -140,7 +141,11 @@ describe("Logout", () => {
 
     await Logout(onLogoutCallback);
 
-    expect(apiPost).toHaveBeenCalledWith("/api-auth/logout/", { refresh: "refresh-token" });
+    expect(apiPost).toHaveBeenCalledWith(
+      "/api-auth/logout/",
+      { refresh: "refresh-token" },
+      { timeout: 3000 },
+    );
     expect(GoogleSignin.signOut).toHaveBeenCalled();
     expect(clearTokens).toHaveBeenCalled();
     // "filters_inited" has to go together with the "global" filter values it

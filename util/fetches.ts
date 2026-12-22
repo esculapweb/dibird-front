@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 
-import api from "../services/api";
+import api, { LOGOUT_REQUEST_TIMEOUT_MS } from "../services/api";
 import {
   isoToFlagEmoji,
   getFullVersion,
@@ -2446,8 +2446,11 @@ export const reportAppUpdate = async (params: {
   return res.status !== 204;
 };
 
+// Only called from logout, hence the short timeout (LOGOUT_REQUEST_TIMEOUT_MS).
 export const unregisterPushToken = async (token: string): Promise<void> => {
-  await api.delete(`/myapi/push-token/${encodeURIComponent(token)}/`);
+  await api.delete(`/myapi/push-token/${encodeURIComponent(token)}/`, {
+    timeout: LOGOUT_REQUEST_TIMEOUT_MS,
+  });
 };
 
 export const reverseGeocoding = async (

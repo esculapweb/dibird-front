@@ -1,3 +1,8 @@
+// A real (in-memory) AsyncStorage, so the remembered push token can be read
+// back — jest.config.js's setupFiles entry alone does not register the mock.
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: jest.fn(),
 }));
@@ -56,6 +61,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import { act, renderHook } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { loadPushToken } from "../../util/storageHelper";
 import { registerPushToken, markNotificationsRead } from "../../util/fetches";
 import { reportWarning } from "../../services/errors";
 import { navigateFromNotification } from "../../services/navigationRef";
@@ -93,7 +100,8 @@ const emitForeground = async () => {
   await flush();
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
   jest.clearAllMocks();
   networkStatusMock.__resetReconnectListeners();
   appStateListeners = [];
@@ -153,6 +161,23 @@ describe("usePushNotifications", () => {
     await flush();
 
     expect(registerPushToken).toHaveBeenCalledWith("expo-token");
+  });
+
+  // Logout unregisters this stored token rather than fetching it again.
+  it("remembers the token once the backend has accepted it", async () => {
+    await renderHook(() => usePushNotifications(true));
+    await flush();
+
+    expect(await loadPushToken()).toBe("expo-token");
+  });
+
+  it("does not remember a token the backend refused", async () => {
+    (registerPushToken as jest.Mock).mockRejectedValue({ status: 500 });
+
+    await renderHook(() => usePushNotifications(true));
+    await flush();
+
+    expect(await loadPushToken()).toBeNull();
   });
 
   it("retries registration once on reconnect after a network-error failure, then unsubscribes", async () => {

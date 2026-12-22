@@ -8,6 +8,7 @@ jest.mock("../../services/api", () => ({
   put: jest.fn(),
   patch: jest.fn(),
   delete: jest.fn(),
+  LOGOUT_REQUEST_TIMEOUT_MS: 3000,
 }));
 jest.mock("../../services/i18n", () => ({ __esModule: true, default: { language: "en" } }));
 jest.mock("../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
@@ -1156,7 +1157,11 @@ describe("push token registration", () => {
   it("unregisterPushToken URL-encodes the token", async () => {
     (api.delete as jest.Mock).mockResolvedValue({});
     await fetches.unregisterPushToken("tok/with slash");
-    expect(api.delete).toHaveBeenCalledWith(`/myapi/push-token/${encodeURIComponent("tok/with slash")}/`);
+    expect(api.delete).toHaveBeenCalledWith(
+      `/myapi/push-token/${encodeURIComponent("tok/with slash")}/`,
+      // Logout awaits it; the default 10 s would keep the user on a spinner.
+      { timeout: 3000 },
+    );
   });
 });
 

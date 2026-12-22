@@ -3,7 +3,12 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import * as Sentry from "@sentry/react-native";
 
-import api, { saveTokens, clearTokens, getRefreshToken } from "../services/api";
+import api, {
+  saveTokens,
+  clearTokens,
+  getRefreshToken,
+  LOGOUT_REQUEST_TIMEOUT_MS,
+} from "../services/api";
 import { track } from "../services/analytics";
 import { markOnboardingPending, markProfileReviewPending } from "./storageHelper";
 import { Config } from "../constants/config";
@@ -127,7 +132,11 @@ export const Logout = async (onLogoutCallback: () => void) => {
 
     if (refresh) {
       try {
-        await api.post("/api-auth/logout/", { refresh });
+        await api.post(
+          "/api-auth/logout/",
+          { refresh },
+          { timeout: LOGOUT_REQUEST_TIMEOUT_MS },
+        );
       } catch (e) {
         const err = e as AppError;
         if (err.response?.status !== 401) logError(err, "Logout request");

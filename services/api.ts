@@ -20,6 +20,11 @@ let refreshPromise: Promise<string> | null = null;
 let isLoggingOut = false;
 let cachedAccessToken: string | null = null;
 
+// For the requests logout makes before it clears the session. They are best
+// effort (logout goes on whatever they return), so the default 10 s per request
+// only keeps the user staring at a spinner — offline that added up to 20 s.
+export const LOGOUT_REQUEST_TIMEOUT_MS = 3000;
+
 const api = axios.create({
   baseURL: Config.baseUrl,
   timeout: 10000,

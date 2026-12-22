@@ -16,6 +16,7 @@ import { downloadExportFromNotification } from "../util/exportDownload";
 import { setUserProps, track } from "../services/analytics";
 import { logError, reportWarning } from "../services/errors";
 import { subscribeToReconnect } from "../services/sync/networkStatus";
+import { savePushToken } from "../util/storageHelper";
 import {
   isNotificationPayload,
   isExportReadyNotification,
@@ -96,6 +97,9 @@ const registerToken = async (
 
     try {
       await registerPushToken(token);
+      // For logout to unregister without fetching the token again — see
+      // PUSH_TOKEN_KEY in util/storageHelper.
+      await savePushToken(token);
       return true;
     } catch (e) {
       // logError only: an API call that failed is already in Sentry from the
