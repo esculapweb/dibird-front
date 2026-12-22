@@ -1,0 +1,35 @@
+# Right after a diary is created: end up in its first observation's editor with
+# the species list open.
+#
+# Where the app lands after a create depends on the device (Notion #291):
+# - no on-device speech recognition: DiaryDetailScreen goes straight on to the
+#   observation editor with the species list already open (addObservation);
+# - dictation available: it stays on the diary, whose "Dictate" button is the
+#   point of a fresh checklist — the list has to be opened by hand: "+", then
+#   the species field.
+# One wait covers both outcomes: `id` is a regex in Maestro.
+#
+# env: WAIT_MS — budget for the first wait (offline creates need more).
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0|diary-voice-button"
+    timeout: ${WAIT_MS || 14000}
+- runFlow:
+    when:
+      visible:
+        id: "diary-voice-button"
+    commands:
+      - tapOn:
+          id: "list-add-button"
+      - extendedWaitUntil:
+          visible:
+            id: "species-dropdown-trigger"
+          timeout: 8000
+      - tapOn:
+          id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: ${WAIT_MS || 14000}

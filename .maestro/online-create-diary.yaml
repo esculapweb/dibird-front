@@ -44,15 +44,21 @@ tags:
       - tapOn:
           id: "diary-save-button"
 # Creating a diary goes straight on to its first observation, with the
-# species list already open (DiaryDetailScreen's addObservation param). Close
-# the list and step back to the diary — this flow is about the diary itself.
+# species list already open (DiaryDetailScreen's addObservation param) — unless
+# the device has dictation, then the app stays on the diary to offer it. Either
+# way, end up on the diary: this flow is about the diary itself.
 - extendedWaitUntil:
     visible:
-      id: "modal-close-button"
+      id: "modal-close-button|diary-voice-button"
     timeout: 8000
-- tapOn:
-    id: "modal-close-button"
-- runFlow: common/back.yaml
+- runFlow:
+    when:
+      visible:
+        id: "modal-close-button"
+    commands:
+      - tapOn:
+          id: "modal-close-button"
+      - runFlow: common/back.yaml
 - extendedWaitUntil:
     visible:
       id: "diary-edit-button"

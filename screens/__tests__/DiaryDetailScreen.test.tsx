@@ -491,6 +491,19 @@ describe("voice checklist", () => {
     expect(BottomSheet.showContent).toHaveBeenCalledTimes(1);
   });
 
+  it("a fresh diary stays on screen, with the dictate button, instead of opening the species list", async () => {
+    setRecognition(true);
+    mockRoute.params = { diaryId: 1, addObservation: true } as typeof mockRoute.params;
+    try {
+      await render(<DiaryDetailScreen />);
+      expect(mockNavigation.setParams).toHaveBeenCalledWith({ addObservation: undefined });
+      expect(mockNavigation.navigate).not.toHaveBeenCalled();
+      expect(latestProps().secondaryFab).toMatchObject({ testID: "diary-voice-button" });
+    } finally {
+      mockRoute.params = { diaryId: 1 };
+    }
+  });
+
   it("has no microphone on someone else's diary", async () => {
     setRecognition(true);
     mockDiaryItem({ data: { ...DIARY, is_owner: false } });

@@ -64,12 +64,13 @@ tags:
           id: "diary-save-button"
 
 # ---- TWO species checked in one go ----
-# Creating a diary goes straight on to its first observation, with the
-# species list already open (DiaryDetailScreen's addObservation param).
-- extendedWaitUntil:
-    visible:
-      id: "option-row-0"
-    timeout: 14000
+# Creating a diary goes on to its first observation with the species list
+# open — directly, or by hand where the diary offers dictation instead (see
+# common/fresh-diary-species-list.yaml).
+- runFlow:
+    file: common/fresh-diary-species-list.yaml
+    env:
+      WAIT_MS: 14000
 # Remember which species the dropdown happened to offer (contents are
 # backend/seed-data dependent): it is how each row is recognised on the diary
 # screen below, and how each observation is reopened for cleanup.

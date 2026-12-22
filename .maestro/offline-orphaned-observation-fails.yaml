@@ -73,14 +73,15 @@ tags:
           id: "diary-save-button"
 
 # ---- CREATE an Observation inside that still-unsynced Diary ----
-# Creating a diary goes straight on to its first observation, with the
-# species list already open (DiaryDetailScreen's addObservation param). The
-# editor is pre-filled with this diary's id, so payload.data.diary carries
-# its temp negative id. Wide budget, same as offline-create-diary.yaml.
-- extendedWaitUntil:
-    visible:
-      id: "option-row-0"
-    timeout: 25000
+# Creating a diary goes on to its first observation with the species list
+# open — directly, or by hand where the diary offers dictation instead (see
+# common/fresh-diary-species-list.yaml). The editor is pre-filled with this
+# diary's id, so payload.data.diary carries its temp negative id. Wide budget,
+# same as offline-create-diary.yaml.
+- runFlow:
+    file: common/fresh-diary-species-list.yaml
+    env:
+      WAIT_MS: 25000
 - tapOn:
     id: "option-row-0"
 # The diary's species list is always multi-select: a tap only checks the

@@ -338,11 +338,15 @@ const DiaryDetailScreen = () => {
   // Right after creating a diary: go on to its first observation with the
   // species list already open. The flag is cleared first, so coming back
   // here (or a remount) doesn't open the editor again.
+  // Where dictation is available the diary itself is the better first screen:
+  // jumping past it would hide the "Dictate" button, the fastest way to fill
+  // a fresh checklist (Notion #291) — so the user stays here.
   useEffect(() => {
     if (!addObservation || !diary) return;
     navigation.setParams({ addObservation: undefined });
+    if (voiceEnabled) return;
     openObservationEditor(true);
-  }, [addObservation, diary, navigation, openObservationEditor]);
+  }, [addObservation, diary, navigation, openObservationEditor, voiceEnabled]);
 
   const handleShare = useCallback(
     () =>
