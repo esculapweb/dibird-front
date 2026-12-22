@@ -18,8 +18,13 @@
 # which its own hook touches to "now"; within the server's ±3 days it still
 # counts. Noon keeps the date the same whatever the time zone does to it.
 #
-# The media scanner takes DATE_TAKEN from the EXIF, so the picker labels the
-# tiles "Photo taken on … 2019" / "… <yesterday>" and sorts both below the
+# The media scanner takes DATE_TAKEN from the EXIF, but only when it trusts it:
+# the fixture has no OffsetTimeOriginal, and without a time zone the scanner
+# (API 29+) accepts the EXIF date only if the file's mtime is close to it.
+# `adb push` stamps mtime "now", which left DATE_TAKEN NULL for both files
+# (first run, 2026-12-22, API 36) and the picker labelled them with today's
+# date. So mtime is set to the EXIF date before the scan. With that the picker
+# labels the tiles "Photo taken on … 2019" / "… <yesterday>" and sorts both below the
 # PNG — offline-observation-photo.yaml keeps getting its own picture at
 # index 0.
 #
@@ -45,6 +50,8 @@ perl -pe "s/2019:06:15 10:00:00/$YESTERDAY/g" \
 adb -s "$TARGET" shell mkdir -p "$DIR"
 adb -s "$TARGET" push .maestro/fixtures/exif-2019.jpg "$OLD" >/dev/null
 adb -s "$TARGET" push "$TMP/e2e-exif-recent.jpg" "$RECENT" >/dev/null
+adb -s "$TARGET" shell touch -m -t 201906151000 "$OLD"
+adb -s "$TARGET" shell touch -m -t "$(date -v-1d +%Y%m%d)1200" "$RECENT"
 for f in "$OLD" "$RECENT"; do
   adb -s "$TARGET" shell am broadcast \
     -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \

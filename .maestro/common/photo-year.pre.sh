@@ -117,8 +117,14 @@ def observe(profile, species, private, color):
     return obs
 
 
+# Species only (depth 5 of the IOC tree), as ObservationSerializer accepts them:
+# api_taxon holds the whole tree, subspecies included and active, and the
+# newest ids are subspecies with no TaxonMeta in any language. Seeded through
+# the ORM, they reached the rival's collection as tiles no real user can get.
+SPECIES = Species.objects.filter(active=True, ioc_taxon__depth=5)
+
 # ---- own private observation with a counted photo ----
-observe(me, Species.objects.filter(active=True).order_by("id").first(), True, (40, 120, 60))
+observe(me, SPECIES.order_by("id").first(), True, (40, 120, 60))
 
 # Silence the push for both runs: only the notification row is wanted.
 rating_push.send_push_for_notification = lambda *args, **kwargs: {}
@@ -142,7 +148,7 @@ try:
 
     # ---- the rival overtakes: two more photographed species ----
     species = list(
-        Species.objects.filter(active=True).order_by("-id")[: snap.seen_qty + 3]
+        SPECIES.order_by("-id")[: snap.seen_qty + 3]
     )
     if len(species) < snap.seen_qty + 3:
         sys.exit("photo-year: not enough active species to seed the rival")

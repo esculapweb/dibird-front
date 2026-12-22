@@ -24,14 +24,9 @@ import { deleteMyProfile } from "../util/fetches";
 import { useApiError } from "../hooks/useApiError";
 import api from "../services/api";
 import { logError } from "../services/errors";
+import { isE2eProfile } from "../util/e2eAccounts";
 
 const APP_REVIEW_PROFILE_ID = 9386;
-// The e2e accounts — one per platform, so that the iOS and Android batches can
-// be run at the same time without sharing data (see `.maestro/run.sh`). They need
-// the gate for "Replay onboarding": without it there is nothing to start
-// `.maestro/onboarding.yaml` with — the real flag is only set by a signup.
-const TEST_IOS_PROFILE_ID = 8262;
-const TEST_ANDROID_PROFILE_ID = 8263;
 
 const SettingsScreen = () => {
   const { t } = useTranslation();
@@ -58,8 +53,7 @@ const SettingsScreen = () => {
   // everyone.
   const isDebugProfile =
     profile?.user === APP_REVIEW_PROFILE_ID ||
-    profile?.user === TEST_IOS_PROFILE_ID ||
-    profile?.user === TEST_ANDROID_PROFILE_ID ||
+    isE2eProfile(profile?.user) ||
     profile?.user === 1;
 
   // `restart()` only returns the screen into the navigator, and it is declared

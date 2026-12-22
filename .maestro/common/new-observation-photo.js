@@ -101,6 +101,8 @@ function photoCollection(headers) {
       throw new Error("expected 1 new observation, found " + fresh.length);
     }
     var obs = fresh[0];
+    // observation2 nests the species: there is no flat `species` field.
+    var speciesId = (obs.species_data || {}).id;
     var synced = (obs.photos || [])[0] || {};
     if (synced.rating_status !== "counted") {
       throw new Error(
@@ -113,18 +115,18 @@ function photoCollection(headers) {
           " — did the picker hand over another picture?",
       );
     }
-    if ((output.photoFlowCollected || []).indexOf(obs.species) !== -1) {
+    if ((output.photoFlowCollected || []).indexOf(speciesId) !== -1) {
       throw new Error(
-        "species " + obs.species + " was photographed before the flow — the card " +
+        "species " + speciesId + " was photographed before the flow — the card " +
           "check would prove nothing; delete that account's photos of it first",
       );
     }
     var collection = photoCollection(headers);
     var found = collection.results.some(function (row) {
-      return row.species_data.id === obs.species;
+      return row.species_data.id === speciesId;
     });
     if (!found) {
-      throw new Error("species " + obs.species + " is missing from the photo collection");
+      throw new Error("species " + speciesId + " is missing from the photo collection");
     }
     if (collection.rank == null) {
       throw new Error("the account has no place in the photo rating");

@@ -49,6 +49,15 @@ onFlowComplete:
 - runFlow: common/bootstrap.yaml
 
 # ---- Main: the card counts photographed species ----
+# Server truth, not the persisted cache: the pre-hook seeds the account from
+# the host, behind the app's back, and the card's query lives an hour
+# (staleTime). Without the refresh Android twice showed the empty card while
+# the server already answered count 1 (2026-12-22) — see the header of
+# common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "observations-stat-value"
 - scrollUntilVisible:
     element:
       id: "photo-year-card"
@@ -69,7 +78,10 @@ onFlowComplete:
     timeout: 15000
 - assertVisible:
     id: "photo-collection-tile-${output.photoYearSpecies}"
-- assertNotVisible: "Photo hidden"
+# Regex, not the bare text: on iOS the tile Pressable is one accessibility
+# element whose label merges its children ("Photo hidden, <caption>"), and an
+# exact "Photo hidden" never matches there — this assert passed vacuously.
+- assertNotVisible: ".*Photo hidden.*"
 
 - tapOn:
     id: "tab-missing"
@@ -109,7 +121,7 @@ onFlowComplete:
       id: "photo-collection-header"
     timeout: 15000
 - scrollUntilVisible:
-    element: "Photo hidden"
+    element: ".*Photo hidden.*"
     direction: DOWN
     timeout: 15000
 - runFlow: common/back.yaml

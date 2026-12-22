@@ -247,7 +247,7 @@ export const useCreateObservation = () => {
       track("observation_created");
       // Not awaited: react-query holds the caller's own onSuccess (the
       // editor's goBack) until this one resolves.
-      void onObservationsCreated(1);
+      void onObservationsCreated(1, profile?.user);
       if (await markFirstObservationTracked()) {
         track("first_observation_created");
       }
@@ -298,7 +298,7 @@ export const useCreateObservations = () => {
     // Counted per observation so the metric stays comparable with one-by-one adds.
     onSuccess: async (created) => {
       created.forEach(() => track("observation_created"));
-      if (created.length > 0) void onObservationsCreated(created.length);
+      if (created.length > 0) void onObservationsCreated(created.length, profile?.user);
       if (created.length > 0 && (await markFirstObservationTracked())) {
         track("first_observation_created");
       }

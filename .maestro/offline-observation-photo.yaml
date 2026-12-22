@@ -137,11 +137,14 @@ onFlowComplete:
 - launchApp
 - runFlow: common/android-bootstrap.yaml
 
+# 30 s, not the usual 10: offline, each swipe waits ~5 s for Main to settle,
+# and with PhotoYearCard above them the tiles are three swipes down — 10 s fit
+# only two (2026-12-22).
 - scrollUntilVisible:
     element:
       id: "section-Observations"
     direction: DOWN
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     id: "section-Observations"
 - extendedWaitUntil:

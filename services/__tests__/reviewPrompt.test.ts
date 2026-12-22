@@ -23,6 +23,7 @@ import { track } from "../analytics";
 import { navigationRef } from "../navigationRef";
 import { resetErrorShownThisSession, showError } from "../errors";
 import { openSupportEmail } from "../../util/openSupportEmail";
+import { E2E_ANDROID_PROFILE_ID, E2E_IOS_PROFILE_ID } from "../../util/e2eAccounts";
 
 const mockShow = BottomSheet.show as jest.Mock;
 
@@ -39,6 +40,8 @@ const navigate = (next: MockRoute[]) => {
 
 const EDITOR = { key: "editor-1", name: "ObservationEditor" };
 const DIARY = { key: "diary-1", name: "DiaryDetail" };
+// Any profile that is not one of the e2e accounts.
+const USER = 42;
 
 beforeEach(async () => {
   jest.useFakeTimers();
@@ -67,9 +70,9 @@ afterEach(() => {
 });
 
 /** Create `count` observations from the editor, then close it. */
-const createAndLeave = async (count = 1) => {
+const createAndLeave = async (count = 1, userId: number | null = USER) => {
   routes = [DIARY, EDITOR];
-  await onObservationsCreated(count);
+  await onObservationsCreated(count, userId);
   navigate([DIARY]);
   await jest.advanceTimersByTimeAsync(1000);
 };
@@ -99,7 +102,7 @@ describe("onObservationsCreated", () => {
   // the editor, it would vanish with the editor's goBack.
   it("waits for the editor to leave the stack before showing", async () => {
     await AsyncStorage.setItem("observations_created_count", "2");
-    await onObservationsCreated(1);
+    await onObservationsCreated(1, USER);
     await jest.advanceTimersByTimeAsync(5000);
     expect(mockShow).not.toHaveBeenCalled();
 
@@ -110,12 +113,21 @@ describe("onObservationsCreated", () => {
 
   it("gives the moment up if the editor never leaves", async () => {
     await AsyncStorage.setItem("observations_created_count", "2");
-    await onObservationsCreated(1);
+    await onObservationsCreated(1, USER);
     await jest.advanceTimersByTimeAsync(31_000);
     navigate([DIARY]);
     await jest.advanceTimersByTimeAsync(1000);
     expect(mockShow).not.toHaveBeenCalled();
     expect(listeners).toHaveLength(0);
+  });
+
+  // The pre-prompt would land in the middle of whichever Maestro flow creates
+  // the third observation of a fresh install and cover the screen it checks.
+  it("never asks the e2e accounts, and does not count their observations", async () => {
+    await createAndLeave(3, E2E_IOS_PROFILE_ID);
+    await createAndLeave(3, E2E_ANDROID_PROFILE_ID);
+    expect(mockShow).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem("observations_created_count")).toBeNull();
   });
 
   it("does not ask before the third cold start", async () => {

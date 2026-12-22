@@ -6,6 +6,7 @@ import { BottomSheet } from "./bottomSheet";
 import { hasShownErrorThisSession, logError } from "./errors";
 import { hasRouteKey, navigationRef, type RouteTree } from "./navigationRef";
 import { openSupportEmail } from "../util/openSupportEmail";
+import { isE2eProfile } from "../util/e2eAccounts";
 import {
   addObservationsCreated,
   loadLaunchCount,
@@ -118,8 +119,14 @@ const showPrePrompt = (): void => {
 /**
  * To be called after observations were created (offline-queued ones included —
  * to the user it is the same record). Never throws and never blocks the caller.
+ * `userId` is the author's profile id: the e2e accounts are never asked (see
+ * util/e2eAccounts.ts).
  */
-export const onObservationsCreated = async (count: number): Promise<void> => {
+export const onObservationsCreated = async (
+  count: number,
+  userId: number | null | undefined,
+): Promise<void> => {
+  if (isE2eProfile(userId)) return;
   // Captured synchronously, before the first await: by the time the checks
   // below are done the editor may already be gone, and the screen it left for
   // would be mistaken for the owner.
