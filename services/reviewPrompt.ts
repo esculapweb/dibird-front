@@ -30,7 +30,9 @@ import {
  * - no error toast in this session (services/errors.ts);
  * - not more often than once per REVIEW_INTERVAL_MS, counted from the moment the
  *   pre-prompt was shown, whatever the answer;
- * - the platform can show the dialog at all (`isAvailableAsync`).
+ * - the platform can show the dialog at all (`isAvailableAsync`);
+ * - never on the onboarding's own observation (it still counts towards the
+ *   three) — see onObservationsCreated.
  */
 export const REVIEW_MIN_OBSERVATIONS = 3;
 export const REVIEW_MIN_LAUNCHES = 3;
@@ -53,9 +55,9 @@ export const resetReviewPromptState = (): void => {
   pending = false;
 };
 
-const currentRouteKey = (): string | undefined =>
+const currentRoute = () =>
   navigationRef.current?.isReady()
-    ? navigationRef.current.getCurrentRoute()?.key
+    ? navigationRef.current.getCurrentRoute()
     : undefined;
 
 const ownerIsGone = (ownerKey: string): boolean => {
@@ -130,9 +132,16 @@ export const onObservationsCreated = async (
   // Captured synchronously, before the first await: by the time the checks
   // below are done the editor may already be gone, and the screen it left for
   // would be mistaken for the owner.
-  const ownerKey = currentRouteKey();
+  const owner = currentRoute();
+  const ownerKey = owner?.key;
   try {
     const total = await addObservationsCreated(count);
+    // The onboarding's guided observation still counts — it is a real record —
+    // but it is no moment of success to ask on: the person has used the app for
+    // a minute. On a fresh install it is the first observation anyway; the gate
+    // is per installation, though, so a new account on a phone with history
+    // got the pre-prompt right after the onboarding (2026-12-22).
+    if (owner?.name === "Onboarding") return;
     if (total < REVIEW_MIN_OBSERVATIONS) return;
     if (pending || hasShownErrorThisSession()) return;
     if ((await loadLaunchCount()) < REVIEW_MIN_LAUNCHES) return;

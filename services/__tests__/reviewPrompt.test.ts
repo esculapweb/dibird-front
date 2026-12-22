@@ -130,6 +130,20 @@ describe("onObservationsCreated", () => {
     expect(await AsyncStorage.getItem("observations_created_count")).toBeNull();
   });
 
+  it("never asks on the onboarding's observation, but still counts it", async () => {
+    await AsyncStorage.setItem("observations_created_count", "2");
+    routes = [{ key: "onboarding-1", name: "Onboarding" }];
+    await onObservationsCreated(1, USER);
+    navigate([DIARY]);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(mockShow).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem("observations_created_count")).toBe("3");
+
+    // The next observation made by hand is the moment.
+    await createAndLeave();
+    expect(mockShow).toHaveBeenCalledTimes(1);
+  });
+
   it("does not ask before the third cold start", async () => {
     await AsyncStorage.setItem("launch_count", "2");
     await createAndLeave(3);

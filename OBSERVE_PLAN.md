@@ -74,6 +74,10 @@ preview/production-билде.
   ничего из `filteredParams` (открыть ссылку сброса пароля).
 - Прогнать e2e (`RELEASE_CHECKLIST.md` §1): затронут общий
   `navigationRef`, на нём держатся пуши, cold-start-роутинг и промпт отзыва.
+- На этой же сборке — проверка символикации из этапа 4 (лог сборки, Observe
+  debug symbols, тег «Symbolicated», стектрейсы в Sentry).
+- По данным этой сборки решить открытые вопросы (квота, TTI на остальных
+  стартовых экранах — этап 3, двойной учёт ошибок).
 
 ### 3. TTI (`markInteractive`) — СДЕЛАНО (2026-12-21)
 
@@ -131,8 +135,8 @@ full mode (`PLAY_INSIGHTS_PLAN.md`), JS-бандл минифицирован. �
   отправляют. dSYM для Hermes Expo предоставляет сам.
 - `cli.version` поднят до `>= 28.3.0`: Android-ключ появился в 28.3.0 (iOS —
   28.1.0). Проверено: eas-cli 27.10.0 отвергает такой `eas.json` целиком
-  («`uploadDebugSymbols` is not allowed»), 28.5.0 принимает. **Глобальный
-  eas-cli нужно обновить: `npm i -g eas-cli`.**
+  («`uploadDebugSymbols` is not allowed»), 28.5.0 принимает. Глобальный
+  eas-cli обновлён до 28.5.0 — СДЕЛАНО (2026-12-22).
 - `update:production` / `update:preview` в `package.json`: добавлен
   `--upload-source-maps` (флаг на каждый апдейт; `STORE_RELEASE_STEPS.md`
   публикует OTA только через эти скрипты).
