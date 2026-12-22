@@ -3,6 +3,7 @@
   "version": "26.11.0",
   "main": "index.ts",
   "scripts": {
+    "postinstall": "patch-package",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -24,6 +25,7 @@
     "e2e:scratch": "bash .maestro/scratch.sh",
     "e2e:ids": "node scripts/e2e-ids.js",
     "e2e:lint": "node scripts/e2e-lint.js",
+    "speech-lab": "scripts/speech-lab/run.sh",
     "update:production": "NODE_ENV=production eas update --branch production --environment production --upload-source-maps",
     "update:preview": "NODE_ENV=preview eas update --branch preview --environment preview --upload-source-maps",
     "update:development": "eas update --branch development --environment development"
@@ -114,7 +116,8 @@
     "eslint-plugin-jest": "^29.15.4",
     "i18next-parser": "^9.3.0",
     "jest": "^29.7.0",
-    "jest-expo": "~57.0.6"
+    "jest-expo": "~57.0.6",
+    "patch-package": "^8.0.1"
   },
   "overrides": {
     "expo-router": "~57.0.31"

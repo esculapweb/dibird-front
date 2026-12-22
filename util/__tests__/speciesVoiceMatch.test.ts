@@ -227,6 +227,28 @@ describe("createVoiceMatcher: quantity", () => {
     expect(say("стая грачей")).toEqual(["Грач"]);
   });
 
+  it("reads the digits «40» as the magpie the recognizer turned into a number", () => {
+    // Field test 2026-12-22: "… Тулес, Сорока, Ястребиная сова" came out so.
+    expect(say("зарянка 40 зяблик")).toEqual(["Зарянка", "Сорока", "Зяблик"]);
+    expect(say("40")).toEqual(["Сорока"]);
+    expect(say("две 40")).toEqual(["Сорока×2"]);
+    // Other digits are still quantities.
+    expect(say("41 зяблик")).toEqual(["Зяблик×41"]);
+    // The price, by decision of 2026-12-22: forty rooks said as digits are
+    // read as a magpie and a rook. Said as a word, «сорок» still counts.
+    expect(say("40 грачей")).toEqual(["Сорока", "Грач"]);
+    expect(say("сорок грачей")).toEqual(["Грач×40"]);
+  });
+
+  it("keeps «40» a quantity where the territory has no magpie", () => {
+    const noMagpie = createVoiceMatcher(
+      species.filter((s) => s.label !== "Сорока"),
+      (s) => [s.label, s.name, s.name_en, s.name_ru],
+      (s) => s.value,
+    );
+    expect(summarize(noMagpie("40 грачей"))).toEqual(["Грач×40"]);
+  });
+
   it("reads «сорок» as forty, but as magpies after a number", () => {
     expect(say("сорок грачей")).toEqual(["Грач×40"]);
     expect(say("пять сорок")).toEqual(["Сорока×5"]);
@@ -280,5 +302,100 @@ describe("createVoiceMatcher: size", () => {
       "Сорока×2",
     ]);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+// Mishearings from field tests on the species of Belarus (2026-12-22): even
+// with the hints and the custom language model, the recognizer cuts rare
+// names into everyday words, glues pieces across words and mishears
+// unstressed vowels. The sound pass finds the species behind them. Each one
+// comes with the neighbours it can be confused with.
+describe("createVoiceMatcher: misheard names (sound pass)", () => {
+  const belarus: Species[] = [
+    "Оляпка", "Орлан-долгохвост", "Орлан-белохвост", "Северная бормотушка",
+    "Северная олуша", "Красношейная поганка", "Черношейная поганка",
+    "Серощёкая поганка", "Длиннохвостая неясыть", "Длиннохвостая синица",
+    "Белоглазый нырок", "Красноголовый нырок", "Круглоносый плавунчик",
+    "Камнешарка", "Мухоловка-белошейка", "Мухоловка-пеструшка", "Серая мухоловка",
+    "Белощёкая казарка", "Краснозобая казарка", "Домовый сыч", "Домовый воробей",
+    "Чеграва", "Тулес", "Сорока", "Ястребиная сова", "Ястребиная славка",
+    "Хрустан", "Поручейник", "Хохлатый жаворонок", "Лесной жаворонок",
+    "Лебедь-шипун", "Козодой", "Лесной конёк", "Зяблик", "Большая синица",
+  ].map((ru, i) => ({ value: i + 1, label: ru, name: `Latin ${i}`, name_en: null, name_ru: ru }));
+  const hear = (phrase: string) =>
+    summarize(
+      createVoiceMatcher(belarus, (s) => [s.label, s.name, s.name_ru], (s) => s.value)(phrase),
+    );
+
+  it("finds every species of a list dictated on a phone", () => {
+    expect(
+      hear(
+        "Оляпка. Орлан-белохвост орлан долгохвост северная бормотушка красношейная " +
+          "поганка длиннохвостая неясыть Круглоносый плавунчик камни шарко мухоловка " +
+          "белошейка домовый сыч Чеграва. Тули 40 Ястребиная сова",
+      ),
+    ).toEqual([
+      "Оляпка",
+      "Орлан-белохвост",
+      "Орлан-долгохвост",
+      "Северная бормотушка",
+      "Красношейная поганка",
+      "Длиннохвостая неясыть",
+      "Круглоносый плавунчик",
+      "Камнешарка",
+      "Мухоловка-белошейка",
+      "Домовый сыч",
+      "Чеграва",
+      "Тулес",
+      "Сорока",
+      "Ястребиная сова",
+    ]);
+  });
+
+  it.each([
+    ["алика", "Оляпка"],
+    ["кругло нос плаву нчик", "Круглоносый плавунчик"],
+    ["камни шарко", "Камнешарка"],
+    ["ко мне жарко", "Камнешарка"],
+    ["мухоловка бело ший к", "Мухоловка-белошейка"],
+    ["домовый сечь", "Домовый сыч"],
+    ["истреби нае сова", "Ястребиная сова"],
+    ["тули", "Тулес"],
+    ["хруста", "Хрустан"],
+    ["поручений", "Поручейник"],
+    ["хохла ты жаворонк", "Хохлатый жаворонок"],
+  ])("«%s» is %s", (phrase, label) => {
+    expect(hear(phrase)).toEqual([label]);
+  });
+
+  it.each([
+    ["орландо хвост", "Орлан-долгохвост"],
+    ["северная бату шка", "Северная бормотушка"],
+    ["шинная поганка", "Красношейная поганка"],
+    ["не рок", "Белоглазый нырок"],
+    ["белостока казарка", "Белощёкая казарка"],
+    ["длиннохвостая не я", "Длиннохвостая неясыть"],
+  ])("«%s» offers %s among the choices, in one row", (phrase, label) => {
+    const rows = hear(phrase);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].slice(1).split("|")).toContain(label);
+  });
+
+  it("keeps a quantity on a misheard name", () => {
+    expect(hear("камни шарко три")).toEqual(["Камнешарка×3"]);
+  });
+
+  it("does not turn ordinary words into species", () => {
+    expect(hear("летит над водой")).toEqual(["✗летит над водой"]);
+    expect(hear("не знаю что это")).toEqual(["✗не знаю что"]);
+    expect(hear("вижу")).toEqual(["✗вижу"]);
+  });
+
+  it("still tells species apart in a run without commas", () => {
+    expect(hear("зяблик большая синица домовый воробей")).toEqual([
+      "Зяблик",
+      "Большая синица",
+      "Домовый воробей",
+    ]);
   });
 });

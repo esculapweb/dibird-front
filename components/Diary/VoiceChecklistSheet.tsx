@@ -28,7 +28,12 @@ import { useTheme, ThemeColors } from "../../store/theme-context";
 import { useFilters } from "../../store/filters-context";
 import { useLanguage } from "../../store/language-context";
 import { useDropdownQuery } from "../../hooks/useDropdownQuery";
-import { useSpeechInput } from "../../hooks/useSpeechInput";
+import { recognitionLocale, useSpeechInput } from "../../hooks/useSpeechInput";
+import {
+  isSpeechLanguageModelSupported,
+  PreparedLanguageModel,
+  prepareSpeechLanguageModel,
+} from "../../services/speechLanguageModel";
 import {
   useCreateObservations,
   useUpdateObservations,
@@ -43,6 +48,8 @@ import {
   existingBySpecies,
   mergeRows,
   parseQuantityInput,
+  recognitionHints,
+  recognitionNames,
   removeRow,
   rowOutcome,
   rowsFromEntries,
@@ -64,13 +71,17 @@ export const diarySpeciesObservationsKey = (diaryId: number) =>
   // and invalidated together with the species ids after any edit.
   ["DiarySpecies", diaryId, "observations"] as const;
 
+// How long the first listening waits for the custom language model to
+// compile (see languageModel below). A guess for the check on the phone.
+const MODEL_WAIT_MS = 8000;
+
 const VoiceChecklistSheet = ({
   diaryId,
   territory,
   defaultLocationPrivate,
   dismiss,
 }: VoiceChecklistSheetProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { Colors } = useTheme();
   const styles = useMemo(() => stylesFn(Colors), [Colors]);
   const queryClient = useQueryClient();
@@ -151,15 +162,53 @@ const VoiceChecklistSheet = ({
     // they are at that moment.
   }, [speech.isListening]);
 
-  // Listening starts on its own once there is a list to match against and
-  // the intro is behind: the tap that opened the sheet was the tap on the
-  // microphone.
+  // The territory's names in the language the recognizer listens in (the UI
+  // language, see recognitionLocale), handed to it at every start.
+  const hints = useMemo(
+    () => recognitionHints(species ?? [], i18n.language),
+    [species, i18n.language],
+  );
+
+  // iOS 17+: a model trained on those names, compiled on the phone (seconds
+  // the first time, then from disk). undefined while it is being prepared,
+  // null where there is none — dictation then relies on the hints alone.
+  const [languageModel, setLanguageModel] = useState<PreparedLanguageModel | null | undefined>(
+    () => (isSpeechLanguageModelSupported() ? undefined : null),
+  );
+  useEffect(() => {
+    if (!species?.length) return;
+    // Asked even where there can be no model: the service logs why (dev
+    // diagnostics for the check on the phone), and answers null at once.
+    const supported = isSpeechLanguageModelSupported();
+    let active = true;
+    if (supported) setLanguageModel(undefined);
+    const names = recognitionNames(species, i18n.language);
+    // The first compile must not keep the user waiting to speak: past the
+    // limit listening starts without the model, and it joins at the next
+    // "say more" once ready.
+    const timer = supported
+      ? setTimeout(() => active && setLanguageModel((m) => m ?? null), MODEL_WAIT_MS)
+      : undefined;
+    void prepareSpeechLanguageModel(recognitionLocale(i18n.language), names).then((model) => {
+      clearTimeout(timer);
+      if (active) setLanguageModel(model);
+    });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [species, i18n.language]);
+
+  // Listening starts on its own once there is a list to match against, the
+  // intro is behind and the model is settled: the tap that opened the sheet
+  // was the tap on the microphone.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current || !species?.length || !introSeen) return;
+    if (languageModel === undefined) return;
     autoStarted.current = true;
-    void speech.start();
-  }, [species, introSeen]);
+    void speech.start({ contextualStrings: hints, customLanguageModel: languageModel });
+  }, [species, introSeen, languageModel]);
 
   const createMutation = useCreateObservations();
   const updateMutation = useUpdateObservations();
@@ -199,8 +248,8 @@ const VoiceChecklistSheet = ({
 
   const handleSayMore = useCallback(() => {
     setEditingKey(null);
-    void speech.start();
-  }, [speech.start]);
+    void speech.start({ contextualStrings: hints, customLanguageModel: languageModel });
+  }, [speech.start, hints, languageModel]);
 
   const renderQuantity = (row: VoiceRow, shown: number | null, prefix = "") => {
     if (editingKey === row.key) {

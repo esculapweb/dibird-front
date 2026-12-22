@@ -45,6 +45,9 @@ coverage/
 # suite directory turns into a red flow in the next batch.
 .maestro/scratch/
 
+# Speech lab build (scripts/speech-lab/run.sh).
+scripts/speech-lab/.build/
+
 # generated native folders
 /ios
 /android

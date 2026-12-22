@@ -1,0 +1,8 @@
+{
+  "name": "speech-language-model",
+  "version": "0.1.0",
+  "description": "Prepares an on-device custom speech language model (iOS 17+) from phrases",
+  "main": "index.ts",
+  "private": true,
+  "license": "UNLICENSED"
+}

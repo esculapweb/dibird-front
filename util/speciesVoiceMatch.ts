@@ -8,6 +8,9 @@
  * phrase has no reliable separators between species. So the phrase is cut
  * into words, words are stemmed and compared with a length-aware edit
  * distance, and a run of words is split into species by dynamic programming.
+ * Since recognizers also cut names into pieces and glue pieces across words,
+ * a second, sound pass compares the words of a span glued together with names
+ * by how they sound (see scoreSpanBySound).
  *
  * Every name of a species is searched — Latin, English, Russian — whatever
  * the UI language is (decision 5 of the plan, same as speciesSearch.ts).
@@ -61,6 +64,40 @@ const STEM_SIM = 0.9;
 // A name only partly said ("теньковка" for "Пеночка-теньковка") keeps this
 // share of the score plus the rest in proportion to the words said.
 const COVERAGE_BASE = 0.8;
+
+// The sound pass (scoreSpanBySound): the span's words glued together and
+// compared by sound with names and runs of their words, also glued. It finds
+// what the word-by-word pass cannot: a name cut into pieces by the recognizer
+// ("камни шарко", "кругло нос плаву нчик"), pieces glued across words
+// ("орландо хвост"), and the vowels and short words it hears wrong ("домовый
+// сечь", "тули"). Its score is capped below a stem match so that it settles
+// only what the words do not.
+const SOUND_SIM = 0.85;
+// Shorter sound keys are too easy to mistake for one another.
+const MIN_SOUND_CHARS = 4;
+// Edits allowed, as a share of the longer key.
+const SOUND_MAX_EDITS = 0.35;
+// Only the start or the end of a name heard ("шинная" for "красношейная"):
+// compared with that much of the name, scaled down like a name only partly
+// said, and only if at least this share of it was heard.
+const SOUND_MIN_PART = 0.6;
+// Weaker sound matches are noise: "сорока" offered for "ворона".
+const SOUND_MIN_SIM = 0.7;
+// A short word one sound away is usually just another word ("летит" for
+// "лебедь"), so below SOUND_SHORT_CHARS a match must be closer than that, and
+// a part of a name only counts as its exact start: "тули" for "тулес" (the
+// recognizer drops the last syllable), but not "знаю" inside "лесной".
+const SOUND_SHORT_CHARS = 6;
+const SOUND_SHORT_MIN_SIM = 0.82;
+// Prefilter of the sound pass: a name is compared at all only if it shares at
+// least this share of the heard key's letter pairs (and at least two). Most
+// names share none, and a full comparison of each would make the live preview
+// lag on a country's list (2500 species).
+const SOUND_MIN_SHARED_PAIRS = 0.4;
+// Charged per species when a run of words is split (see segment), so that a
+// whole name heard with one garbled word ("северная бату шка") beats its sure
+// first word plus a guess for the rest.
+const ENTRY_COST = 0.1;
 
 // Fragment boundaries besides punctuation. Recognizers rarely punctuate, so
 // these words carry most of the structure. ("ещё" is already "еще" here.)
@@ -196,21 +233,43 @@ const toWords = (text: string): string[] =>
 const maxEdits = (length: number): number =>
   length <= 3 ? 0 : length <= 5 ? 1 : length <= 8 ? 2 : 3;
 
-const levenshtein = (a: string, b: string): number => {
+// `limit`: once every cell of a row exceeds it the distance can only grow, so
+// the comparison stops there and returns limit + 1. Keeps the sound pass over
+// a whole territory's names cheap: unrelated names are dropped in a few rows.
+const levenshtein = (a: string, b: string, limit = Infinity): number => {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
+    let rowMin = i;
     for (let j = 1; j <= b.length; j++) {
       cur[j] = Math.min(
         prev[j] + 1,
         cur[j - 1] + 1,
         prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
       );
+      if (cur[j] < rowMin) rowMin = cur[j];
     }
+    if (rowMin > limit) return limit + 1;
     prev = cur;
   }
   return prev[b.length];
 };
+
+// What a Russian word sounds like, roughly, for the sound pass: unstressed
+// vowels merge (о/а, е/и/я/ы — "камни" for "камне", "сечь" for "сыч"),
+// consonants lose their voice (the recognizer hears the final devoiced
+// sound), soft and hard signs go, doubled letters become one. Crude on
+// purpose, and applied to names and speech alike.
+const SOUND_OF: Record<string, string> = {
+  о: "а", е: "и", э: "и", я: "и", ы: "и", й: "и", ю: "у",
+  б: "п", в: "ф", г: "к", д: "т", ж: "ш", з: "с", щ: "ш", ц: "с",
+  ь: "", ъ: "",
+};
+export const soundKey = (words: readonly string[]): string =>
+  words
+    .join("")
+    .replace(/./g, (c) => SOUND_OF[c] ?? c)
+    .replace(/(.)\1+/g, "$1");
 
 interface NameWord {
   surface: string;
@@ -226,12 +285,25 @@ type Token =
   | { kind: "word"; surface: string; stem: string }
   | { kind: "number"; word: NumberWord | null; digits: number | null };
 
+// The magpie as recognizers write it: "сорока" comes out as "40" (field test,
+// 2026-12-22 — the formatter turns "сорок-а" into the number). See
+// classifyWords.
+const MAGPIE = "сорока";
+const MAGPIE_DIGITS = "40";
+
 // Classifies the words of one fragment. "сорок" right after a number is the
-// magpie ("пять сорок"), not forty.
-const classifyWords = (words: string[]): Token[] => {
+// magpie ("пять сорок"), not forty. Digits "40" are the magpie, never a
+// quantity, where the list has one (`hasMagpie`): a real forty is rare in a
+// checklist, a magpie is everywhere, and the recognizer spells the bird
+// "40". Only the digits — the word "сорок" is left to the rule above.
+const classifyWords = (words: string[], hasMagpie: boolean): Token[] => {
   const tokens: Token[] = [];
   for (const surface of words) {
     if (STOPWORDS.has(surface)) continue;
+    if (hasMagpie && surface === MAGPIE_DIGITS) {
+      tokens.push({ kind: "word", surface: MAGPIE, stem: stemWord(MAGPIE) });
+      continue;
+    }
     if (/^\d+$/.test(surface)) {
       tokens.push({ kind: "number", word: null, digits: Number(surface) });
       continue;
@@ -324,6 +396,107 @@ export const createVoiceMatcher = <T>(
     }
   });
   const stems = [...byStem.keys()];
+  const hasMagpie = names.some((name) => name.words.some((w) => w.surface === MAGPIE));
+
+  // Sound keys of every run of consecutive words of every Cyrillic name
+  // ("Белоглазый нырок" → белоглазый, нырок, белоглазыйнырок), each with its
+  // share of the whole name, for names heard only in part.
+  // Latin and English names keep to the word pass: the sound rules are
+  // Russian, and a recognizer set to Russian does not spell English.
+  interface SoundTarget {
+    itemIndex: number;
+    key: string;
+    share: number;
+  }
+  const soundTargets: SoundTarget[] = [];
+  // Letter pair → indexes of the targets that contain it, for the prefilter.
+  const targetsByPair = new Map<string, number[]>();
+  const pairsOf = (key: string): Set<string> => {
+    const pairs = new Set<string>();
+    for (let i = 0; i + 1 < key.length; i++) pairs.add(key.slice(i, i + 2));
+    return pairs;
+  };
+  {
+    const seenKeys = new Set<string>();
+    for (const name of names) {
+      const surfaces = name.words.map((w) => w.surface);
+      if (!/[а-яё]/.test(surfaces.join(""))) continue;
+      const whole = soundKey(surfaces).length;
+      for (let from = 0; from < surfaces.length; from++) {
+        for (let to = from + 1; to <= surfaces.length; to++) {
+          const key = soundKey(surfaces.slice(from, to));
+          const seenKey = `${name.itemIndex}|${key}`;
+          if (key.length < MIN_SOUND_CHARS || seenKeys.has(seenKey)) continue;
+          seenKeys.add(seenKey);
+          const index = soundTargets.length;
+          soundTargets.push({ itemIndex: name.itemIndex, key, share: key.length / whole });
+          for (const pair of pairsOf(key)) {
+            const list = targetsByPair.get(pair);
+            if (list) list.push(index);
+            else targetsByPair.set(pair, [index]);
+          }
+        }
+      }
+    }
+  }
+
+  // How well a heard sound key sounds like a target key, 0 if not enough.
+  const soundSim = (heard: string, key: string): number => {
+    const short = heard.length < SOUND_SHORT_CHARS;
+    let sim = 0;
+    const longest = Math.max(heard.length, key.length);
+    const allowed = Math.floor(longest * SOUND_MAX_EDITS);
+    if (Math.abs(heard.length - key.length) <= allowed) {
+      const distance = levenshtein(heard, key, allowed);
+      if (distance <= allowed) sim = 1 - distance / longest;
+    }
+    const part = heard.length / key.length;
+    if (part < 1 && part >= SOUND_MIN_PART) {
+      const partScale = COVERAGE_BASE + (1 - COVERAGE_BASE) * part;
+      if (short) {
+        if (key.startsWith(heard)) sim = Math.max(sim, partScale);
+      } else {
+        const partAllowed = Math.floor(heard.length * SOUND_MAX_EDITS);
+        for (const piece of [key.slice(0, heard.length), key.slice(-heard.length)]) {
+          const distance = levenshtein(heard, piece, partAllowed);
+          if (distance <= partAllowed) {
+            sim = Math.max(sim, (1 - distance / heard.length) * partScale);
+          }
+        }
+      }
+    }
+    return sim >= (short ? SOUND_SHORT_MIN_SIM : SOUND_MIN_SIM) ? sim : 0;
+  };
+
+  // Item index → best sound score for a spoken sound key. Cached: the live
+  // preview re-matches the whole phrase on every partial result.
+  const soundCache = new Map<string, Map<number, number>>();
+  const scoreSpanBySound = (spoken: SpanWord[]): Map<number, number> => {
+    const heard = soundKey(spoken.map((w) => w.surface));
+    const cached = soundCache.get(heard);
+    if (cached) return cached;
+    const result = new Map<number, number>();
+    if (heard.length >= MIN_SOUND_CHARS && /[а-я]/.test(heard)) {
+      const pairs = pairsOf(heard);
+      const needed = Math.max(2, Math.ceil(pairs.size * SOUND_MIN_SHARED_PAIRS));
+      const shared = new Map<number, number>();
+      for (const pair of pairs) {
+        for (const index of targetsByPair.get(pair) ?? []) {
+          shared.set(index, (shared.get(index) ?? 0) + 1);
+        }
+      }
+      for (const [index, count] of shared) {
+        if (count < needed) continue;
+        const { itemIndex, key, share } = soundTargets[index];
+        const sim = soundSim(heard, key);
+        if (!sim) continue;
+        const score = SOUND_SIM * sim * (COVERAGE_BASE + (1 - COVERAGE_BASE) * share);
+        if (score > (result.get(itemIndex) ?? 0)) result.set(itemIndex, score);
+      }
+    }
+    soundCache.set(heard, result);
+    return result;
+  };
 
   // Spoken stem → name stems within the allowed edits, with their similarity.
   // Cached: a word is compared with the whole vocabulary once per matcher.
@@ -395,6 +568,10 @@ export const createVoiceMatcher = <T>(
         best.set(name.itemIndex, scored);
       }
     }
+    for (const [itemIndex, score] of scoreSpanBySound(spoken)) {
+      const current = best.get(itemIndex);
+      if (!current || score > current.score) best.set(itemIndex, { score, exact: 0 });
+    }
     return [...best]
       .filter(([, { score }]) => score >= MIN_SCORE)
       // Scores within float noise are equal ("ворона": 1 × 0.9 vs 0.9 × 1).
@@ -447,7 +624,11 @@ export const createVoiceMatcher = <T>(
                 heard,
                 quantity: null,
               };
-        offer(i + length, from.value + top.score * length, [...from.entries, entry]);
+        offer(
+          i + length,
+          from.value + top.score * length - ENTRY_COST,
+          [...from.entries, entry],
+        );
       }
     }
     return best[words.length]?.entries ?? [];
@@ -474,7 +655,7 @@ export const createVoiceMatcher = <T>(
       .filter((words) => words.length > 0);
 
     for (const words of fragments) {
-      const tokens = classifyWords(words);
+      const tokens = classifyWords(words, hasMagpie);
       if (!tokens.length) continue;
 
       // Alternating runs of words and numbers, in spoken order.

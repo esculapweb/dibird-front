@@ -1,0 +1,67 @@
+diff --git a/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts b/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
+--- a/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
++++ b/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
+@@ -305,6 +305,15 @@
+      * (This option will place both input and output nodes in voice processing mode as noted in Apple docs: http://developer.apple.com/videos/play/wwdc2019/510/?time=66)
+      */
+     iosVoiceProcessingEnabled?: boolean;
++    /**
++     * Patched in by DiBird: a custom language model prepared with
++     * SFSpeechLanguageModel.prepareCustomLanguageModel (iOS 17+, on-device only).
++     * File URLs or paths of the prepared model and vocabulary.
++     */
++    iosCustomLanguageModel?: {
++        languageModel: string;
++        vocabulary?: string;
++    };
+ };
+ export type IOSTaskHintValue = (typeof TaskHintIOS)[keyof typeof TaskHintIOS];
+ export type RecordingOptions = {
+diff --git a/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift b/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
+--- a/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
++++ b/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
+@@ -601,6 +601,19 @@
+       request.addsPunctuation = options.addsPunctuation
+     }
+ 
++    // Patched in by DiBird: attach a prepared custom language model.
++    if #available(iOS 17, *), let model = options.iosCustomLanguageModel,
++      !model.languageModel.isEmpty
++    {
++      let fileURL = { (value: String) -> URL in
++        URL(string: value).flatMap { $0.isFileURL ? $0 : nil } ?? URL(fileURLWithPath: value)
++      }
++      request.customizedLanguageModel = SFSpeechLanguageModel.Configuration(
++        languageModel: fileURL(model.languageModel),
++        vocabulary: model.vocabulary.map(fileURL)
++      )
++    }
++
+     return request
+   }
+ 
+diff --git a/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift b/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
+--- a/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
++++ b/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
+@@ -40,6 +40,21 @@
+ 
+   @Field
+   var iosVoiceProcessingEnabled: Bool? = false
++
++  // Patched in by DiBird (patches/expo-speech-recognition+*.patch): a custom
++  // language model prepared with SFSpeechLanguageModel.prepareCustomLanguageModel
++  // (iOS 17+). Only takes effect with requiresOnDeviceRecognition.
++  @Field
++  var iosCustomLanguageModel: CustomLanguageModelOptions? = nil
++}
++
++struct CustomLanguageModelOptions: Record {
++  // File URLs or paths of the prepared model and vocabulary.
++  @Field
++  var languageModel: String = ""
++
++  @Field
++  var vocabulary: String? = nil
+ }
+ 
+ struct VolumeChangeEventOptions: Record {

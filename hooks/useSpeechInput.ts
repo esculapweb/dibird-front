@@ -27,6 +27,7 @@ import {
 } from "expo-speech-recognition";
 
 import { BottomSheet } from "../services/bottomSheet";
+import type { PreparedLanguageModel } from "../services/speechLanguageModel";
 import { AppError } from "../types";
 import { useApiError } from "./useApiError";
 
@@ -73,6 +74,9 @@ export interface StartSpeechOptions {
   // EXTRA_BIASING_STRINGS). How many help rather than slow the start is a
   // phase 0 question.
   contextualStrings?: string[];
+  // On-device model trained on those names (iOS 17+, see
+  // services/speechLanguageModel.ts); null — none, hints only.
+  customLanguageModel?: PreparedLanguageModel | null;
 }
 
 export const useSpeechInput = () => {
@@ -127,7 +131,10 @@ export const useSpeechInput = () => {
   }, []);
 
   const start = useCallback(
-    async ({ contextualStrings }: StartSpeechOptions = {}): Promise<boolean> => {
+    async ({
+      contextualStrings,
+      customLanguageModel,
+    }: StartSpeechOptions = {}): Promise<boolean> => {
       if (!available || statusRef.current !== "idle") return false;
       setStatus("starting");
       reset();
@@ -148,6 +155,15 @@ export const useSpeechInput = () => {
         }
 
         ownsSession.current = true;
+        // Diagnostics for the check on the phone (VOICE_INPUT_PLAN.md): what
+        // this session listens with.
+        if (__DEV__) {
+          console.warn(
+            `[useSpeechInput] start: ${contextualStrings?.length ?? 0} hints, custom model ${
+              customLanguageModel ? "attached" : "none"
+            }`,
+          );
+        }
         ExpoSpeechRecognitionModule.start({
           lang: recognitionLocale(i18n.language),
           interimResults: true,
@@ -158,6 +174,7 @@ export const useSpeechInput = () => {
           // Commas and full stops become fragment boundaries for the matcher.
           addsPunctuation: true,
           contextualStrings,
+          iosCustomLanguageModel: customLanguageModel ?? undefined,
           volumeChangeEventOptions: { enabled: true, intervalMillis: 150 },
         });
         return true;

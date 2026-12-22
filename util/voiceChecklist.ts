@@ -29,6 +29,57 @@ export interface VoiceRow {
   quantity: number | null;
 }
 
+// The territory's species names in the recognition language — that is the
+// UI language: a Russian recognizer is not going to spell "Dipper", and Latin
+// is not spoken. A parenthesized second name ("Деревенская ласточка
+// (касатка)") is a name of its own. Shared by the recognizer hints below and
+// the custom language model (iOS 17+, see services/speechLanguageModel.ts).
+export const recognitionNames = (
+  species: readonly SpeciesDropdownItem[],
+  language: string,
+): string[] => {
+  const names = new Set<string>();
+  for (const item of species) {
+    const name = language.startsWith("ru")
+      ? (item.name_ru ?? item.name_lang)
+      : (item.name_en ?? item.name_lang);
+    if (!name) continue;
+    for (const part of name.split(/[()]/)) {
+      const phrase = part.trim();
+      if (phrase) names.add(phrase);
+    }
+  }
+  return [...names];
+};
+
+// Words shorter than this are left out of the hints as separate words: short
+// ones are everyday words already ("сыч" aside), and would only crowd the list.
+const MIN_HINT_WORD = 4;
+
+// Phrases to hand the recognizer as expected (iOS contextualStrings, Android
+// 13+ EXTRA_BIASING_STRINGS), so that it writes "оляпка" rather than the
+// everyday words that sound like it ("алика"). Whole names first, then each
+// of their words on its own (hyphen splits too: "Орлан-белохвост" →
+// "белохвост"): in the field test (2026-12-22) whole-name hints still left
+// rare words cut into everyday ones ("хохла ты жаворонк", "истреби нае сова"),
+// and a hint for the rare word alone may be what tips the recognizer.
+export const recognitionHints = (
+  species: readonly SpeciesDropdownItem[],
+  language: string,
+): string[] => {
+  const names = recognitionNames(species, language);
+  const hints = new Set(names);
+  for (const name of names) {
+    const words = name.split(/[\s-]+/);
+    // A one-word name is a hint already.
+    if (words.length < 2) continue;
+    for (const word of words) {
+      if (word.length >= MIN_HINT_WORD) hints.add(word.toLowerCase());
+    }
+  }
+  return [...hints];
+};
+
 let lastKey = 0;
 const nextKey = (): string => `voice-${++lastKey}`;
 

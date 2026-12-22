@@ -6,6 +6,8 @@ import {
   ExistingObservation,
   mergeRows,
   parseQuantityInput,
+  recognitionHints,
+  recognitionNames,
   removeRow,
   rowOutcome,
   rowsFromEntries,
@@ -261,6 +263,53 @@ describe("rowOutcome and buildSavePlan", () => {
         },
         speciesData: chaffinch,
       },
+    ]);
+  });
+});
+
+describe("recognitionNames and recognitionHints", () => {
+  const item = (value: number, names: Partial<SpeciesDropdownItem>): SpeciesDropdownItem => ({
+    value,
+    label: "Label / Latin",
+    ...names,
+  });
+
+  it("names in the recognition language, a parenthesized one apart", () => {
+    const list = [
+      item(1, { name_ru: "Оляпка", name_en: "White-throated Dipper" }),
+      item(2, { name_ru: "Деревенская ласточка (касатка)", name_en: "Barn Swallow" }),
+    ];
+    expect(recognitionNames(list, "ru")).toEqual(["Оляпка", "Деревенская ласточка", "касатка"]);
+    expect(recognitionNames(list, "en")).toEqual(["White-throated Dipper", "Barn Swallow"]);
+  });
+
+  it("falls back to the UI-language name of a list cached before name_ru/name_en", () => {
+    expect(recognitionNames([item(1, { name_lang: "Оляпка" })], "ru")).toEqual(["Оляпка"]);
+  });
+
+  it("skips species without a name in that language and repeats", () => {
+    const list = [item(1, {}), item(2, { name_ru: "Чеграва" }), item(3, { name_ru: "Чеграва" })];
+    expect(recognitionNames(list, "ru")).toEqual(["Чеграва"]);
+  });
+
+  it("hints whole names first, then the words of longer names on their own", () => {
+    const list = [
+      item(1, { name_ru: "Оляпка" }),
+      item(2, { name_ru: "Орлан-белохвост" }),
+      item(3, { name_ru: "Хохлатый жаворонок" }),
+      item(4, { name_ru: "Лесной жаворонок (юла)" }),
+    ];
+    expect(recognitionHints(list, "ru")).toEqual([
+      "Оляпка",
+      "Орлан-белохвост",
+      "Хохлатый жаворонок",
+      "Лесной жаворонок",
+      "юла",
+      "орлан",
+      "белохвост",
+      "хохлатый",
+      "жаворонок",
+      "лесной",
     ]);
   });
 });

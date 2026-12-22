@@ -2,6 +2,7 @@ jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
       options ? `${key}:${JSON.stringify(options)}` : key,
+    i18n: { language: "ru" },
   }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
@@ -45,6 +46,7 @@ const mockSpeech: { set: (patch: Record<string, unknown>) => void } = { set: () 
 jest.mock("../../../hooks/useSpeechInput", () => {
   const { useState } = jest.requireActual("react");
   return {
+    recognitionLocale: () => "ru-RU",
     useSpeechInput: () => {
       const [state, setState] = useState({
         status: "idle",
@@ -64,6 +66,17 @@ jest.mock("../../../hooks/useSpeechInput", () => {
   };
 });
 
+// The custom language model (iOS 17+). Off by default, as on Android: the
+// "custom language model" block below turns it on.
+let mockModelSupported = false;
+const mockPrepareModel = jest.fn(
+  async (..._args: unknown[]): Promise<{ languageModel: string; vocabulary: string } | null> => null,
+);
+jest.mock("../../../services/speechLanguageModel", () => ({
+  isSpeechLanguageModelSupported: () => mockModelSupported,
+  prepareSpeechLanguageModel: (...args: unknown[]) => mockPrepareModel(...args),
+}));
+
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { useDropdownQuery } from "../../../hooks/useDropdownQuery";
@@ -79,11 +92,11 @@ notifyManager.setScheduler((callback) => callback());
 
 const DIARY = 10;
 const species: SpeciesDropdownItem[] = [
-  { value: 1, label: "Зяблик" },
-  { value: 2, label: "Большая синица" },
-  { value: 3, label: "Длиннохвостая синица" },
-  { value: 4, label: "Зарянка" },
-  { value: 5, label: "Сорока" },
+  { value: 1, label: "Зяблик", name_ru: "Зяблик" },
+  { value: 2, label: "Большая синица", name_ru: "Большая синица" },
+  { value: 3, label: "Длиннохвостая синица", name_ru: "Длиннохвостая синица" },
+  { value: 4, label: "Зарянка", name_ru: "Зарянка" },
+  { value: 5, label: "Сорока", name_ru: "Сорока" },
 ];
 
 let queryClient: QueryClient;
@@ -145,6 +158,24 @@ afterEach(() => queryClient.clear());
 it("starts listening by itself once the species list is there", async () => {
   await renderSheet();
   expect(mockStart).toHaveBeenCalledTimes(1);
+});
+
+it("tells the recognizer which names to expect: the territory's species", async () => {
+  await renderSheet();
+  expect(mockStart).toHaveBeenCalledWith({
+    contextualStrings: [
+      "Зяблик",
+      "Большая синица",
+      "Длиннохвостая синица",
+      "Зарянка",
+      "Сорока",
+      "большая",
+      "синица",
+      "длиннохвостая",
+    ],
+    // No native module in Jest: no custom model, hints only.
+    customLanguageModel: null,
+  });
 });
 
 describe("first use", () => {
@@ -355,4 +386,57 @@ it("keeps the sheet with what was not saved when an update fails", async () => {
   expect(screen.queryByText("Зяблик")).toBeNull();
   expect(screen.getByText("Зарянка")).toBeTruthy();
   expect(screen.getByText('voice_add_count:{"count":1}')).toBeTruthy();
+});
+
+describe("custom language model (iOS 17+)", () => {
+  const MODEL = { languageModel: "/caches/lm", vocabulary: "/caches/vocab" };
+
+  beforeEach(() => {
+    mockModelSupported = true;
+  });
+  afterEach(() => {
+    mockModelSupported = false;
+    jest.useRealTimers();
+  });
+
+  it("trains it on the territory's names and listens with it once ready", async () => {
+    let resolve: (model: typeof MODEL) => void = () => {};
+    mockPrepareModel.mockReturnValue(new Promise((r) => (resolve = r)));
+    await renderSheet();
+
+    expect(mockPrepareModel).toHaveBeenCalledWith("ru-RU", [
+      "Зяблик",
+      "Большая синица",
+      "Длиннохвостая синица",
+      "Зарянка",
+      "Сорока",
+    ]);
+    // Not before the model is there.
+    expect(mockStart).not.toHaveBeenCalled();
+
+    await act(async () => resolve(MODEL));
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ customLanguageModel: MODEL }),
+    );
+  });
+
+  it("listens with the hints alone when the model could not be made", async () => {
+    mockPrepareModel.mockResolvedValue(null);
+    await renderSheet();
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1));
+    expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ customLanguageModel: null }));
+  });
+
+  it("does not keep the user waiting for a slow first compile", async () => {
+    jest.useFakeTimers();
+    mockPrepareModel.mockReturnValue(new Promise(() => {}));
+    await renderSheet();
+    expect(mockStart).not.toHaveBeenCalled();
+
+    await act(async () => jest.advanceTimersByTime(8000));
+    // React runs the effect on its fake-timer-driven scheduler, after the act.
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1));
+    expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ customLanguageModel: null }));
+  });
 });
