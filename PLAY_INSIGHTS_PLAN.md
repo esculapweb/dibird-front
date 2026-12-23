@@ -61,7 +61,7 @@ includes `-dontoptimize`, which should be avoided»*
 `proguard-android.txt`, AGP 8.12): в `app/build.gradle` стоит
 `proguard-android-optimize.txt`, в `gradle.properties` —
 `android.r8.optimizedResourceShrinking=true`. §1.4 внесён в
-`STORE_RELEASE_STEPS.md` (Google Play, шаг 9). Осталось не кодом: smoke-прогон
+`STORE_RELEASE_STEPS.md` (под 26.12.0 — «Чек-лист релиза», Б п.3, и §2 п.8). Осталось не кодом: smoke-прогон
 preview-APK до production (§1.3).
 
 ### 1.1 Новый config-плагин `plugins/withAndroidR8Optimization.js`
@@ -114,7 +114,7 @@ reanimated, worklets, svg, Firebase, Google Sign-In. Их **нет** у
 
 ### 1.4 Документация
 
-В `STORE_RELEASE_STEPS.md`, §2 «Сборка и отправка», шаг 6 уже упоминает R8
+В `STORE_RELEASE_STEPS.md` (до переписывания под 26.12.0), §2 «Сборка и отправка», шаг 6 уже упоминает R8
 («важен из-за R8 (minify + shrink)»). Дописать туда, что с этого релиза включена
 и фаза оптимизации, и что smoke-прогон preview-APK перед production обязателен.
 

@@ -37,10 +37,14 @@ jest.mock("expo-speech-recognition", () => {
 });
 
 import { act, renderHook } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { BottomSheet } from "../../services/bottomSheet";
-import { recognitionLocale, useSpeechInput } from "../useSpeechInput";
+import {
+  MIN_ANDROID_API_FOR_DICTATION,
+  recognitionLocale,
+  useSpeechInput,
+} from "../useSpeechInput";
 
 const native = jest.mocked(ExpoSpeechRecognitionModule);
 
@@ -95,6 +99,33 @@ describe("useSpeechInput", () => {
     });
     expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(native.start).not.toHaveBeenCalled();
+  });
+
+  describe("Android version", () => {
+    // Below Android 13 the library cannot force on-device recognition, and the
+    // policy promises no speech leaves the phone — the button stays hidden even
+    // when the device reports on-device support.
+    afterEach(() => jest.restoreAllMocks());
+
+    const renderOn = async (os: "android" | "ios", version: number | string) => {
+      jest.replaceProperty(Platform, "OS", os);
+      // Version is a getter in the react-native mock, OS a plain property.
+      jest.spyOn(Platform, "Version", "get").mockReturnValue(version);
+      const { result } = await renderHook(() => useSpeechInput());
+      return result.current.available;
+    };
+
+    it("hides dictation on Android 12 (API 32)", async () => {
+      expect(await renderOn("android", MIN_ANDROID_API_FOR_DICTATION - 1)).toBe(false);
+    });
+
+    it("offers dictation from Android 13 (API 33)", async () => {
+      expect(await renderOn("android", MIN_ANDROID_API_FOR_DICTATION)).toBe(true);
+    });
+
+    it("does not apply the API check on iOS", async () => {
+      expect(await renderOn("ios", "17.0")).toBe(true);
+    });
   });
 
   it("starts on-device recognition in the UI language", async () => {

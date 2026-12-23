@@ -8,8 +8,8 @@
  * network. Where the device cannot recognize on its own, `available` is false
  * and the caller hides the microphone button instead of failing on tap.
  *
- * The native module is imported directly: it shipped in the 26.11 store build
- * (STORE_RELEASE_STEPS.md §1.1), and with `runtimeVersion: appVersion` an
+ * The native module is imported directly: it ships in the 26.12.0 store build
+ * (STORE_RELEASE_STEPS.md §1), and with `runtimeVersion: appVersion` an
  * update never reaches a binary of another version, so there is no binary
  * without it to guard against.
  *
@@ -18,7 +18,7 @@
  * button do not hear each other.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
   ExpoSpeechRecognitionErrorCode,
@@ -39,10 +39,20 @@ const RECOGNITION_LOCALES: Record<string, string> = { ru: "ru-RU", en: "en-US" }
 export const recognitionLocale = (language: string | undefined): string =>
   RECOGNITION_LOCALES[(language ?? "").split("-")[0]] ?? RECOGNITION_LOCALES.en;
 
+// expo-speech-recognition creates a strictly on-device recognizer only from
+// Android 13 (API 33, createOnDeviceSpeechRecognizer). Below that it falls back
+// to the regular system recognizer with EXTRA_PREFER_OFFLINE — a hint, not a
+// guarantee, so speech may reach Google's servers — while
+// supportsOnDeviceRecognition() can already be true on Android 12. The privacy
+// policy and the store declarations promise on-device only, so the button is
+// hidden there (VOICE_INPUT_PLAN.md, log 2026-12-23).
+export const MIN_ANDROID_API_FOR_DICTATION = 33;
+
 // Static per device, so read once. Whether the language model is installed is
 // only known when recognition starts (an error then) — checking installed
 // locales up front is a phase 0 question, Android-only and per service.
 export const isSpeechInputAvailable = (): boolean =>
+  !(Platform.OS === "android" && Number(Platform.Version) < MIN_ANDROID_API_FOR_DICTATION) &&
   ExpoSpeechRecognitionModule.isRecognitionAvailable() &&
   ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
 

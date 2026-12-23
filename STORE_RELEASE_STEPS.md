@@ -1,250 +1,297 @@
 # Публикация релиза в App Store и Google Play
 
-Порядок действий в консолях магазинов. Тестовый гейт — отдельно, в
-`RELEASE_CHECKLIST.md`: этот документ начинается там, где тот заканчивается,
-и предполагает, что `npm run check`, `npm test` и ручные проверки уже зелёные.
+План релиза и порядок действий в консолях магазинов. Тестовый гейт подробно
+описан в `RELEASE_CHECKLIST.md`, здесь — что из него обязательно именно для
+этого релиза.
 
-Составлено под релиз **26.08.0** (предыдущий — 26.07.2). Пункты, помеченные
-«разово», относятся к тому, что появилось именно в этом релизе — фотографии
-наблюдений и вся обвязка модерации (жалобы, блокировки), карта мест, фильтры
-в списках, вкладка «Редкости» в ленте, ссылка «Поддержать проект».
-Остальное повторяется от релиза к релизу.
+Составлено под релиз **26.12.0** (23.12.2026). Предыдущая стор-версия —
+**26.08.0** от 01.08.2026. Пункты с пометкой «разово» относятся к этому
+релизу. Остальное повторяется от релиза к релизу. Статусы задач ведутся в
+Notion, здесь — только «как» и «почему».
 
-**Чем этот релиз отличается от предыдущих.** В приложении появился публичный
-пользовательский контент с картинками: фото в наблюдении видны всем, если
-наблюдение публичное ([CommunityScreen.tsx](screens/CommunityScreen.tsx)).
-Разрешений в билде от этого не прибавилось — фото берутся только из галереи
-([ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx)),
-камера по-прежнему выключена плагином в `app.config.js` (микрофон с 26.11
-вернулся под голосовой ввод — см. §1 п.1), — но
-анкеты в обеих консолях меняются, и добавляется **Guideline 1.2** у Apple и
-**UGC policy** у Google. По ним отказ получают независимо от того, загрузил ли
-кто-нибудь что-нибудь запрещённое: проверяют не контент, а наличие механизмов.
+## Объём релиза: что войдёт и что уже у пользователей
 
-## 0. Блокер: правила и политика на проде — **СДЕЛАНО** (проверено на проде 05.11.2026)
+- **В сторах:** билд 26.08.0 (01.08.2026).
+- **У пользователей поверх него:** OTA на runtime `26.08.0`, последний —
+  05.11.2026 с коммита `58e4941`, это текущий `master` (`eas update:list
+  --branch production`, `eas update:view <group> --json` → `gitCommitHash`).
+  Через OTA уже пришли фото в наблюдениях, жалобы и блокировки, карта мест,
+  места «хочу посетить», фильтры, свайпы в списках, вкладка «Редкости»,
+  управление аккаунтом.
+- **Только в `staging`:** с 06.11 по 23.12 — SDK 57 и RN 0.86, поворот
+  экрана, Фотогод, диктовка, поиск на трёх языках, EAS Observe, R8, Install
+  Referrer, запрос оценки, переделка офлайн-синка (`183a8d3`), новая иконка.
+- **В бинарник 26.12.0 входит всё с 1 августа.** Поэтому для ревью, анкет
+  и листингов изменения считаются **от 1 августа**: Apple и Google впервые
+  видят фото, публичный контент и модерацию. Анкеты консолей в августе
+  **не обновлялись** (подтвердил пользователь, 23.12.2026). Release notes —
+  тоже всё с 1 августа (решение пользователя).
 
-`dibird.com/terms/` и `dibird.com/privacy/` (en и ru) уже содержат
-формулировку «no tolerance for objectionable content», фотографии в
-определении пользовательского контента и раздел о жалобах. Текст ниже
-оставлен как обоснование.
+Принятые решения (23.12.2026): версия **26.12.0**; #502 входит в билд;
+релиз выходит только после того, как доделаны #291, #75, #437; аудио в Data
+safety сначала не заявляется (§2 п.1).
 
-**Сделать до сабмита в обе консоли, иначе всё остальное бессмысленно.**
-Тексты `terms` и `privacy` обновлены под фотографии и модерацию только
-**локально** — см. [MODERATION_PLAN.md](MODERATION_PLAN.md) §4. Ревью обеих
-площадок читает `dibird.com/terms/` и `dibird.com/privacy/`, а там сейчас
-редакция, в которой фотографий нет вовсе: нет zero-tolerance-формулировки,
-которую Apple ждёт по 1.2, нет описания жалоб и блокировок, нет фото в
-перечне обрабатываемых данных. Перенести через админку (`api.StaticPageMeta`,
-по строке на язык), проверить обе страницы на проде и на en, и на ru.
+## Чек-лист релиза
 
-Даты вступления в силу и `TERMS_VERSION` при переносе не поднимаются —
-обоснование там же, в MODERATION_PLAN §4.
+### А. Доделать до сборки
 
-**EAS Observe — разово, до сабмита первой сборки с `expo-observe`**
-([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3)):
-`privacy` (en и ru) называет Expo только сервисом пушей. Готовые правки —
-в [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5. Перенести через админку так же и
-проверить на проде.
+- [ ] → [Notion #291](https://app.notion.com/p/371550193423800fb9cdf2e02027ebbf)
+  Диктовка: полевой тест пройден (23.12). Android ниже 13 решён: кнопка скрыта (23.12). Осталось добавить ручной
+  сценарий в `RELEASE_CHECKLIST.md`.
+- Фотогод (Notion #75, To Release): ручная проверка EXIF на iOS и Android
+  сделана 23.12. Бэкенд-миграции `myapi/0063` и `0064` выкатить **до**
+  клиента.
+- [ ] → [Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3)
+  EAS Observe: доставку метрик и символикацию проверить на прод-сборке в
+  TestFlight после отправки на ревью (`OBSERVE_PLAN.md` §2).
+- Privacy manifest (Notion #502, To Release): сделано 23.12, таблица — §1 п.1.
+- Бэкенд (Notion #498, #499, #501, #503, To Release): задеплоить до сабмита.
+- [ ] → [Notion #506](https://app.notion.com/p/43f5501934238126a533c7183444220e)
+  Политика и правила на прод — §0: теперь это деплой бэкенда (Notion #510).
 
-## 1. App Store
+### Б. Протестировать
+
+Сначала `npx expo prebuild --clean`: `ios/` и `android/` в git не входят и
+незаметно устаревают. Потом гейт `RELEASE_CHECKLIST.md` §1: `npm run
+check`, `npm test`, полный e2e. **iOS и Android прогонять по очереди**,
+параллельный прогон ни разу не завершился.
+
+1. **Апгрейд поверх стора, два пути.** Ставится стор-версия 26.08.0, поверх
+   неё TestFlight или internal testing.
+   - Сначала стор-версия скачивает OTA от 05.11. На устройстве уже применены
+     drizzle `0015`/`0016`, при обновлении выполнятся `0017`
+     (`observation_photo.taken_at`) и `0018` (`profile.rating_push`).
+   - Стор-версия без OTA (приложение не открывали с августа). Выполнятся
+     сразу `0015`–`0018`.
+   - В обоих случаях: старые наблюдения на месте, очередь синка цела,
+     неотправленные офлайн-фото дозагружаются.
+2. **Полный ручной регресс §2–5** — нативный слой сменился (SDK 57,
+   RN 0.86, R8), поэтому проверяется и то, что пришло через OTA. Порядок:
+   - вход через Google, Apple и email, пуши, deep links и App Links;
+   - выбор и загрузка фото, карты MapLibre, аудио;
+   - **офлайн-синк §3 — особенно тщательно**: переделка очереди мутаций
+     (`183a8d3`) — самое крупное изменение логики в релизе.
+3. **Android:**
+   - smoke-прогон preview-APK обязателен (`eas build -p android --profile
+     preview`): R8 optimization включён, а у MapLibre нет consumer-правил
+     (`PLAY_INSIGHTS_PLAN.md` §1);
+   - Pre-launch report в internal testing;
+   - после prebuild: `compileSdk`/`targetSdk` не ниже 36 — явные значения
+     из `app.config.js` убраны, теперь их задаёт SDK 57;
+   - в манифесте есть `RECORD_AUDIO` и нет `READ_MEDIA_*`:
+     `grep uses-permission android/app/src/main/AndroidManifest.xml`.
+4. **Новые функции руками:**
+   - **Диктовка:** iOS 17+ (своя языковая модель) и ниже, отказ в доступе к
+     микрофону и к распознаванию, Android 13+; на Android 12 кнопки
+     «Надиктовать» быть не должно;
+   - **Фотогод:** фото с EXIF и без, пуш «вас обогнали» и его тумблер, жалоба
+     «не тот вид»;
+   - **поворот экрана** на телефоне и iPad (`supportsTablet: true`). Модалки
+     на iOS открываются только в портрете — известно (`LANDSCAPE_STATUS.md`);
+   - разовые вещи: запрос оценки после 3-го наблюдения, событие
+     `install_referrer`, события в Firebase DebugView (#90), шторка #149 на
+     свежей регистрации, уведомление «что нового» в колокольчике.
+5. **Иконка (новая с 23.12):** adaptive и monochrome (themed icons на
+   Android 13+), иконка уведомлений, splash в светлой и тёмной теме.
+6. **Демо-аккаунт для ревью** (профиль `9386`): вход работает, пароль
+   актуален.
+
+## 0. Блокер: политика и правила на проде → [Notion #506](https://app.notion.com/p/43f5501934238126a533c7183444220e)
+
+Фото, модерация и жалобы на проде есть с 05.11.2026 (`MODERATION_PLAN.md`
+§4). **С 23.12.2026 тексты privacy и terms лежат файлами в репозитории
+бэкенда** (`app/api/static_pages/<page>.<lang>.html`, Notion #510,
+`/Users/esculapweb/Py/dibird/docs/static-pages.md`). На прод они попадают
+**деплоем бэкенда**: `post_deploy.sh` запускает `manage.py
+sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбрасывает кэш
+`/api/page/`. Ручной перенос через админку больше не нужен: поле текста у
+этих страниц теперь только для чтения.
+
+Что изменилось под 26.12.0:
+
+**Privacy:**
+- §2.1:
+  - «Imported eBird records»: что берётся из CSV; файл удаляется после
+    импорта; записи приватные, их место другим не показывается;
+  - «Photo capture date and fingerprint»: дата съёмки из EXIF, всё
+    остальное, включая GPS, удаляется на устройстве; dHash для поиска дублей;
+  - «Photo rating»: публичный фоторейтинг и коллекция, закрытый профиль
+    скрыт, фото непубличных наблюдений — заглушкой, ежедневный снимок места
+    для пуша и его тумблер;
+  - «Voice dictation»: распознавание на устройстве, звук никуда не уходит,
+    движок — ОС (Apple, на Android — системный сервис, обычно Google). На
+    Android ниже 13 кнопки нет: там библиотека не гарантирует распознавание
+    на устройстве (`hooks/useSpeechInput.ts`).
+- §2.2 — «Performance and diagnostics» (EAS Observe) и «Install source
+  (Android)».
+- §2.4 — идентификатор Apple/Google мы проверяем на своих серверах (раньше
+  ошибочно было «через Firebase Authentication»). В ru убран продублированный
+  пункт про Google Analytics.
+- §3 — цель «работа фоторейтинга».
+- §4:
+  - Firebase — только Firebase Analytics, события связаны с внутренним ID
+    аккаунта (Firestore и Firebase Authentication не используются);
+  - Expo — и пуши, и EAS Observe.
+- §5 — сроки: данные Observe до 90 дней; данные фоторейтинга живут с фото,
+  снимок места заменяется ежедневно. Аналитика больше не называется
+  «анонимизированной».
+- §9 — Expo в списке.
+- «Last updated» — 23 декабря 2026.
+
+**Terms:**
+- §4.2 — ссылка на политику по https;
+- §5 — запрет накрутки рейтингов;
+- новый §6.1 «Photo Rating»: что засчитывается (±3 дня от даты наблюдения,
+  дубли, модерация, фото без даты засчитывается), «не тот вид», видимость,
+  честная игра и обжалование;
+- «Last updated» — 23 декабря 2026.
+
+Дату вступления в силу и `TERMS_VERSION` не трогаем, как в
+`MODERATION_PLAN.md` §4: правки добавляют обработчиков и правила новой
+функции, а не меняют сделку.
+
+**На прод** — деплоем бэкенда до сабмита. **Перед первым таким деплоем**
+сверить продовую админку с файлами: если прод правили руками после 05.11,
+деплой эти правки затрёт (`docs/static-pages.md`, «Первый деплой»). После
+деплоя открыть `/privacy/`, `/terms/`, `/ru/privacy/`, `/ru/terms/` и
+проверить «Last updated: December 23, 2026».
+
+## 1. App Store → [Notion #507](https://app.notion.com/p/43f55019342381229e56fc9a60599909)
 
 ### До сборки (App Store Connect, можно параллельно с билдом)
 
-1. **App Privacy** — разово: добавить `User Content` → `Photos or Videos`:
-   collected, linked to identity, purpose «App Functionality», **не** used for
-   tracking. Это отдельная категория, и заведённый в прошлом релизе
-   `Other User Content` (импорт eBird) её не покрывает — нужны оба пункта.
-   Камера по-прежнему должна быть снята: `cameraPermission: false` у
-   `expo-image-picker` в `app.config.js`.
-   **Микрофон — с 26.11 в билде снова есть** (16.11.2026, под голосовой ввод
-   видов, [Notion #291](https://app.notion.com/p/371550193423800fb9cdf2e02027ebbf)):
-   `expo-speech-recognition` добавляет `NSMicrophoneUsageDescription` и
-   `NSSpeechRecognitionUsageDescription`, `expo-image-picker`/`expo-audio`
-   больше не удаляют ключ. Распознавание на устройстве, аудио на наш сервер
-   не уходит — тогда `Audio Data` в App Privacy не заявляется. Перед
-   сабмитом сверить с тем, как #291 реализован на самом деле (включён ли
-   `requiresOnDeviceRecognition`; без него iOS может отправлять звук в Apple).
+1. **App Privacy — разово, переответить целиком.** В августе анкету не
+   обновляли, а с тех пор пришли фото (OTA) и Observe с Firebase user ID.
+   Анкета должна совпадать с privacy manifest приложения
+   (`ios.privacyManifests` в `app.config.js`, #502). У каждого типа один
+   ответ на всё приложение. Если хотя бы один сборщик связывает тип с
+   аккаунтом, тип **linked**. Tracking — «нет» везде.
 
-   **EAS Observe — разово, с первой сборкой, где есть `expo-observe`**
-   ([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3),
-   разбор — [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5). В анкете у каждого
-   типа данных один ответ на всё приложение. Если тип уже заявлен (за Sentry
-   или Firebase), к нему **добавляется цель**, а «linked» остаётся прежним.
-   Если тип новый, он заводится как **not linked**. Tracking везде «нет».
+   | Тип | Linked | Цели | Откуда |
+   |---|---|---|---|
+   | Contact Info → Email Address | да | App Functionality | аккаунт |
+   | Contact Info → Name | да | App Functionality | профиль, вход через Apple/Google |
+   | Identifiers → User ID | да | App Functionality, Analytics | аккаунт; Firebase `setUserId` |
+   | Identifiers → Device ID | да | App Functionality, Analytics | Firebase app instance; client ID Observe |
+   | Location → Precise Location | да | App Functionality | места: 4 знака после запятой (~11 м) |
+   | Location → Coarse Location | да | App Functionality, Analytics | район алертов (2 знака, ~1 км); страна по IP (Observe) |
+   | User Content → Photos or Videos | да | App Functionality | фото наблюдений и аватар |
+   | User Content → Other User Content | да | App Functionality | наблюдения, дневники, места, импорт eBird, жалобы |
+   | Usage Data → Product Interaction | да | Analytics | события Firebase; экраны Observe |
+   | Diagnostics → Crash Data | нет | App Functionality | Sentry, Observe |
+   | Diagnostics → Performance Data | нет | App Functionality | Sentry, Observe |
+   | Diagnostics → Other Diagnostic Data | нет | App Functionality | Sentry, Observe |
 
-   | Тип в App Privacy | Цель от Observe |
-   |---|---|
-   | Diagnostics → Crash Data | App Functionality |
-   | Diagnostics → Performance Data | App Functionality |
-   | Diagnostics → Other Diagnostic Data | App Functionality |
-   | Identifiers → Device ID | App Functionality, Analytics |
-   | Location → Coarse Location (страна по IP) | Analytics |
-   | Usage Data → Product Interaction (имена экранов) | Analytics |
-
-   Локация в анкете уже есть за алерты (см. п. 2). Если это Coarse Location,
-   к ней добавляется Analytics. Если заявлена только Precise Location,
-   Coarse заводится отдельным пунктом (not linked, Analytics). `Other User Content` за Observe не
-   нужен: `reportFeedback` мы не вызываем.
-2. **Точную геолокацию из фотографий заявлять не нужно.** Каждый снимок перед
-   отправкой пересобирается в JPEG
-   ([ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx#L78-L83)),
-   EXIF при перекодировке не переносится, координаты снимка на сервер не
-   уезжают. Локация в анкете остаётся ровно та, что была раньше (алерты,
-   сортировка мест, карта). Если формулировку в анкете придётся защищать —
-   проверить на реальном файле с GPS, а не на слово.
-3. **Age Rating** — переотвечать анкету: вопросы про user-generated content и
-   про возможность пользователей обмениваться контентом теперь однозначно
-   «да» (публичные фото в ленте). Рейтинг, скорее всего, поднимется с 4+ —
-   это ожидаемо и не повод искать ошибку в ответах.
-4. **Самопроверка по Guideline 1.2 (UGC)** — Apple требует четырёх вещей
-   сразу, вот их статус на этот релиз:
-   - согласие с правилами и zero tolerance к недопустимому контенту —
-     [AuthAgreement.tsx](components/Auth/AuthAgreement.tsx) на Welcome и в
-     гейте авторизации + §5–6 terms (**после переноса на прод**, см. §0);
-   - механизм жалобы — меню «⋯» у наблюдения в ленте, у профиля и у
-     полноэкранного фото ([useModeration.tsx](hooks/useModeration.tsx));
-   - блокировка автора — те же меню, снятие в
+   **Audio Data не заявляется:** диктовка работает с
+   `requiresOnDeviceRecognition: true` (`hooks/useSpeechInput.ts`), звук
+   с телефона не уходит. Камера по-прежнему снята (`cameraPermission:
+   false`). Точная геолокация из фотографий не собирается: при
+   перекодировке в JPEG EXIF отбрасывается, из него отдельно берётся только
+   дата съёмки
+   ([ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx),
+   `util/exifDate.ts`).
+2. **Age Rating — разово.** Переответить: пользовательский контент и обмен
+   им теперь «да» (публичные фото в ленте, фоторейтинг). Рейтинг, скорее
+   всего, поднимется — это ожидаемо.
+3. **Guideline 1.2 (UGC)** Apple проверяет впервые. Что есть:
+   - согласие с правилами и zero tolerance —
+     [AuthAgreement.tsx](components/Auth/AuthAgreement.tsx) + §5–6 terms;
+   - жалоба — меню «⋯» у наблюдения, профиля и полноэкранного фото
+     ([useModeration.tsx](hooks/useModeration.tsx)), плюс «не тот вид» у фото;
+   - блокировка — те же меню, снятие в
      [BlockedUsersScreen.tsx](screens/BlockedUsersScreen.tsx);
-   - контакты с реакцией за 24 часа — §15 terms.
-   **Незакрыт один пункт:** проактивной фильтрации при загрузке нет
-   (MODERATION_PLAN §3 — автопроверка облачным классификатором в очереди).
-   Реактивной модерации плюс правил обычно хватает, но если прилетит отказ по
-   1.2 — почти наверняка сюда.
-5. **App Review Information** — демо-аккаунт. Скрытые пункты настроек
-   («Replay onboarding») открыты только профилю `9386`
-   (`APP_REVIEW_PROFILE_ID` в `screens/SettingsScreen.tsx`) — в форме должен
-   стоять именно он, с рабочим паролем.
-6. **Notes для ревьюера** — разово, готовый текст в §4.3. Прошлая редакция
-   утверждала, что UGC ограничен видом, датой, местом и заметками; оставлять
-   её нельзя — это прямая неправда, которую ревьюер увидит на первом же
-   экране ленты. В новом тексте есть фото, вся обвязка модерации и точные
-   пути, где её нажать.
-7. **Донат.** Появилась строка «Поддержать проект» в настройках. Она открывает
-   страницу на сайте во внешнем браузере, кошельков и сумм внутри бинарника
-   нет — это осознанно, обоснование в
-   [util/openDonatePage.ts](util/openDonatePage.ts). Если ревью прицепится к
-   3.1.1 — ответ в этом; заводить IAP не нужно.
-8. Export compliance трогать не нужно: `ITSAppUsesNonExemptEncryption: false`
-   в `app.config.js` → вопрос при сабмите не задаётся.
+   - реакция за 24 часа — §6 и §15 terms.
+
+   **Слабое место — нет фильтрации при загрузке** (`MODERATION_PLAN.md` §3).
+   Если придёт отказ по 1.2, то почти наверняка по нему.
+4. **App Review Information.** Демо-аккаунт — профиль `9386`
+   (`APP_REVIEW_PROFILE_ID` в `screens/SettingsScreen.tsx`), с рабочим
+   паролем. Notes — текст §4.3, разово переписан: прежний утверждал, что
+   микрофон не используется.
+5. **Донат.** «Поддержать проект» открывает страницу сайта во внешнем
+   браузере, IAP не нужен (обоснование — `util/openDonatePage.ts`). Если
+   ревью прицепится к 3.1.1, отвечать этим.
+6. **Export compliance** не трогать: `ITSAppUsesNonExemptEncryption: false`.
 
 ### Сборка и отправка
 
-9. `npx expo prebuild --clean` локально — `ios/`/`android/` не в репозитории и
-   успевают устареть; без этого e2e гоняются против старого манифеста.
-10. `eas build -p ios --profile production` — `buildNumber` поднимается сам
-    (`autoIncrement` + `appVersionSource: "remote"` в `eas.json`), marketing-
-    версия берётся из `app.config.js` (26.08.0, совпадает с `package.json`).
-11. `eas submit -p ios --profile production` — `appleId` и `ascAppId` уже
-    прописаны в `eas.json`.
-12. **TestFlight перед сабмитом, обязательно поверх версии из стора.** В
-    релизе две новые миграции SQLite (`drizzle/0015` — кэш мест, `drizzle/0016`
-    — таблица `observation_photo`), и проверять надо именно апгрейд: старые
-    наблюдения на месте, очередь синка цела, к старому наблюдению добавляется
-    фото. Отдельно — сценарий «добавил фото в офлайне»: файлы лежат в
-    `documentDirectory` и уходят при появлении сети, это самый новый код в
-    релизе.
+7. `npx expo prebuild --clean`, проверить `ios/<app>/PrivacyInfo.xcprivacy`:
+   девять типов из таблицы выше (кроме Diagnostics — их декларируют поды
+   Sentry и Observe). Required-reason API в манифесте приложения пусто: их
+   декларирует React Native в своём манифесте.
+8. `eas build -p ios --profile production` — `buildNumber` поднимается сам,
+   версия берётся из `app.config.js` (**26.12.0**, совпадает с
+   `package.json`).
+9. `eas submit -p ios --profile production`.
+10. **TestFlight поверх стор-версии обязателен** — оба пути апгрейда из
+    раздела Б, п.1. На этой же сборке проверить Observe (#437).
 
 ### Версия и ревью
 
-13. `+ Version` → номер из `app.config.js` (26.08.0) → заполнить **What's New**
-    (обязательное поле, текст — §4.1; локализации en/ru заполняются каждая
-    в своей языковой вкладке).
-14. Разово: обновить скриншоты под фото в наблюдениях, ленту и карту мест.
-    **На скриншотах не должно быть чужих фотографий из ленты** — только свои
-    или заведомо очищенные права.
-15. Прикрепить обработанный билд, ответить на вопрос об IDFA (нет), Submit for
-    Review.
+11. `+ Version` → 26.12.0 → **What's New** (§4.1), en и ru — каждый в своей
+    языковой вкладке. Promo text можно поменять без ревью («Photo Year 2026»).
+12. Скриншоты — §5.
+13. Прикрепить билд, на вопрос про IDFA ответить «нет». Включить **Phased
+    Release for Automatic Updates** (7 дней), затем Submit for Review.
 
-## 2. Google Play
+## 2. Google Play → [Notion #507](https://app.notion.com/p/43f55019342381229e56fc9a60599909)
 
 ### До сборки (Play Console)
 
-1. **Data safety** — разово: добавить `Photos and videos` → `Photos`:
-   collected, transferred off device, **optional**, purpose «App
-   functionality», encrypted in transit, deletion available (в приложении есть
-   удаление аккаунта). `Shared` **не** ставить: показ фотографии другим
-   пользователям внутри приложения — не передача третьей стороне в
-   терминологии Google. Заодно проверить, что на месте прошлые пункты
-   (`Files and docs` за импорт eBird, локация, фото аватара) и что аудио с
-   камерой по-прежнему сняты.
-
-   **EAS Observe — разово, с первой сборкой, где есть `expo-observe`**
-   ([Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3),
-   [OBSERVE_PLAN.md](OBSERVE_PLAN.md) §5). Каждый тип: collected, **не**
-   shared, **не** processed ephemerally, encrypted in transit, **required**
-   (отключить сбор пользователь не может; sampling optional не делает), цель
-   Analytics. Если тип уже заявлен, добавить цель:
-
-   - App info and performance → **Crash logs**, **Diagnostics**;
-   - **Device or other IDs** (client ID установки);
-   - Location → **Approximate location**: страна по IP теперь собирается
-     всегда. Если пункт был заявлен как optional (за разрешение на
-     геолокацию), он становится **required**;
-   - App activity → **App interactions** (имена экранов).
-
-   Ответ про удаление данных общий на приложение и остаётся прежним
-   (удаление аккаунта). Observe сам стирает данные через ~90 дней.
-2. **Photo and Video Permissions declaration — скорее всего не нужна.** Она
-   требуется только при `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` в манифесте, а
-   `expo-image-picker` ходит через системный Photo Picker. Проверить **после**
-   `npx expo prebuild --clean`, а не по лежащей в рабочей копии `android/` —
-   она устаревает молча:
-
-   ```
-   grep uses-permission android/app/src/main/AndroidManifest.xml
-   ```
-
-   Ожидаемо: `READ_EXTERNAL_STORAGE` c `maxSdkVersion="32"` и без
-   `READ_MEDIA_*`. Если `READ_MEDIA_IMAGES` всё-таки появился — декларацию
-   заполнять придётся, и в ней объяснять, почему системного пикера
-   недостаточно.
-3. **Content rating (IARC)** — переотвечать анкету: пользователи могут
-   обмениваться контентом и изображениями, есть взаимодействие между
-   пользователями, есть обмен геолокацией. Рейтинг может измениться.
-4. **App content → Child safety standards.** Декларация (публичная
-   CSAE-политика, точка контакта, in-app reporting) обязательна для
-   приложений категорий Social и Dating. DiBird в этих категориях числиться
-   не должен — **проверить фактическую категорию в консоли**: если там стоит
-   Social, без заполненной декларации и опубликованной политики релиз не
-   уедет.
-5. **App content → Permissions**: foreground service из манифеста ушёл ещё
-   в прошлом релизе. **`RECORD_AUDIO` с 26.11 вернулся** (16.11.2026,
-   голосовой ввод, Notion #291) — отдельной декларации он не требует, но в
-   **Data safety** нужно решить про «Audio»: при распознавании только на
-   устройстве аудио не «collected», при отправке на сервер — заявлять.
-   Сверить с фактической реализацией #291.
-6. Проверить, что **SHA-256 из App Signing** не менялся: от него зависит
-   верификация App Links. Файл на сайте —
-   `https://dibird.com/.well-known/assetlinks.json`.
+1. **Data safety — разово, переответить.** Для каждого типа: encrypted in
+   transit, удаление — через удаление аккаунта в приложении. «Shared» не
+   ставить там, где данные видят только наши пользователи внутри приложения.
+   - **Personal info → Email address, Name, User IDs:** collected, required,
+     App functionality, Account management; User IDs — ещё и Analytics;
+   - **Location → Precise location:** optional (места), App functionality;
+   - **Location → Approximate location:** **required** — страна по IP от
+     Observe собирается всегда; App functionality (алерты), Analytics;
+   - **Photos and videos → Photos:** optional, App functionality;
+   - **App activity → App interactions:** Analytics (Firebase, Observe);
+     **Other user-generated content:** наблюдения, дневники, места, импорт,
+     жалобы — App functionality;
+   - **App info and performance → Crash logs, Diagnostics:** Analytics,
+     App functionality (Sentry, Observe);
+   - **Device or other IDs:** Analytics (Firebase app instance, Observe);
+   - **Audio — не заявляем** (решение пользователя 23.12.2026). Распознаёт
+     системный сервис на устройстве, звук не уходит ни к нам, ни на сервер
+     (Android 13+). По правилам Play передача другому приложению на
+     устройстве может считаться «sharing», поэтому, если ревью спросит,
+     заявить «Voice or sound recordings → shared, ephemeral, App
+     functionality» (`VOICE_INPUT_PLAN.md` § «Почему без сетевого фолбэка»);
+   - **Install Referrer** — значения передаются в Firebase как событие и
+     покрываются App interactions, отдельного типа не нужно.
+2. **Content rating (IARC) — разово.** Переответить: пользователи
+   обмениваются контентом и изображениями, есть взаимодействие между
+   пользователями. Рейтинг может измениться.
+3. **App content → Child safety standards.** Обязательна для категорий
+   Social и Dating. Проверить, что категория DiBird в консоли не Social,
+   иначе нужны CSAE-политика и точка контакта.
+4. **App content → Permissions.** `RECORD_AUDIO` отдельной декларации не
+   требует. Photo and Video Permissions не нужна, пока в манифесте нет
+   `READ_MEDIA_*`: пикер системный.
+5. **SHA-256 из App Signing** не менялся — от него зависят App Links
+   (`https://dibird.com/.well-known/assetlinks.json`).
 
 ### Сборка и отправка
 
-7. `eas build -p android --profile production` → AAB (`buildType:
-   "app-bundle"`), `versionCode` инкрементится удалённо.
-8. `eas submit -p android --profile production`. Внимание:
-   `serviceAccountKeyPath` в `eas.json` **закомментирован** — submit попросит
-   учётные данные интерактивно, либо AAB грузится в консоль руками.
-9. Сначала **Internal testing**, а не сразу production: это единственный
-   способ получить Pre-launch report, а он важен из-за R8 (minify + shrink) и
-   `targetSdk 36`. **С 26.11 включена и фаза оптимизации R8**
-   (`plugins/withAndroidR8Optimization.js`, PLAY_INSIGHTS_PLAN.md §1): она
-   единственная ломает рефлексию, а у MapLibre нет consumer-правил — поэтому
-   до production обязателен smoke-прогон preview-APK (`eas build -p android
-   --profile preview`, это тот же release buildType с minify/shrink). В этом релизе к нему добавился повод посерьёзнее: выбор
-   фотографий идёт через системный пикер, а это ровно тот код, который
-   ломается от версии Android и от вендорских оболочек.
+6. `eas build -p android --profile production` → AAB, `versionCode`
+   инкрементится удалённо.
+7. `eas submit -p android --profile production`. `serviceAccountKeyPath` в
+   `eas.json` закомментирован — submit спросит ключ, либо AAB грузится в
+   консоль руками.
+8. **Сначала Internal testing**: Pre-launch report и проверка R8 на живых
+   устройствах. Если в консоли висит инсайт «Improve your app's performance
+   with bitmap image optimization» — ответить «Is this useful? → No», код не
+   трогаем (обоснование — `PLAY_INSIGHTS_PLAN.md`, часть 2).
 
 ### Раскатка
 
-10. Production → Create new release → release notes на en и ru (текст — §4.2,
-    у Play жёсткий лимит 500 символов на язык, поэтому версии короче App
-    Store).
-11. **Staged rollout 10–20 %**, не 100 %: в релизе две новые миграции SQLite
-    (`drizzle/0015`, `0016`) и первая в истории приложения загрузка файлов —
-    откатить раскатку дешевле, чем выпускать новый билд.
-12. После раскатки — Sentry/Crashlytics за первые часы и отдельно очередь
-    жалоб в админке: письмо на `ADMINS` уходит на каждую, и первые сутки после
-    появления фото в сторе стоит смотреть на неё чаще обычного.
+9. Production → release notes en и ru (§4.2, лимит **500 символов** на язык,
+   консоль режет молча).
+10. **Staged rollout 10–20 %**: SDK 57, R8, четыре миграции на части
+    устройств — откатить раскатку дешевле, чем выпускать билд.
+11. Hi-res icon и feature graphic — §5.
 
 ## 3. Порядок с OTA
 
@@ -327,85 +374,95 @@ marketing-версии из `app.config.js`.
 `notified profile=…` при успехе. Молчание следов в базе не оставляет, лог —
 единственный способ отличить «не завели» от «запрос не дошёл».
 
-## 4. Тексты для магазинов (релиз 26.08.0)
+## 4. Тексты для магазинов (релиз 26.12.0)
 
-Тексты ниже — под этот конкретный релиз (фото наблюдений, жалобы и
-блокировки, карта мест, фильтры, «Редкости» в ленте). В следующем релизе их
-надо переписать, а не копировать.
+Тексты описывают всё, что вошло с 1 августа, включая пришедшее через OTA
+(решение пользователя). В следующем релизе писать заново, а не копировать.
 
 ### 4.1. Release notes, App Store (What's New)
 
-Лимит — 4000 символов на язык, вставляется в свою языковую вкладку версии.
+Лимит — 4000 символов на язык.
 
 **English**
 
 ```
-Photos — your sightings finally look like what you saw.
+Photo Year — the birds you have photographed, counted.
 
-• Add up to 5 photos to any sighting, straight from your gallery. Added them offline? They upload themselves once you are back online.
-• The community feed shows them too, next to the reference photo of the species.
-• New "Rare" tab in the feed: the unusual finds, without scrolling past everything else.
-• Report and block: every photo, sighting and profile has it in the ⋯ menu. Reported content disappears from your feed immediately, and blocked users are listed in Settings so you can undo it.
-• Your places on a map — clustered, with a legend that explains the sizes, and a tap to open any of them.
-• New filters in the lists: with or without photos, public or private, imported from eBird or added here, and by distance.
-• Favourite places.
-• If the system is blocking notifications, the home screen now says so instead of leaving you to wonder why the rare-bird alerts went quiet.
+• Photo Year 2026: a rating by the number of species you have photographed, your own photo collection, and a list of species you saw but have not photographed yet. We'll let you know if someone overtakes you.
+• Photos in your sightings — up to 5, from your gallery. Added them offline? They upload once you are back online. Public sightings show them in the community feed.
+• Dictate species: in a diary, tap "Dictate" and say the birds and their numbers. Speech is recognised on your device and works without a connection.
+• Search species by Latin, English or Russian name, whatever language the app is in.
+• Your places on a map, with clusters; pick a place on the map when you add a sighting or a diary; mark places you want to visit.
+• New "Rare" tab in the feed.
+• Report and block from the ⋯ menu on any photo, sighting or profile; blocked users are listed in Settings.
+• New filters: with or without photos, public or private, source, distance; order and family in country checklists. Swipe actions in lists.
+• Your account in the app: reset or change your password, change your email, link Apple or Google sign-in.
+• Landscape mode on phones and iPad.
+• A note in the notifications when an update brings something new.
 
-Plus the usual: offline fixes, faster syncing and a lighter download.
+Plus faster, sturdier offline sync and many smaller fixes.
 ```
 
 **Русский**
 
 ```
-Фотографии — теперь наблюдение выглядит как то, что вы видели.
+Фотогод — сфотографированные вами птицы, посчитанные.
 
-• До 5 фото к любому наблюдению, прямо из галереи. Добавили в офлайне — загрузятся сами, когда появится сеть.
-• В ленте сообщества они тоже видны, рядом со справочным фото вида.
-• Новая вкладка «Редкости» в ленте: необычные находки без пролистывания всего остального.
-• Жалоба и блокировка — в меню ⋯ у фото, наблюдения и профиля. То, на что пожаловались, пропадает из вашей ленты сразу, а заблокированные собраны в настройках отдельным списком — разблокировать можно там же.
-• Ваши места на карте: кластерами, с легендой размеров и переходом в любое из них по нажатию.
-• Новые фильтры в списках: с фото и без, публичные и приватные, перенесённые из eBird и добавленные здесь, по расстоянию.
-• Избранные места.
-• Если уведомления блокирует система, главный экран теперь об этом говорит — а не оставляет гадать, почему замолчали алерты о редких птицах.
+• Фотогод 2026: рейтинг по числу сфотографированных видов, ваша фотоколлекция и список видов, которые вы видели, но ещё не сняли. Сообщим, если вас обгонят.
+• Фото в наблюдениях — до 5, из галереи. Добавили офлайн — загрузятся, когда появится сеть. У публичных наблюдений их видно в ленте сообщества.
+• Диктовка видов: в дневнике нажмите «Надиктовать» и назовите птиц и их количество. Речь распознаётся на устройстве и работает без сети.
+• Поиск видов по латыни, по-русски и по-английски — независимо от языка приложения.
+• Ваши места на карте, с кластерами; место можно выбрать на карте при добавлении наблюдения или дневника; отмечайте места, где хотите побывать.
+• Новая вкладка «Редкости» в ленте.
+• Жалоба и блокировка — в меню ⋯ у фото, наблюдения и профиля; заблокированные собраны в настройках.
+• Новые фильтры: с фото и без, публичные и приватные, источник, расстояние; отряд и семейство в списках стран. Свайпы в списках.
+• Аккаунт в приложении: сброс и смена пароля, смена почты, привязка входа через Apple или Google.
+• Горизонтальная ориентация на телефонах и iPad.
+• Уведомление о том, что нового, после обновления.
 
-И по мелочи: исправления офлайн-режима, более быстрая синхронизация и меньший размер загрузки.
+И ещё: быстрее и надёжнее офлайн-синхронизация, много мелких исправлений.
 ```
 
 ### 4.2. Release notes, Google Play
 
-Лимит жёсткий — **500 символов на язык**, включая переносы строк; консоль
-режет, а не предупреждает. Тексты ниже уже в лимите (en — 437, ru — 433),
-при правках пересчитывать.
+Лимит жёсткий — **500 символов на язык** вместе с переносами строк. Длина
+текстов ниже: en — 428, ru — 420. При правках пересчитать.
 
 **English**
 
 ```
-• Photos in your sightings — up to 5, from your gallery. Added offline, they upload when you are back
-• The community feed shows them, plus a new "Rare" tab
-• Report or block from the ⋯ menu on any photo, sighting or profile; blocked users are listed in Settings
-• Your places on a map, with clusters and a size legend
-• New filters: with or without photos, public or private, source, distance
-• Favourite places
-• Offline and sync fixes
+• Photo Year: rating by photographed species, your photo collection
+• Up to 5 photos per sighting, also offline
+• Dictate species and counts into a diary, works offline
+• Species search in Latin, English or Russian
+• Places on a map, pick a place on the map, places to visit
+• "Rare" feed tab; report and block
+• New filters, swipes in lists
+• Password, email and linked sign-in in the app
+• Landscape mode
+• Faster offline sync
 ```
 
 **Русский**
 
 ```
-• Фото в наблюдениях — до 5, из галереи. Добавили в офлайне — загрузятся, когда будет сеть
-• В ленте сообщества они тоже видны, плюс вкладка «Редкости»
-• Жалоба и блокировка — в меню ⋯ у фото, наблюдения и профиля; заблокированные собраны в настройках
-• Ваши места на карте: кластеры и легенда размеров
-• Новые фильтры: с фото и без, публичные и приватные, источник, расстояние
-• Избранные места
-• Исправления офлайна и синхронизации
+• Фотогод: рейтинг по снятым видам и фотоколлекция
+• До 5 фото в наблюдении, и офлайн
+• Диктовка видов и количества в дневник, без сети
+• Поиск видов по латыни, русскому и английскому
+• Места на карте, выбор места на карте, «хочу посетить»
+• Вкладка «Редкости»; жалобы и блокировка
+• Новые фильтры, свайпы в списках
+• Пароль, почта и привязка входа в приложении
+• Горизонтальная ориентация
+• Быстрее офлайн-синхронизация
 ```
 
 ### 4.3. Notes for reviewer (App Store, English)
 
-Одним текстом в поле «Notes» формы App Review Information. Демо-аккаунт —
-профиль `9386` (см. §1, шаг 5); подставить его почту в первый абзац. Раздел
-про UGC и модерацию — прямой ответ на Guideline 1.2, его лучше не сокращать.
+Вставляется целиком в поле «Notes» формы App Review Information. Подставить
+почту и пароль профиля `9386`. Разделы про UGC и диктовку — прямые ответы
+на Guideline 1.2 и на вопрос о микрофоне, их лучше не сокращать.
 
 ```
 DEMO ACCOUNT
@@ -414,69 +471,134 @@ Sign in with "Continue with email" on the welcome screen — Apple and Google
 sign-in are alternatives, the account above does not need them.
 
 MOST OF THE APP NEEDS NO ACCOUNT
-The species catalogue ("Birds of the world"), species pages with photos and
-sounds, country checklists and the compare screens are all open to a guest. An
-account is only asked for when the user saves personal data: their own
-sightings, life list, diary, places and rare-bird alerts. That is why the app
-does not open with a sign-up wall.
+The species catalogue, species pages with photos and sounds, country
+checklists and the compare screens are open to a guest. An account is only
+asked for when the user saves personal data: sightings, life list,
+diaries, places and rare-bird alerts.
 
-NEW IN THIS VERSION — USER PHOTOS
-A user can attach up to 5 photos to their own sighting (New sighting → Photos
-→ Add photo). Photos are picked from the photo library only; the app never
-opens the camera. If the sighting is public, its photos appear in the
-Community feed and are visible to everyone, including guests. Non-public
-sightings and their photos are visible to their author only.
+NEW SINCE THE PREVIOUS VERSION
+• Photos in sightings: up to 5 per sighting, picked from the photo library
+  only (New sighting → Photos → Add photo). The app never opens the camera.
+  Photos of public sightings appear in the Community feed; non-public
+  sightings and their photos are visible to their author only.
+• Photo Year: a rating by the number of species a user has photographed
+  (Home → "Photo year 2026" card), and each user's photo collection.
+  Photos of non-public sightings are shown to others as a placeholder.
+• Species dictation: Diaries → open a diary → "Dictate",
+  then say bird names and numbers. See MICROPHONE below.
+• Landscape orientation on iPhone and iPad.
 
 USER-GENERATED CONTENT AND MODERATION (Guideline 1.2)
 • Terms: every account agrees to the Terms of Service and Privacy Policy
   before it is created — the links are on the welcome screen and in the
   sign-in sheet. The Terms state a zero-tolerance rule for objectionable
-  content (pornography, violence, and immediate removal plus a permanent ban
-  and a report to the authorities for sexual exploitation of minors).
-• Reporting: the ⋯ menu in the header of a feed card ("Report sighting"), of a
-  user profile ("Report user"), and in the full-screen photo viewer ("Report
-  photo"). A reason is asked for; "Something else" requires a written
-  explanation. Reported content disappears from the reporter's feed
-  immediately, before any moderator sees it.
+  content (pornography, violence; immediate removal, a permanent ban and a
+  report to the authorities for sexual exploitation of minors).
+• Reporting: the ⋯ menu in the header of a feed card ("Report observation"), of
+  a user profile ("Report user"), and in the full-screen photo viewer
+  ("Report photo", which also offers "Wrong species" for the photo rating).
+  Reported content disappears from the reporter's feed immediately, before
+  any moderator sees it.
 • Auto-hide: three reports from different users hide a photo or a sighting
   from everyone until a moderator decides.
 • Blocking: "Block author" in the same ⋯ menus. A blocked user's sightings
-  disappear from the blocker's feed. The list of blocked users, with
-  unblocking, is in Settings → Blocked users.
-• Contact and response time: every report also sends an email to the
-  moderation team, and the Terms commit to acting within 24 hours. Contacts
-  are published in section 15 of the Terms.
+  disappear from the blocker's feed. The list, with unblocking, is in
+  Settings → Blocked users.
+• Contact and response time: every report sends an email to the moderation
+  team, and the Terms commit to acting within 24 hours (sections 6 and 15).
 
 PERMISSIONS
-• Camera and microphone: not used and not requested. Photos are picked from
-  the library only, and the camera permission is blocked at build level.
-• Photo library: only to attach photos to a sighting and to set an avatar.
-  Photos are resized and re-encoded on the device before upload, so their EXIF
-  metadata, including GPS coordinates, is not sent to our servers.
-• Location: optional. It is used to show sightings near the user and to send
-  rare-bird alerts. If the user denies it, the app works and simply shows
-  everything without a distance filter.
-• Notifications: optional. Push is only used for rare-bird alerts; radius,
-  rarity threshold and quiet hours are configurable in the alert settings.
+• Microphone and speech recognition: used only for species dictation, and
+  only after the user taps "Dictate". Recognition runs on the device
+  (requiresOnDeviceRecognition); no audio is recorded, stored or sent to our
+  servers or anywhere else. Only the recognised species list is saved.
+• Camera: not used and not requested; the camera permission is blocked at
+  build level.
+• Photo library: to attach photos to a sighting and to set an avatar. Photos
+  are resized and re-encoded on the device before upload, so their EXIF
+  metadata, including GPS coordinates, is not sent; only the capture date is
+  read and sent, for the photo rating.
+• Location: optional. Used to show sightings near the user, to sort places
+  by distance and for rare-bird alerts. If denied, the app works without a
+  distance filter.
+• Notifications: optional. Rare-bird alerts and photo rating updates; both
+  can be turned off in Settings ("Rating notifications").
 
-EBIRD IMPORT (unchanged since the previous version)
-Settings → "Import Data". The user picks a CSV file they exported from their
-own eBird account; the file is uploaded to our server only to match species
-names against our taxonomy. The "Show imported records in the community"
-switch is OFF by default. Re-importing the same file creates no duplicates.
+EBIRD IMPORT (unchanged)
+Settings → "Import Data". The user picks a CSV exported from their own eBird
+account; it is uploaded only to match species names against our taxonomy.
+"Show imported records in the community" is OFF by default.
 
 SOUND RECORDINGS (unchanged)
-Recordings are streamed from xeno-canto.org under Creative Commons licences.
-Every recording shows the recordist's name, a link to the original XC page and
-a link to the licence. The app records no audio itself.
+Bird recordings are streamed from xeno-canto.org under Creative Commons
+licences, with the recordist's name, a link to the original and to the
+licence.
 
 DONATIONS
 Settings → "Support the project" opens a page on our website in the browser.
-The app itself neither collects payments nor displays payment details, and
-nothing in the app is unlocked by donating.
+The app neither collects payments nor shows payment details, and nothing in
+the app is unlocked by donating.
 
 ACCOUNT DELETION
-Settings → "Delete account" removes the account and all its data — sightings,
-photos, diaries, places, profile — after an email confirmation. No support
-request or website visit is needed.
+Settings → "Delete account" removes the account and all its data —
+sightings, photos, diaries, places, profile — after an email
+confirmation. No support request or website visit is needed.
 ```
+
+## 5. Изображения и листинги → [Notion #508](https://app.notion.com/p/43f55019342381b5b152d55023972a2b)
+
+- **Иконка сменилась 23.12.** App Store возьмёт её из билда. В Play
+  отдельно загрузить **hi-res icon 512×512**, проверить **feature graphic
+  1024×500** (если на нём старый логотип — заменить). Сайт, favicon,
+  соцсети.
+- **Скриншоты** — стор-скриншоты с 1 августа, на них нет ничего из
+  сделанного после. Нужны iPhone 6.9″, **iPad 13″**
+  (`supportsTablet: true`) и телефон для Play, en и ru. Порядок (ASO,
+  `GROWTH_PLAN.md` 1.4):
+  1. алерт о редкой птице;
+  2. лайфлист и статистика;
+  3. Фотогод и фото в наблюдениях;
+  4. диктовка в дневнике;
+  5. вид с голосом;
+  6. карта мест;
+  7. офлайн.
+
+  **Чужих фото из ленты на скриншотах быть не должно** — только свои или с
+  очищенными правами.
+- **ASO** (подзаголовок, ключевые слова, локализации листинга, Notion #475)
+  удобно сделать заодно.
+
+## Порядок выкатки
+
+1. Бэкенд: миграции `0063`/`0064`, #498, #499, #501, #503.
+2. Политика и правила на прод — едут тем же деплоем (§0).
+3. Анкеты в консолях (§1 п.1–3, §2 п.1–3) — можно до сборки.
+4. Prebuild, гейт, сборка, TestFlight и internal testing с обоими путями
+   апгрейда, затем сабмит.
+5. Раскатка: Phased Release в App Store и 10–20 % в Play. В первые часы
+   следить за Sentry, Observe и очередью жалоб в админке. Потом расширять.
+6. Запись выпуска в админке (`App releases`, kind `build`, §3) после
+   выкатки.
+7. **`npm run update:production` не публиковать, пока сторы не раскатают
+   26.12.0** (§3).
+
+## После выкатки и что легко упустить
+
+- **Хотфиксы для 26.08.0 — только с `master`.** Кто не обновится, будет
+  получать OTA на runtime `26.08.0`, то есть только из кода `master`. Бэкенд
+  должен поддерживать этих пользователей, пока их заметная доля.
+- **Минимальные ОС у SDK 57.** Пользователи на более старых iOS и Android
+  обновление не получат — сколько их, видно в Firebase.
+- **Квота Observe.** Free — 100k событий в месяц, платные планы — 500k, сверх
+  этого — $5 за 1M (expo.dev/pricing). Что происходит при исчерпании на
+  бесплатном плане, не документировано. На приложение это в любом случае не
+  влияет: отправка идёт в фоне, на 429 и 5xx модуль повторяет её с
+  backoff до 15 минут, остальные ошибки отбрасывает батч, локальные записи
+  чистятся через 7 дней (`expo-observe/ios/DispatchUtils.swift`,
+  `expo-app-metrics`). Рычаги — `sampleRate` и `ignoredMetrics` в
+  `services/observe.ts`. Расход смотреть в первые дни.
+- **Sentry:** sourcemaps и релиз под новую runtime.
+- **Праздники:** ревью медленнее, поэтому не расширять раскатку перед тем,
+  как уйти в офлайн.
+- **Отзывы:** с запросом оценки в приложении отвечать на отзывы в обеих
+  консолях в течение 48 часов (`GROWTH_PLAN.md` фаза 5).

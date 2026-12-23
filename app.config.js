@@ -84,7 +84,7 @@ export default {
     name: variant.name,
     slug: "dibird",
     owner: "esculapweb",
-    version: "26.11.0",
+    version: "26.12.0",
     // Explicit "default" instead of omitting the key: without it the Android
     // config plugin leaves android:screenOrientation untouched, so a stale
     // "portrait" from an earlier prebuild would survive `prebuild --no-clean`.
@@ -116,24 +116,42 @@ export default {
         UIBackgroundModes: ["fetch", "remote-notification"],
       },
       // Merged by prebuild into the app's PrivacyInfo.xcprivacy, on top of the
-      // template's required-reason APIs. expo-observe ships a manifest for its
-      // crash, performance, diagnostic, device ID and product interaction data,
-      // but not for the country Expo derives from the dispatch IP — Expo's
-      // store-privacy-declarations page says to add that one in the app
-      // (OBSERVE_PLAN.md §5). Not linked: no user identifier is ever passed to
-      // Observe (services/observe.ts).
+      // template's required-reason APIs. Pods declare what they collect on
+      // their own (Sentry, expo-observe: crash, performance, diagnostics); this
+      // list is what the app's own code sends — to our backend, to Firebase
+      // Analytics (which gets our user ID via setAnalyticsUserId, hence
+      // "linked") and the country Expo derives from Observe's dispatch IP, which
+      // Expo's store-privacy-declarations page says to add here (OBSERVE_PLAN.md
+      // §5). It must match the App Privacy questionnaire item for item — the
+      // table is in STORE_RELEASE_STEPS.md §1 (Notion #502).
+      //
+      // One entry per type: mergePrivacyInfo unions the purposes of duplicate
+      // entries but keeps Linked from the first, so Coarse Location is a single
+      // linked entry (alert area of the account + IP country for analytics).
+      // Places store coordinates with 4 decimals (~11 m) — Apple's threshold
+      // for precise location is 3; alert settings round to 2 (~1 km).
+      // Audio is absent on purpose: dictation runs with
+      // requiresOnDeviceRecognition and no sound leaves the phone
+      // (hooks/useSpeechInput.ts).
       privacyManifests: {
         NSPrivacyCollectedDataTypes: [
-          {
-            NSPrivacyCollectedDataType:
-              "NSPrivacyCollectedDataTypeCoarseLocation",
-            NSPrivacyCollectedDataTypeLinked: false,
-            NSPrivacyCollectedDataTypeTracking: false,
-            NSPrivacyCollectedDataTypePurposes: [
-              "NSPrivacyCollectedDataTypePurposeAnalytics",
-            ],
-          },
-        ],
+          ["EmailAddress", ["AppFunctionality"]],
+          ["Name", ["AppFunctionality"]],
+          ["UserID", ["AppFunctionality", "Analytics"]],
+          ["DeviceID", ["AppFunctionality", "Analytics"]],
+          ["PreciseLocation", ["AppFunctionality"]],
+          ["CoarseLocation", ["AppFunctionality", "Analytics"]],
+          ["PhotosorVideos", ["AppFunctionality"]],
+          ["OtherUserContent", ["AppFunctionality"]],
+          ["ProductInteraction", ["Analytics"]],
+        ].map(([type, purposes]) => ({
+          NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: purposes.map(
+            (purpose) => `NSPrivacyCollectedDataTypePurpose${purpose}`,
+          ),
+        })),
       },
     },
     android: {

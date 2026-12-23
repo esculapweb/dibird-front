@@ -66,6 +66,11 @@ preview/production-билде.
 
 ### 2. Нативная сборка и проверка доставки
 
+**Решение пользователя (2026-12-23):** проверка — на прод-сборке 26.12.0 в
+TestFlight после отправки на ревью, отдельной preview-сборки под это не
+делаем. Пункты ниже — что именно смотреть на ней.
+
+
 - Preview-сборка на обе платформы, несколько холодных запусков и переходов,
   свернуть приложение (отправка идёт при уходе в фон). Убедиться, что в
   дашборде Observe (вкладка проекта на expo.dev) или в
@@ -186,8 +191,10 @@ full mode (`PLAY_INSIGHTS_PLAN.md`), JS-бандл минифицирован. �
   `expo-observe` несёт свой `PrivacyInfo.xcprivacy` (Crash Data, Performance
   Data, Other Diagnostic Data, Device ID, Product Interaction; all not linked,
   not tracking; плюс required-reason UserDefaults). Coarse Location (страна по
-  IP) в нём нет, и Expo велит добавить её в манифест приложения: добавлена,
-  not linked, Analytics. Prebuild сливает её с манифестом шаблона
+  IP) в нём нет, и Expo велит добавить её в манифест приложения: добавлена
+  с целью Analytics. С #502 (2026-12-23) это одна запись **linked** с целями
+  App Functionality + Analytics: тот же тип собирает и наш бэкенд (район
+  алертов аккаунта), а у типа в анкете один ответ на всё приложение. Prebuild сливает её с манифестом шаблона
   (`mergePrivacyInfo` в `@expo/config-plugins`), а не затирает.
   Проверено: `npx expo config` отдаёт эту секцию.
 - **`STORE_RELEASE_STEPS.md`**: разовые подпункты с точными ответами в §1 п. 1
@@ -257,7 +264,20 @@ full mode (`PLAY_INSIGHTS_PLAN.md`), JS-бандл минифицирован. �
   (Expo SDK 58). На SDK 57 сбор отключается лишь целиком
   (`dispatchingEnabled: false`).
 
-## Вне #437: privacy manifest самого приложения → [Notion #502](https://app.notion.com/p/43d5501934238193bbfbd97ed89ee945)
+## Вне #437: privacy manifest самого приложения → [Notion #502](https://app.notion.com/p/43d5501934238193bbfbd97ed89ee945) — СДЕЛАНО (2026-12-23)
+
+Сделано: в `ios.privacyManifests` (`app.config.js`) девять типов — Email,
+Name, User ID, Device ID, Precise Location (места, 4 знака), Coarse Location
+(алерты, 2 знака; страна по IP для Observe), Photos or Videos, Other User
+Content, Product Interaction. Все linked (Firebase получает наш user ID через
+`setAnalyticsUserId`), tracking нет. Audio нет: диктовка только на устройстве.
+Проверено `npx expo prebuild --clean -p ios`: все девять в
+`PrivacyInfo.xcprivacy`. Required-reason API в манифесте приложения теперь
+пусто — шаблон SDK 57 их не кладёт, их декларирует сам React Native
+(`React/Resources/PrivacyInfo.xcprivacy`: UserDefaults, FileTimestamp). Та же
+таблица — в анкете App Privacy, `STORE_RELEASE_STEPS.md` §1.
+
+Ниже — исходная постановка.
 
 Найдено на этапе 5 (2026-12-21). В `PrivacyInfo.xcprivacy` приложения
 (prebuild-шаблон плюс `ios.privacyManifests` в `app.config.js`) нет ни одного
