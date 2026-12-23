@@ -201,7 +201,7 @@ describe("effectiveTerritory resolution", () => {
         allowed={ALL_ALLOWED}
       />,
     );
-    expect(mockUseFilterLabels).toHaveBeenCalledWith(5, {});
+    expect(mockUseFilterLabels).toHaveBeenCalledWith(5, {}, null);
   });
 
   it("falls back to extraFilters.territory when filters.territory is absent", async () => {
@@ -214,14 +214,14 @@ describe("effectiveTerritory resolution", () => {
         allowed={ALL_ALLOWED}
       />,
     );
-    expect(mockUseFilterLabels).toHaveBeenCalledWith(99, {});
+    expect(mockUseFilterLabels).toHaveBeenCalledWith(99, {}, null);
   });
 
   it("falls back to null when neither is set", async () => {
     await render(
       <FilterChips filters={{ place: 9 }} onRemove={mockOnRemove} hints={{}} allowed={ALL_ALLOWED} />,
     );
-    expect(mockUseFilterLabels).toHaveBeenCalledWith(null, {});
+    expect(mockUseFilterLabels).toHaveBeenCalledWith(null, {}, null);
   });
 
   it("forwards hints through to useFilterLabels", async () => {
@@ -233,6 +233,6 @@ describe("effectiveTerritory resolution", () => {
         allowed={ALL_ALLOWED}
       />,
     );
-    expect(mockUseFilterLabels).toHaveBeenCalledWith(null, { speciesName: "Robin" });
+    expect(mockUseFilterLabels).toHaveBeenCalledWith(null, { speciesName: "Robin" }, 3);
   });
 });

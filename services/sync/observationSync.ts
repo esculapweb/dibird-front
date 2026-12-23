@@ -10,6 +10,8 @@ import { deleteLocalPhotos } from "../../util/photoFiles";
 import { isConnected, waitForNetworkState } from "./networkStatus";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
+import { queryClient } from "../queryClient";
+import { forgetDeletedEntity } from "../deletedEntities";
 import { clientTime } from "../../util/timeHelpers";
 
 const OBSERVATION_URL = "/myapi/observation2/";
@@ -228,6 +230,8 @@ const runObservationSyncInternal = async () => {
       } else {
         await api.delete(`${OBSERVATION_URL}${payload.localId}/`);
         deleteLocalPhotos(observationRepository.removeLocal(payload.localId));
+        // Before the queued invalidation flushes — see services/deletedEntities.ts.
+        forgetDeletedEntity(queryClient, "Observation", payload.localId);
         observationRepository.completeMutation(mutation.id);
         invalidateObservationQueries(payload.localId);
       }

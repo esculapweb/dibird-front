@@ -211,8 +211,18 @@ describe("new species count", () => {
     (useActivity as jest.Mock).mockReturnValue({ data: { data: [], meta: { total: 12 } } });
     await render(<NewSpecies filters={{ territory: 5 }} filtersLoaded />);
 
-    expect(useActivity).toHaveBeenCalledWith({ territory: 5 }, "newSpecies");
+    expect(useActivity).toHaveBeenCalledWith({ territory: 5 }, "newSpecies", undefined);
     expect(screen.getByTestId("new-species-title")).toHaveTextContent("new_species · 12");
+  });
+
+  // util/whileFocused: under the checklist MainScreen is out of focus, and its
+  // widgets must not count as active for the save's invalidation.
+  it("drops both of its subscriptions while the host screen is out of focus", async () => {
+    await render(<NewSpecies filters={{ territory: 5 }} filtersLoaded isFocused={false} />);
+
+    const focusOptions = { subscribed: false, gcTime: expect.any(Number) };
+    expect(useActivity).toHaveBeenCalledWith({ territory: 5 }, "newSpecies", focusOptions);
+    expect(useList).toHaveBeenCalledWith(expect.objectContaining({ focusOptions }));
   });
 
   it("shows the bare title while the count is unknown", async () => {

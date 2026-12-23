@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useIsFocused, useNavigation, useRoute } from "@react-navigation/native";
 
 import FloatingNavbar from "../components/Main/FloatingNavbar";
 import Stats from "../components/Main/Stats";
@@ -23,6 +23,7 @@ import { useSyncedFilters } from "../hooks/useSyncedFilters";
 import { useDropdownQuery } from "../hooks/useDropdownQuery";
 import { fetchMyCountries, fetchMyDashboardStat } from "../util/fetches";
 import { StaleTime } from "../constants/staleTime";
+import { whileFocused } from "../util/whileFocused";
 import Layout from "../components/ui/Layout";
 import { useLanguage } from "../store/language-context";
 import {
@@ -42,6 +43,8 @@ const REFRESH_TIMEOUT = 15000;
 
 const MainScreen = () => {
   const { language } = useLanguage();
+  // The widgets' queries follow this screen's focus — see util/whileFocused.
+  const isFocused = useIsFocused();
   useProfileReviewPrompt();
   const { Colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -113,6 +116,7 @@ const MainScreen = () => {
     queryFn: () => fetchMyDashboardStat(filters),
     enabled: filtersLoaded,
     staleTime: StaleTime.TEN_MINUTES,
+    ...whileFocused(isFocused),
   });
 
   // Nothing logged yet: every content widget below hides itself, so without
@@ -203,7 +207,7 @@ const MainScreen = () => {
 
         {isNewUser && <WelcomeCard />}
 
-        <Sparkline filters={filters} chartType="bar" />
+        <Sparkline filters={filters} chartType="bar" isFocused={isFocused} />
 
         <ChecklistHero
           data={dataStats}
@@ -222,11 +226,15 @@ const MainScreen = () => {
 
         <RareNearby filters={filters} />
 
-        <BirdOfTheDay filters={filters} />
+        <BirdOfTheDay filters={filters} isFocused={isFocused} />
 
         <CatalogCard />
 
-        <NewSpecies filters={filters} filtersLoaded={filtersLoaded} />
+        <NewSpecies
+          filters={filters}
+          filtersLoaded={filtersLoaded}
+          isFocused={isFocused}
+        />
 
         <Sections />
       </ScrollView>

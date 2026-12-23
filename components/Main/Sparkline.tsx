@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import WidgetError from "./WidgetError";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { useActivity } from "../../hooks/useActivity";
+import { whileFocused } from "../../util/whileFocused";
 import { SparklineSkeleton } from "./SparklineSkeleton";
 import { deltaWindowLabel } from "../../util/activityPeriods";
 import {
@@ -23,9 +24,13 @@ const SPARK_H = 52;
 const Sparkline = ({
   filters,
   chartType = "bar",
+  isFocused,
 }: {
   filters: Filters;
   chartType?: "bar" | "dot";
+  // Host screen's focus, when it stays mounted under others (MainScreen) —
+  // see util/whileFocused. Omitted: always subscribed.
+  isFocused?: boolean;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<ActivityMode>("newSpecies");
@@ -42,6 +47,7 @@ const Sparkline = ({
   const { data: activity, isLoading, isError, refetch } = useActivity(
     filters,
     mode,
+    isFocused === undefined ? undefined : whileFocused(isFocused),
   );
 
   const data = activity?.data ?? [];

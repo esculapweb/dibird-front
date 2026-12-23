@@ -13,6 +13,7 @@ import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { formatDateShort } from "../../util/helpers";
 import { fetchStat } from "../../util/fetches";
 import { StaleTime } from "../../constants/staleTime";
+import { whileFocused } from "../../util/whileFocused";
 import { Filters, AppStackNavigationProp, SpeciesItem } from "../../types";
 
 const H_PAD = 16;
@@ -21,14 +22,18 @@ const IMAGE_SIZE = 48;
 interface NewSpeciesProps {
   filters: Filters;
   filtersLoaded: boolean;
+  // See Sparkline's prop of the same name.
+  isFocused?: boolean;
 }
 
-const NewSpecies: FC<NewSpeciesProps> = ({ filters, filtersLoaded }) => {
+const NewSpecies: FC<NewSpeciesProps> = ({ filters, filtersLoaded, isFocused }) => {
   const navigation = useNavigation<AppStackNavigationProp>();
   const openSpecies = useOpenSpecies();
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
+  const focusOptions =
+    isFocused === undefined ? undefined : whileFocused(isFocused);
 
   const fetchStatSeen = useCallback(
     (
@@ -61,13 +66,14 @@ const NewSpecies: FC<NewSpeciesProps> = ({ filters, filtersLoaded }) => {
     tabsMode: "seen",
     enabled: filtersLoaded,
     staleTime: StaleTime.FIVE_MINUTES,
+    focusOptions,
   });
 
   // How many species are new for the period — the activity chart's total in
   // its "new species" mode. Same query key as the Sparkline, so it is served
   // from that cache. The list below shows only the three latest of them, and
   // "all" opens exactly this many.
-  const { data: activity } = useActivity(filters, "newSpecies");
+  const { data: activity } = useActivity(filters, "newSpecies", focusOptions);
   const newTotal = activity?.meta?.total ?? 0;
 
   const isYearFilter =

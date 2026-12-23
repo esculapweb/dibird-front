@@ -8,6 +8,8 @@ import { isConnected, waitForNetworkState } from "./networkStatus";
 import { runObservationSync } from "./observationSync";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
+import { queryClient } from "../queryClient";
+import { forgetDeletedEntity } from "../deletedEntities";
 import { clientTime } from "../../util/timeHelpers";
 
 const DIARY_URL = "/myapi/diary2/";
@@ -141,6 +143,8 @@ const runDiarySyncInternal = async () => {
       } else {
         await api.delete(`${DIARY_URL}${payload.localId}/`);
         diaryRepository.removeLocal(payload.localId);
+        // Before the queued invalidation flushes — see services/deletedEntities.ts.
+        forgetDeletedEntity(queryClient, "Diary", payload.localId);
         diaryRepository.completeMutation(mutation.id);
         invalidateDiaryQueries(payload.localId);
       }

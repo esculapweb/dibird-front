@@ -23,6 +23,10 @@ interface useListProps<T> {
   queryKeyExtra?: string | null;
   enabled: boolean;
   staleTime?: number;
+  // Focus-driven subscription (util/whileFocused) for a list on a screen that
+  // stays mounted under others. When given, it also replaces the focus
+  // revalidation below — see the comment there.
+  focusOptions?: { subscribed: boolean; gcTime: number };
 }
 
 export const useList = <T>({
@@ -37,6 +41,7 @@ export const useList = <T>({
   queryKeyExtra,
   enabled,
   staleTime,
+  focusOptions,
 }: useListProps<T>) => {
   const { language } = useLanguage();
 
@@ -104,6 +109,7 @@ export const useList = <T>({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     enabled,
+    ...focusOptions,
   });
 
   // Revalidate when the screen comes back into focus. React Navigation keeps a
@@ -127,9 +133,15 @@ export const useList = <T>({
   // same request twice on every list that opens onto a persisted cache.
   const focusedOnceRef = useRef(false);
 
+  //
+  // With focusOptions the observer re-subscribes on focus, and that already
+  // refetches a stale query (same staleTime check as on mount). Refetching
+  // here too would race it: refetch() cancels and re-fires, two requests.
+  const hasFocusSubscription = focusOptions !== undefined;
+
   useFocusEffect(
     useCallback(() => {
-      if (!enabled) return;
+      if (!enabled || hasFocusSubscription) return;
       if (!focusedOnceRef.current) {
         focusedOnceRef.current = true;
         return;
@@ -137,7 +149,7 @@ export const useList = <T>({
       if (queryRef.current.isStale && !queryRef.current.isFetching) {
         queryRef.current.refetch();
       }
-    }, [enabled]),
+    }, [enabled, hasFocusSubscription]),
   );
 
   // While offline, page 1 can come back from the cache's "relaxed match"

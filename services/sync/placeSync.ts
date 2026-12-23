@@ -9,6 +9,8 @@ import { runObservationSync } from "./observationSync";
 import { runDiarySync } from "./diarySync";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import { beginSyncPass, endSyncPass, queueInvalidation } from "./syncBatch";
+import { queryClient } from "../queryClient";
+import { forgetDeletedEntity } from "../deletedEntities";
 
 const PLACE_URL = "/myapi/place2/";
 
@@ -113,6 +115,8 @@ const runPlaceSyncInternal = async () => {
       } else {
         await api.delete(`${PLACE_URL}${payload.localId}/`);
         placeRepository.removeLocal(payload.localId);
+        // Before the queued invalidation flushes — see services/deletedEntities.ts.
+        forgetDeletedEntity(queryClient, "Place", payload.localId);
         placeRepository.completeMutation(mutation.id);
         invalidatePlaceQueries(payload.localId);
       }

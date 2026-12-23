@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { fetchBirdOfDay } from "../../util/fetches";
 import { StaleTime } from "../../constants/staleTime";
+import { whileFocused } from "../../util/whileFocused";
 import { BirdSVG } from "../ui/Svgs";
 import WidgetError from "./WidgetError";
 import { useTheme, ThemeColors } from "../../store/theme-context";
@@ -24,7 +25,14 @@ const getHintKey = (data: BirdOfTheDayType): string => {
   return data?.reason?.hint_key ?? "hint_seasonal";
 };
 
-const BirdOfTheDay = ({ filters }: { filters: Filters }) => {
+const BirdOfTheDay = ({
+  filters,
+  isFocused,
+}: {
+  filters: Filters;
+  // See Sparkline's prop of the same name.
+  isFocused?: boolean;
+}) => {
   const navigation = useNavigation<AppStackNavigationProp>();
   const openSpecies = useOpenSpecies();
   const { t } = useTranslation();
@@ -39,6 +47,7 @@ const BirdOfTheDay = ({ filters }: { filters: Filters }) => {
     queryFn: () => fetchBirdOfDay(territory),
     enabled: !!filters && !!territory,
     staleTime: StaleTime.ONE_HOUR,
+    ...(isFocused === undefined ? {} : whileFocused(isFocused)),
   });
 
   if (isLoading) return <BirdOfTheDaySkeleton />;

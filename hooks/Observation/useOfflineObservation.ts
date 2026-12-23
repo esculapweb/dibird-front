@@ -8,6 +8,11 @@ import { useProfile } from "../../store/profile-context";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
 import { cachedRead } from "../../services/cacheFallback";
+import {
+  dataOfDeleted,
+  forgetDeletedEntity,
+  isDeletedOnServer,
+} from "../../services/deletedEntities";
 import { track } from "../../services/analytics";
 import { onObservationsCreated } from "../../services/reviewPrompt";
 import { markFirstObservationTracked } from "../../util/storageHelper";
@@ -40,11 +45,22 @@ export const invalidateObservationCaches = (
 ) => {
   // ["Observation"] (no id) is included here with exact:false, which prefix-matches
   // ["Observation", anyId] too, so a single shared list covers add/update/delete.
-  // refetchType: "all" so this also refreshes the Observations list while it is
-  // unmounted, instead of only marking it stale and letting it open on the
-  // pre-save data for as long as the revalidation takes.
+  //
+  // refetchType: "active" (the default) — only what is on screen refetches now;
+  // everything else is marked stale and refetches when it is next shown. This
+  // used to be "all", so an unmounted list never opened on pre-save data, but
+  // "all" refetches every variant of every key cached within gcTime (old
+  // filters, other tabs, the tree and flat checklist layouts): 11 GETs per save,
+  // and adding species from the checklist every few seconds hit the API's
+  // 120/min throttle (18.12.2026, docs/API_REQUEST_STORM_PLAN.md §2). The cost
+  // is a frame of pre-save data on a screen opened later. MainScreen's widgets
+  // also drop their subscription while out of focus (util/whileFocused), or
+  // they'd count as active under the checklist and refetch after every save.
+  //
+  // The background sync keeps "all" (services/sync/syncBatch.ts): it runs once
+  // per reconnect and is already batched.
   INVALIDATION_MAP.Observation.update.forEach((key) =>
-    queryClient.invalidateQueries({ queryKey: key, exact: false, refetchType: "all" }),
+    queryClient.invalidateQueries({ queryKey: key, exact: false }),
   );
 };
 
@@ -109,6 +125,7 @@ export const useObservationItem = (
   initialItem?: ObservationItem | null,
 ) => {
   const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
   const { profile } = useProfile();
   const { language } = useLanguage();
 
@@ -136,7 +153,12 @@ export const useObservationItem = (
     // Deliberately untyped (matches the generic useItem this replaces): the
     // real API response and ObservationItem drift in a few display-only fields
     // (e.g. diary_data) that aren't worth reconciling as part of this change.
-    queryFn: () => {
+    queryFn: ({ queryKey }) => {
+      // Deleted on the server: any invalidation sweep would only fetch a 404.
+      // See services/deletedEntities.ts.
+      if (isDeletedOnServer("Observation", id)) {
+        return Promise.resolve(dataOfDeleted(queryClient, queryKey));
+      }
       // Temp ids from an unsynced offline create never exist server-side.
       if (id! < 0) {
         const local = observationRepository.getObservation(id!);
@@ -407,6 +429,8 @@ export const useDeleteObservation = () => {
         try {
           await api.delete(`${OBSERVATION_URL}${id}/`);
           observationRepository.removeLocal(id);
+          // Before onSettled's invalidation, which would otherwise refetch it.
+          forgetDeletedEntity(queryClient, "Observation", id);
           return;
         } catch (e) {
           const err = e as AppError;

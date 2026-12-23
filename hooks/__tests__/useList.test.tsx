@@ -372,3 +372,49 @@ describe("focus refetch", () => {
     expect(mockFetchFunction).not.toHaveBeenCalled();
   });
 });
+
+// MainScreen's widgets (util/whileFocused): out of focus the list has no
+// observer, so an invalidation only marks it stale; coming back refetches it
+// exactly once — the re-subscription does it, the focus effect stays out.
+describe("focusOptions", () => {
+  const emitFocus = () =>
+    (navigationMock as unknown as { __emitFocus: () => void }).__emitFocus();
+  const focused = (subscribed: boolean) =>
+    baseArgs({ focusOptions: { subscribed, gcTime: 60_000 } });
+
+  it("leaves an invalidated list alone while unsubscribed and refetches it once on re-subscribe", async () => {
+    const { result, rerender } = await renderUseList(focused(true));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockFetchFunction).toHaveBeenCalledTimes(1);
+
+    await rerender(focused(false));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["Diaries"] });
+    });
+    expect(mockFetchFunction).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      emitFocus();
+    });
+    await rerender(focused(true));
+    await waitFor(() => expect(mockFetchFunction).toHaveBeenCalledTimes(2));
+    // No second request from the focus effect racing the re-subscription.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockFetchFunction).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not refetch on re-subscribe while the data is still fresh", async () => {
+    const { result, rerender } = await renderUseList(
+      baseArgs({ staleTime: 60_000, focusOptions: { subscribed: true, gcTime: 60_000 } }),
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    await rerender(baseArgs({ staleTime: 60_000, focusOptions: { subscribed: false, gcTime: 60_000 } }));
+    await rerender(baseArgs({ staleTime: 60_000, focusOptions: { subscribed: true, gcTime: 60_000 } }));
+    emitFocus();
+
+    expect(mockFetchFunction).toHaveBeenCalledTimes(1);
+  });
+});

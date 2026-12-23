@@ -18,6 +18,7 @@ jest.mock("../../components/ui/Layout", () => {
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => mockNavigation,
   useRoute: () => mockRoute,
+  useIsFocused: () => true,
 }));
 jest.mock("../../hooks/useSyncedFilters", () => ({
   useSyncedFilters: jest.fn(),

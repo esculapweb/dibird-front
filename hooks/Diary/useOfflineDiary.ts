@@ -8,6 +8,11 @@ import { useProfile } from "../../store/profile-context";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
 import { cachedRead } from "../../services/cacheFallback";
+import {
+  dataOfDeleted,
+  forgetDeletedEntity,
+  isDeletedOnServer,
+} from "../../services/deletedEntities";
 import { runDiarySync } from "../../services/sync/diarySync";
 import * as diaryRepository from "../repositories/diaryRepository";
 import { ownerFromProfile } from "../repositories/shared";
@@ -54,6 +59,7 @@ export const useDiaryItem = (
   initialItem?: DiaryListItem | null,
 ) => {
   const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
   const { profile } = useProfile();
   const { language } = useLanguage();
 
@@ -97,7 +103,11 @@ export const useDiaryItem = (
     // useObservationItem / useItem.
     queryKey: ["Diary", id, language],
     // Deliberately untyped (matches the generic useItem this replaces).
-    queryFn: () => {
+    queryFn: ({ queryKey }) => {
+      // See services/deletedEntities.ts — same as useObservationItem.
+      if (isDeletedOnServer("Diary", id)) {
+        return Promise.resolve(dataOfDeleted(queryClient, queryKey));
+      }
       if (id! < 0) {
         const local = diaryRepository.getDiary(id!);
         if (!local) throw new Error("Diary not found locally");
@@ -216,6 +226,8 @@ export const useDeleteDiary = () => {
         try {
           await api.delete(`${DIARY_URL}${id}/`);
           diaryRepository.removeLocal(id);
+          // Before onSettled's invalidation, which would otherwise refetch it.
+          forgetDeletedEntity(queryClient, "Diary", id);
           return;
         } catch (e) {
           const err = e as AppError;

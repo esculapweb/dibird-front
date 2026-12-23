@@ -7,6 +7,11 @@ import { useMutationWithTranslation } from "../useMutationWithTranslation";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
 import { cachedRead } from "../../services/cacheFallback";
+import {
+  dataOfDeleted,
+  forgetDeletedEntity,
+  isDeletedOnServer,
+} from "../../services/deletedEntities";
 import { runPlaceSync } from "../../services/sync/placeSync";
 import { schedulePlaceReminder, cancelPlaceReminder } from "../../services/placeReminders";
 import * as placeRepository from "../repositories/placeRepository";
@@ -42,6 +47,7 @@ export const usePlaceItem = (
   initialItem?: PlaceItem | null,
 ) => {
   const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
   const { language } = useLanguage();
 
   const query = useQuery({
@@ -50,7 +56,11 @@ export const usePlaceItem = (
     // language reads back the stale previous-language copy (staleTime is a
     // day). Mirrors useObservationItem / useItem / useDiaryItem.
     queryKey: ["Place", id, language, params ?? null],
-    queryFn: () => {
+    queryFn: ({ queryKey }) => {
+      // See services/deletedEntities.ts — same as useObservationItem.
+      if (isDeletedOnServer("Place", id)) {
+        return Promise.resolve(dataOfDeleted<PlaceItem>(queryClient, queryKey));
+      }
       if (id! < 0) {
         const local = placeRepository.getPlace(id!);
         if (!local) throw new Error("Place not found locally");
@@ -206,6 +216,8 @@ export const useDeletePlace = () => {
         try {
           await api.delete(`${PLACE_URL}${id}/`);
           placeRepository.removeLocal(id);
+          // Before onSettled's invalidation, which would otherwise refetch it.
+          forgetDeletedEntity(queryClient, "Place", id);
           return;
         } catch (e) {
           const err = e as AppError;

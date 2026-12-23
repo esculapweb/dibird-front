@@ -35,7 +35,7 @@ jest.mock("../../repositories/diaryRepository", () => ({
 }));
 jest.mock("../../useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
 
-import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import api from "../../../services/api";
 import { useProfile } from "../../../store/profile-context";
@@ -184,6 +184,32 @@ describe("useCreateObservation", () => {
       client_time: expect.stringMatching(/^\d{2}:\d{2}:00$/),
     });
     expect(observationRepository.createLocal).not.toHaveBeenCalled();
+  });
+
+  // Regression (18.12.2026, docs/API_REQUEST_STORM_PLAN.md §2): adding species
+  // from the checklist every few seconds refetched every cached variant of
+  // every invalidated key — 11 GETs per save — and hit the API's throttle.
+  it("refetches only what is on screen after a series of saves; the rest is just marked stale", async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 50 } });
+    const onScreen = jest.fn().mockResolvedValue({ rows: 1 });
+    const cachedVariant = jest.fn().mockResolvedValue({ rows: 2 });
+    await queryClient.prefetchQuery({ queryKey: ["Checklist", "seen-tab"], queryFn: cachedVariant });
+    await renderHook(
+      () => useQuery({ queryKey: ["Checklist", "all-tab"], queryFn: onScreen }),
+      { wrapper },
+    );
+    await waitFor(() => expect(onScreen).toHaveBeenCalledTimes(1));
+    const { result } = await renderHook(() => useCreateObservation(), { wrapper });
+
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await result.current.mutateAsync({ payload: { diary: null } as never });
+      });
+    }
+
+    await waitFor(() => expect(onScreen).toHaveBeenCalledTimes(4));
+    expect(cachedVariant).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryState(["Checklist", "seen-tab"])?.isInvalidated).toBe(true);
   });
 
   it("falls back to a local draft and triggers sync when the server is unreachable", async () => {
@@ -434,6 +460,33 @@ describe("useDeleteObservation", () => {
 
     expect(observationRepository.deleteLocal).toHaveBeenCalledWith(5);
     expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression (18.12.2026, docs/API_REQUEST_STORM_PLAN.md §1): the detail
+  // screen is still mounted when onSettled invalidates, and the deleted
+  // observation's query used to be refetched right away and after every later
+  // mutation for a day — a 404 each time.
+  it("never refetches a server-deleted observation and drops its query once the screen unmounts", async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { id: 812, notes: "server" } });
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const detail = await renderHook(() => useObservationItem(812), { wrapper });
+    await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
+    const { result } = await renderHook(() => useDeleteObservation(), { wrapper });
+    (api.get as jest.Mock).mockClear();
+
+    await act(async () => {
+      await result.current.mutateAsync(812);
+    });
+    // A later mutation's sweep (refetchType: "all") must not reach it either.
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["Observation"], refetchType: "all" });
+    });
+
+    expect(api.get).not.toHaveBeenCalled();
+    expect(detail.result.current.data).toEqual({ id: 812, notes: "server" });
+
+    await act(async () => detail.unmount());
+    expect(queryClient.getQueryCache().find({ queryKey: ["Observation", 812] })).toBeUndefined();
   });
 
   it("deletes a still-local (never synced) observation without touching the network or sync", async () => {

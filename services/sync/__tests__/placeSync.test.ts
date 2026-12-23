@@ -5,6 +5,8 @@ jest.mock("../../api", () => ({
 jest.mock("../../queryClient", () => ({
   queryClient: { invalidateQueries: jest.fn() },
 }));
+// Covered by its own suite; the queryClient mock above has no query cache.
+jest.mock("../../deletedEntities", () => ({ forgetDeletedEntity: jest.fn() }));
 jest.mock("../../../hooks/repositories/placeRepository", () => ({
   claimNextMutation: jest.fn(),
   recoverInflightMutations: jest.fn(),
@@ -35,6 +37,7 @@ jest.mock("../../../util/invalidationMap", () => ({
 
 import api from "../../api";
 import { queryClient } from "../../queryClient";
+import { forgetDeletedEntity } from "../../deletedEntities";
 import * as placeRepository from "../../../hooks/repositories/placeRepository";
 import { isConnected, waitForNetworkState } from "../networkStatus";
 import { runObservationSync } from "../observationSync";
@@ -157,6 +160,8 @@ describe("delete", () => {
 
     expect(apiDelete).toHaveBeenCalledWith("/myapi/place2/777/");
     expect(removeLocal).toHaveBeenCalledWith(777);
+    // Otherwise the queued ["Place", 777] invalidation refetches it → 404.
+    expect(forgetDeletedEntity).toHaveBeenCalledWith(queryClient, "Place", 777);
     expect(completeMutation).toHaveBeenCalledWith(1);
   });
 });
