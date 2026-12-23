@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { placeTable, mutationQueueTable } from "../../services/db/schema";
-import { territoryDataFor } from "./shared";
+import { territoryDataFor, nextTempId } from "./shared";
 import * as mutationQueue from "./mutationQueue";
 import * as observationRepository from "./observationRepository";
 import { PaginatedResponse, PlaceDropdownItem, PlaceFormData, PlaceItem } from "../../types";
@@ -15,9 +15,6 @@ export type PlaceMutationPayload =
   | { op: "create"; localId: number; data: PlaceFormData; clientRequestId: string }
   | { op: "update"; localId: number; data: Partial<PlaceFormData> }
   | { op: "delete"; localId: number };
-
-let tempIdCounter = 0;
-const nextTempId = () => -(Date.now() * 1000 + (tempIdCounter++ % 1000));
 
 // See observationRepository.ts's makeClientRequestId — same idempotency-key
 // purpose, kept as a separate id space per entity.

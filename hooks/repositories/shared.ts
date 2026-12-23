@@ -16,3 +16,10 @@ export const ownerFromProfile = (profile: Profile | null | undefined) => ({
   id: profile?.user ?? 0,
   timezone_id: profile?.timezone ?? "",
 });
+
+// Temp id for a row created offline, before the server assigns a real one:
+// negative so it can never collide with a server id, and unique within a
+// session even when several rows are created in one millisecond. One counter
+// for all repositories — they used to keep a copy each.
+let tempIdCounter = 0;
+export const nextTempId = () => -(Date.now() * 1000 + (tempIdCounter++ % 1000));

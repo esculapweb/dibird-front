@@ -8,8 +8,8 @@
 С фотографиями наблюдений в приложении появился пользовательский контент,
 который видят посторонние: непубличная запись в ленту не попадает, а публичная
 показывается всем в `Community` вместе со своими фото
-([CommunityScreen.tsx](screens/CommunityScreen.tsx),
-[CommunityDetailScreen.tsx](screens/CommunityDetailScreen.tsx)). Значит, кто-то
+([CommunityScreen.tsx](../screens/CommunityScreen.tsx),
+[CommunityDetailScreen.tsx](../screens/CommunityDetailScreen.tsx)). Значит, кто-то
 рано или поздно загрузит вместо птицы порнографию, и вопрос не в том,
 случится ли это, а в том, что приложение умеет делать в этот момент.
 
@@ -42,7 +42,7 @@
 
 **Клиент**:
 
-- [hooks/useModeration.tsx](hooks/useModeration.tsx) — лист причин, мутации,
+- [hooks/useModeration.tsx](../hooks/useModeration.tsx) — лист причин, мутации,
   сброс кэша ленты (и react-query, и офлайн-таблиц).
 - **Причины короткие и разные под объект жалобы** (`REASONS_BY_TARGET`): на
   фото и наблюдение — «спам или не наблюдение птицы», насилие, порнография,
@@ -53,19 +53,19 @@
   Причина нужна для очерёдности разбора (порнография — минуты, «не птица» —
   следующая неделя) и как «substantiated explanation» из ст. 16 DSA — поэтому
   она осталась, но короткой.
-- «Другое» открывает [ReportCommentSheet.tsx](components/Moderation/ReportCommentSheet.tsx)
+- «Другое» открывает [ReportCommentSheet.tsx](../components/Moderation/ReportCommentSheet.tsx)
   с обязательным текстом (до 1000 символов, как `ContentReport.comment`):
   пустое «другое» не говорит модератору ничего.
 - Точки входа — меню «⋯» в шапке: карточка ленты
-  [CommunityDetailScreen.tsx](screens/CommunityDetailScreen.tsx) (пожаловаться
+  [CommunityDetailScreen.tsx](../screens/CommunityDetailScreen.tsx) (пожаловаться
   на наблюдение, заблокировать автора), профиль
-  [UserStatScreen.tsx](screens/UserStatScreen.tsx) (пожаловаться на
+  [UserStatScreen.tsx](../screens/UserStatScreen.tsx) (пожаловаться на
   пользователя, заблокировать) и полноэкранный просмотр фото
-  [PhotoViewerModal.tsx](components/ui/PhotoViewerModal.tsx). Иконкой жалоба не
+  [PhotoViewerModal.tsx](../components/ui/PhotoViewerModal.tsx). Иконкой жалоба не
   бывает нигде: у неё нет узнаваемого значка (флаг читается и как «отметить»),
-  а в меню у неё есть подпись — см. [overflowMenu.ts](components/ui/overflowMenu.ts).
+  а в меню у неё есть подпись — см. [overflowMenu.ts](../components/ui/overflowMenu.ts).
 - Блокировка и её отмена: те же меню + экран
-  [BlockedUsersScreen.tsx](screens/BlockedUsersScreen.tsx) из настроек.
+  [BlockedUsersScreen.tsx](../screens/BlockedUsersScreen.tsx) из настроек.
 
 ## 3. Автопроверка фотографий при загрузке → [Notion #473](https://app.notion.com/p/40e55019342381c99615e425d090aa08)
 

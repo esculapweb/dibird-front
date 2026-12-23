@@ -22,24 +22,24 @@
 | Актив | Где | Как используем |
 |---|---|---|
 | Каталог видов/территории/поиск на бэке не требуют аккаунта (`IsFromApp`, не `IsAuthenticated`) | `/Users/esculapweb/Py/dibird/app/api/views.py` | гостевой режим стоит дёшево |
-| Алерты о редких птицах рядом (радиус, порог редкости, часы, watchlist, лимит в день) | [services/alertSettings.ts](services/alertSettings.ts), `myapi/services/ebird_adapter.py` | главное УТП, сейчас спрятано |
+| Алерты о редких птицах рядом (радиус, порог редкости, часы, watchlist, лимит в день) | [services/alertSettings.ts](../services/alertSettings.ts), `myapi/services/ebird_adapter.py` | главное УТП, сейчас спрятано |
 | Импорт наблюдений из eBird на уровне модели (`external_source`/`external_id`/`external_username`) | `myapi/models.py:247-270` | switching-фича «уйти от конкурента» |
-| Названия видов на 50-70 языках, синонимы, протонимы | [screens/SpeciesDetailScreen.tsx](screens/SpeciesDetailScreen.tsx) | УТП для не-EN рынков |
-| Голоса видов (`expo-audio`) | [components/Taxonomy/TaxonSoundRow.tsx](components/Taxonomy/TaxonSoundRow.tsx) | база для тренажёра голосов |
-| Оффлайн-first (SQLite + drizzle + очередь синка) | [services/sync/](services/sync/), [hooks/repositories/](hooks/repositories/) | УТП в сторе |
-| Push-инфраструктура + типы уведомлений (`notable_obs`, `watchlist_activity`, `achievement`, `checklist`) | [hooks/usePushNotifications.ts](hooks/usePushNotifications.ts), `myapi/models.py:451` | retention-петли |
+| Названия видов на 50-70 языках, синонимы, протонимы | [screens/SpeciesDetailScreen.tsx](../screens/SpeciesDetailScreen.tsx) | УТП для не-EN рынков |
+| Голоса видов (`expo-audio`) | [components/Taxonomy/TaxonSoundRow.tsx](../components/Taxonomy/TaxonSoundRow.tsx) | база для тренажёра голосов |
+| Оффлайн-first (SQLite + drizzle + очередь синка) | [services/sync/](../services/sync/), [hooks/repositories/](../hooks/repositories/) | УТП в сторе |
+| Push-инфраструктура + типы уведомлений (`notable_obs`, `watchlist_activity`, `achievement`, `checklist`) | [hooks/usePushNotifications.ts](../hooks/usePushNotifications.ts), `myapi/models.py:451` | retention-петли |
 | Celery + Redis на бэке | `app/requirements/base.txt` | дайджесты, отложенные джобы |
-| Deep links + `applinks:dibird.com`, публичный веб-сайт | [linking.ts](linking.ts), [app.config.js](app.config.js), `/Users/esculapweb/Py/dibird/app/web/` | web-to-app, шеринг |
-| Сильный релизный гейт (tsc/eslint/jest/Maestro в CI) | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md), [.github/workflows/ci.yml](.github/workflows/ci.yml) | качество = рейтинги |
+| Deep links + `applinks:dibird.com`, публичный веб-сайт | [linking.ts](../linking.ts), [app.config.js](../app.config.js), `/Users/esculapweb/Py/dibird/app/web/` | web-to-app, шеринг |
+| Сильный релизный гейт (tsc/eslint/jest/Maestro в CI) | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md), [.github/workflows/ci.yml](../.github/workflows/ci.yml) | качество = рейтинги |
 
 **Дыры (тоже проверено):**
 
 - ~~Приложение **полностью за логином**~~ — снято 26-27.07 (1.1 и 1.2 ниже). ~~Разрешения на гео и пуши просятся сразу после логина, вне контекста~~ — снято 27.07 (пункт 3 «Порядка работ»). ~~Нет онбординга~~ — снято 27.07 (1.3). Осталось: **нет запроса оценки** (5.1-5.2).
-- Аналитика — только `login`, `sign_up`, `screen_view` ([util/auth.ts:33](util/auth.ts#L33), [navigation/Navigation.tsx:149](navigation/Navigation.tsx#L149)). Воронки и retention-событий нет.
-- [screens/AchievementsScreen.tsx](screens/AchievementsScreen.tsx) — заглушка `<Text>AchievementsScreen</Text>`, хотя роут ([navigation/AppStack.tsx:380](navigation/AppStack.tsx#L380)) и push на него уже есть.
+- Аналитика — только `login`, `sign_up`, `screen_view` ([util/auth.ts:33](../util/auth.ts#L33), [navigation/Navigation.tsx:149](../navigation/Navigation.tsx#L149)). Воронки и retention-событий нет.
+- [screens/AchievementsScreen.tsx](../screens/AchievementsScreen.tsx) — заглушка `<Text>AchievementsScreen</Text>`, хотя роут ([navigation/AppStack.tsx:380](../navigation/AppStack.tsx#L380)) и push на него уже есть.
 - Нет запроса оценки в сторе (`expo-store-review` не установлен).
-- Нет шеринга: `expo-sharing` используется только для GDPR-экспорта ([hooks/Profile/useExportProfile.ts](hooks/Profile/useExportProfile.ts)).
-- ~~Нет фото в наблюдениях — ни на фронте ([components/Observation/ObservationForm.tsx](components/Observation/ObservationForm.tsx)), ни в модели `Observation`.~~ — сделано: фото в наблюдениях + модерация, см. [MODERATION_PLAN.md](MODERATION_PLAN.md). Рейтинг по сфотографированным видам — [PHOTO_YEAR_PLAN.md](PHOTO_YEAR_PLAN.md).
+- Нет шеринга: `expo-sharing` используется только для GDPR-экспорта ([hooks/Profile/useExportProfile.ts](../hooks/Profile/useExportProfile.ts)).
+- ~~Нет фото в наблюдениях — ни на фронте ([components/Observation/ObservationForm.tsx](../components/Observation/ObservationForm.tsx)), ни в модели `Observation`.~~ — сделано: фото в наблюдениях + модерация, см. [MODERATION_PLAN.md](MODERATION_PLAN.md). Рейтинг по сфотографированным видам — [PHOTO_YEAR_PLAN.md](PHOTO_YEAR_PLAN.md).
 - Нет ID по фото/звуку (killer-фича Merlin) — сознательно **не делаем** в этом плане, см. «Что не делаем».
 
 **Целевой результат за 6 месяцев:** измеримая воронка; install→signup ≥ 25%,
@@ -69,10 +69,10 @@ signup→первое наблюдение ≥ 60%, D7 ≥ 20%, D30 ≥ 10%, р�
 > закрывается вместе с переносом разрешений в контекст — см. блок «Порядок
 > работ», пункт 3.
 
-**Файлы:** новый `services/analytics.ts`; правки [util/auth.ts](util/auth.ts),
-[navigation/Navigation.tsx](navigation/Navigation.tsx),
-[screens/ObservationEditorScreen.tsx](screens/ObservationEditorScreen.tsx),
-[screens/WelcomeScreen.tsx](screens/WelcomeScreen.tsx).
+**Файлы:** новый `services/analytics.ts`; правки [util/auth.ts](../util/auth.ts),
+[navigation/Navigation.tsx](../navigation/Navigation.tsx),
+[screens/ObservationEditorScreen.tsx](../screens/ObservationEditorScreen.tsx),
+[screens/WelcomeScreen.tsx](../screens/WelcomeScreen.tsx).
 
 1. `services/analytics.ts` — тонкая типизированная обёртка над уже подключённым
    `@react-native-firebase/analytics` (`logEvent(getAnalytics(), …)` сейчас
@@ -91,7 +91,7 @@ signup→первое наблюдение ≥ 60%, D7 ≥ 20%, D30 ≥ 10%, р�
    first_observation_created`, cohort-отчёт D1/D7/D30. В Play Console включить
    бесплатные **store listing experiments** (A/B иконки и скриншотов), в
    App Store Connect — **Product Page Optimization** (тоже бесплатно).
-5. Sentry уже подключён ([services/sentry.ts](services/sentry.ts)) — завести
+5. Sentry уже подключён ([services/sentry.ts](../services/sentry.ts)) — завести
    алерт на рост crash-free < 99.5% и следить за ним как за релизным гейтом.
 
 **Проверка:** DebugView в Firebase — прогнать сценарий «чистая установка →
@@ -111,7 +111,7 @@ signup→первое наблюдение ≥ 60%, D7 ≥ 20%, D30 ≥ 10%, р�
 на фронте. Что вышло на практике:
 
 - **`publicEndpoints` трогать не понадобилось.** Пункт плана был неверен:
-  [services/api.ts:180](services/api.ts#L180) этим списком лишь отключает
+  [services/api.ts:180](../services/api.ts#L180) этим списком лишь отключает
   *подстановку* заголовка, а запрос не блокирует — каталожные ручки и так
   уходили без токена. Реальная работа оказалась в навигации и `linking.ts`.
 - **Экранов не 3, а 7.** К моменту реализации каталог вырос: `Taxonomy`,
@@ -119,27 +119,27 @@ signup→первое наблюдение ≥ 60%, D7 ≥ 20%, D30 ≥ 10%, р�
   `TerritoryDetail`, `TerritoryCompare`. Ни один не читает профиль, поэтому
   условный рендер не понадобился. Они вынесены в общий `CatalogParamList`
   (`types.ts`) и регистрируются одним списком
-  [navigation/catalogScreens.tsx](navigation/catalogScreens.tsx) в обоих стеках.
+  [navigation/catalogScreens.tsx](../navigation/catalogScreens.tsx) в обоих стеках.
   Навигация внутри группы типизируется `CatalogNavigationProp` — так уход в
   личный экран становится ошибкой компиляции, а не падением у гостя.
 - **Точки входа**: кнопка «Посмотреть птиц мира» на
-  [screens/WelcomeScreen.tsx](screens/WelcomeScreen.tsx) и два пункта в drawer
+  [screens/WelcomeScreen.tsx](../screens/WelcomeScreen.tsx) и два пункта в drawer
   гостевого стека, зеркально бургер-меню залогиненного.
-- **Мягкий upsell**: [hooks/useRequireAuth.ts](hooks/useRequireAuth.ts) со
-  шторкой через [services/bottomSheet.ts](services/bottomSheet.ts). Точка
+- **Мягкий upsell**: [hooks/useRequireAuth.ts](../hooks/useRequireAuth.tsx) со
+  шторкой через [services/bottomSheet.ts](../services/bottomSheet.ts). Точка
   вызова в этом объёме ровно одна — «добавить наблюдение» на странице вида;
   остальные переходы каталога никуда за его пределы не ведут.
-- **Деп-линки открываются без аккаунта** ([linking.ts:276](linking.ts#L276)):
+- **Деп-линки открываются без аккаунта** ([linking.ts:276](../linking.ts#L276)):
   условие `isAuthenticated` снято, у гостя маршрут строится под `Welcome`
   вместо `Main`. Это чинит уже отгруженный шеринг — до этого ссылка,
   отправленная незарегистрированному, уезжала на сайт.
 - **Один блокер оказался на бэке-стороне**: вкладка «По группам» на странице
   страны ходила в `/myapi/checklist2/`. Переведена на публичную
-  `/api/checklist/` (`fetchTerritoryTree` в [util/fetches.ts](util/fetches.ts),
+  `/api/checklist/` (`fetchTerritoryTree` в [util/fetches.ts](../util/fetches.ts),
   адаптер формы + подсчёт видов в группах на клиенте). Заодно закрыт открытый
   пункт `TAXONOMY_CATALOG_STATUS.md` про холостой `seen`-подзапрос.
 - **401 у гостя** больше не идёт в бессмысленный refresh
-  ([services/api.ts:229](services/api.ts#L229)).
+  ([services/api.ts:229](../services/api.ts#L229)).
 
 Даёт: ASO-трафик перестаёт отваливаться на стене логина; App Review это любит;
 deep-link на вид из шеринга работает для незарегистрированных.
@@ -150,34 +150,34 @@ deep-link на вид из шеринга работает для незарег
 регистрация уводила из каталога и не возвращала. Вторая половина той же воронки
 (коммиты `e419432`, `b8e01fb`, `78b03fd`):
 
-- **Шторка вместо кнопки.** [hooks/useRequireAuth.tsx](hooks/useRequireAuth.tsx)
+- **Шторка вместо кнопки.** [hooks/useRequireAuth.tsx](../hooks/useRequireAuth.tsx)
   (был `.ts`) показывает не confirm-шторку с единственной кнопкой «Sign Up», а
-  [components/Auth/AuthGateSheet.tsx](components/Auth/AuthGateSheet.tsx) с
+  [components/Auth/AuthGateSheet.tsx](../components/Auth/AuthGateSheet.tsx) с
   Apple/Google/email. Причина: у кого аккаунт уже есть, тот искал вход в
   переключателе внизу чужой формы регистрации, а до Apple/Google из воронки было
   не добраться вовсе — `Welcome` лежит под всем каталожным стеком, и «назад» из
   `Signup` ведёт обратно на страницу птицы. Поэтому email-кнопка ведёт на
   `Login`, а не на `Signup`.
-- **[components/Auth/AuthOptions.tsx](components/Auth/AuthOptions.tsx) и
-  [AuthAgreement.tsx](components/Auth/AuthAgreement.tsx)** — дословно вынесены
-  из [screens/WelcomeScreen.tsx](screens/WelcomeScreen.tsx) (тот похудел на 152
+- **[components/Auth/AuthOptions.tsx](../components/Auth/AuthOptions.tsx) и
+  [AuthAgreement.tsx](../components/Auth/AuthAgreement.tsx)** — дословно вынесены
+  из [screens/WelcomeScreen.tsx](../screens/WelcomeScreen.tsx) (тот похудел на 152
   строки), новой логики не появилось. Единственное добавление — проп
   `onAuthenticated`: шторка висит в портале вне навигатора и сама себя не
   закроет. Согласие вынесено отдельно потому, что вход через Apple/Google уходит
   на бэк с `?agree_terms=1` — значит ссылки на Terms/Privacy обязаны быть на
   глазах и в шторке тоже. Всё содержимое шторки — в одном `BottomSheetView`, та
   же причина динамической высоты, что у `TaxonFilterSheet`.
-- **Возврат на прерванный экран.** [services/authReturn.ts](services/authReturn.ts)
+- **Возврат на прерванный экран.** [services/authReturn.ts](../services/authReturn.ts)
   — `set/takeAuthReturn` поверх белого списка
-  [constants/catalogScreens.ts](constants/catalogScreens.ts) (семь имён, ни
-  одного импорта — отдельно от [navigation/catalogScreens.tsx](navigation/catalogScreens.tsx),
+  [constants/catalogScreens.ts](../constants/catalogScreens.ts) (семь имён, ни
+  одного импорта — отдельно от [navigation/catalogScreens.tsx](../navigation/catalogScreens.tsx),
   который тянет за собой expo-audio и maplibre; синхронность двух списков
   проверяется тестом). Логин пересоздаёт навигатор с нуля, и без этого человек
   после регистрации оказывался на `Main`, потеряв птицу, ради которой
   регистрировался. Намерение пишется в момент показа шторки, а не в момент
   входа: путь может пройти через экран `Login`, к тому времени исходного экрана
   в стеке уже нет.
-- **[navigation/Navigation.tsx](navigation/Navigation.tsx)** — три отдельных
+- **[navigation/Navigation.tsx](../navigation/Navigation.tsx)** — три отдельных
   изменения: (1) корень восстановленного стека берётся из `isAuthenticated`, а
   не из содержимого сохранённых роутов — каталожные экраны общие для обоих
   навигаторов, и гость, закрывший приложение на `Taxonomy`, получал корнем
@@ -190,14 +190,14 @@ deep-link на вид из шеринга работает для незарег
   пользователя, и только если вход произошёл не выходя из воронки
   (`lastGuestRouteRef` + `AUTH_FUNNEL_SCREENS`), чтобы не телепортировать того,
   кто передумал и залогинился через час в другом месте.
-- **Доигрывание действия.** [screens/SpeciesDetailScreen.tsx](screens/SpeciesDetailScreen.tsx)
+- **Доигрывание действия.** [screens/SpeciesDetailScreen.tsx](../screens/SpeciesDetailScreen.tsx)
   по `route.params.pendingAction` ждёт и вид, и профиль (`defaultTerritory`
   собирается из фильтров и страны профиля — иначе редактор открылся бы с пустым
   обязательным полем), гасит параметр сразу и идёт через `requireAuth`, а не
   напрямую. Само действие доигрывается на экране, а не подставляется маршрутом
   при логине: `run` — замыкание гостевого экрана, снимок его аргументов был бы
   снят до входа, без профиля.
-- **Попутный фикс** в [components/Observation/ObservationForm.tsx](components/Observation/ObservationForm.tsx):
+- **Попутный фикс** в [components/Observation/ObservationForm.tsx](../components/Observation/ObservationForm.tsx):
   `useEditorForm` ищет подпись к уже проставленному виду в кэше react-query один
   раз, на монтировании, а у только что заведённого аккаунта этого кэша ещё нет —
   поле с `defaultSpecies` показывало «выберите вид» над заполненным значением.
@@ -216,7 +216,7 @@ deep-link на вид из шеринга работает для незарег
 
 ### 1.3 Онбординг — **СДЕЛАНО (27.07)**
 
-Новый [screens/OnboardingScreen.tsx](screens/OnboardingScreen.tsx) с четырьмя
+Новый [screens/OnboardingScreen.tsx](../screens/OnboardingScreen.tsx) с четырьмя
 шагами внутри: два экрана ценности, страна, первое наблюдение. Что разошлось с
 исходным планом и почему:
 
@@ -240,14 +240,14 @@ deep-link на вид из шеринга работает для незарег
   аннотацию `seen`. Без совпадения ключа новичок скачивал бы 2500 видов дважды —
   здесь и при первом открытии редактора.
 - **Наблюдение создаётся без места.** Обязательные поля редактора —
-  `territory`, `species`, `date_time` ([hooks/useEditorForm.ts](hooks/useEditorForm.ts)),
+  `territory`, `species`, `date_time` ([hooks/useEditorForm.ts](../hooks/useEditorForm.ts)),
   так что гео здесь не просится вовсе: место у записи не проставляется, повода
   нет. Payload собирается по образцу `buildObservationPayload` из редактора,
   мутация — существующий `useCreateObservation`, он же сам шлёт
   `observation_created` и `first_observation_created`.
-- **Гейт — [store/onboarding-context.tsx](store/onboarding-context.tsx)** +
-  флаг `onboarding_pending` в [util/storageHelper.ts](util/storageHelper.ts).
-  Флаг ставят **только три точки `sign_up`** в [util/auth.ts](util/auth.ts)
+- **Гейт — [store/onboarding-context.tsx](../store/onboarding-context.tsx)** +
+  флаг `onboarding_pending` в [util/storageHelper.ts](../util/storageHelper.ts).
+  Флаг ставят **только три точки `sign_up`** в [util/auth.ts](../util/auth.ts)
   (email, Google и Apple с `is_new_user`), а отсутствие флага означает «не
   показывать». Первая редакция была устроена наоборот — от `onboarding_seen`,
   то есть от *отсутствия* ключа, — и это оказалось блокером релиза: по
@@ -255,7 +255,7 @@ deep-link на вид из шеринга работает для незарег
   приложение и вошёл в старый аккаунт. Он получал корнем стека «выберите
   страну → отметьте свой первый вид». Инверсия чинит это без бэкфилла: все
   существующие установки иммунны по построению.
-  Экран объявлен в [navigation/AppStack.tsx](navigation/AppStack.tsx) условно и
+  Экран объявлен в [navigation/AppStack.tsx](../navigation/AppStack.tsx) условно и
   **первым**, то есть при непройденном онбординге он и есть корень стека;
   `complete()`/`skip()` убирают его из навигатора, и стек падает на `Main` —
   тот же приём, которым `Navigation` переключает `AuthStack`/`AppStack`. Пока
@@ -268,7 +268,7 @@ deep-link на вид из шеринга работает для незарег
   стек на `[Main, target]` поверх онбординга, но флаг остался бы непогашенным,
   и на следующем холодном старте поток всплыл бы у человека, который уже вышел
   из воронки. Поэтому в ту же ветку
-  [Navigation.tsx](navigation/Navigation.tsx) добавлен
+  [Navigation.tsx](../navigation/Navigation.tsx) добавлен
   `clearOnboardingPending()`: гость, заведший аккаунт ради конкретной птицы,
   **уже** активирован.
 - **Онбординг не персистится** в `NAV_STATE`: `buildInitialState` всегда ставит
@@ -287,7 +287,7 @@ deep-link на вид из шеринга работает для незарег
 - **Шаг «первое наблюдение» не запирает при сбое сети.** Оба списка видов
   (плитка сообщества и поиск по стране) живут только в сети, а у нового
   аккаунта кэша ещё нет. Пока жив хоть один, шаг работоспособен; когда упали
-  оба, [OnboardingSpeciesStep](components/Onboarding/OnboardingSpeciesStep.tsx)
+  оба, [OnboardingSpeciesStep](../components/Onboarding/OnboardingSpeciesStep.tsx)
   сообщает об этом экрану через `onLoadError`, и вместо отсутствующей кнопки
   появляется «Готово» → `complete()`. Иначе единственным выходом оставалось бы
   «Пропустить», и отказ сети попадал бы в `onboarding_skipped` неотличимо от
@@ -300,7 +300,7 @@ deep-link на вид из шеринга работает для незарег
 (включая отдельный пункт «вход в существующий аккаунт — онбординга нет»):
 e2e онбординг не покрывается по той же причине, что и регистрация по почте —
 он живёт только на пути нового аккаунта. Компоненты шагов покрыты
-[components/Onboarding/__tests__/](components/Onboarding/__tests__/).
+[components/Onboarding/__tests__/](../components/Onboarding/__tests__/).
 
 ### 1.4 ASO (бесплатно, но требует времени) → [Notion #475](https://app.notion.com/p/40e55019342381a5a5f5c2ad65fa352e)
 
@@ -359,31 +359,31 @@ e2e онбординг не покрывается по той же причин
 
 Файлы. Бэк: `myapi/services/ebird_import.py`, `ObservationImportRequest`
 (миграция `0056`), `import_ebird_csv` в `myapi/tasks.py`,
-`ObservationImportViewSet`. Фронт: [screens/ImportScreen.tsx](screens/ImportScreen.tsx),
-[hooks/Profile/useImportObservations.ts](hooks/Profile/useImportObservations.ts)
-(структура — копия [useExportProfile](hooks/Profile/useExportProfile.ts)),
+`ObservationImportViewSet`. Фронт: [screens/ImportScreen.tsx](../screens/ImportScreen.tsx),
+[hooks/Profile/useImportObservations.ts](../hooks/Profile/useImportObservations.ts)
+(структура — копия [useExportProfile](../hooks/Profile/useExportProfile.ts)),
 точка входа — уже существовавший задизейбленный пункт в
-[screens/SettingsScreen.tsx](screens/SettingsScreen.tsx).
+[screens/SettingsScreen.tsx](../screens/SettingsScreen.tsx).
 События `import_started` / `import_finished{imported, unmatched}` закрывают
 последнюю дырку фазы 0.
 
 ### 2.2 Вытащить алерты о редких птицах на первый план
 
 Фича уже построена и полностью настраиваема
-([screens/AlertSettingsScreen.tsx](screens/AlertSettingsScreen.tsx)), но
+([screens/AlertSettingsScreen.tsx](../screens/AlertSettingsScreen.tsx)), но
 пользователь о ней не узнаёт. Это ровно то, за что в других приложениях платят.
 
 - Шаг онбординга «Включить алерты» с картой радиуса.
-- Карточка на главной ([screens/MainScreen.tsx](screens/MainScreen.tsx), рядом с
+- Карточка на главной ([screens/MainScreen.tsx](../screens/MainScreen.tsx), рядом с
   `RareNearby`): «Алерты выключены — включить», если `is_enabled === false`.
   **Формулировка — про пуши, а не про сам список.**
-  [components/Main/RareNearby.tsx](components/Main/RareNearby.tsx) не читает
+  [components/Main/RareNearby.tsx](../components/Main/RareNearby.tsx) не читает
   `is_enabled` вообще и показывается независимо от него — и это осознанно:
   «кто рядом» полезно и без уведомлений. Карточка «алерты выключены» рядом с
   работающим списком прочиталась бы как рассинхрон.
 - Разрешения на гео и пуши просить **здесь**, а не на старте: сейчас оба
-  системных диалога всплывают сразу после логина ([App.tsx:148](App.tsx#L148),
-  [hooks/usePushNotifications.ts:69](hooks/usePushNotifications.ts#L69)), без
+  системных диалога всплывают сразу после логина ([App.tsx:148](../App.tsx#L148),
+  [hooks/usePushNotifications.ts:69](../hooks/usePushNotifications.ts#L69)), без
   всякого повода — а opt-in кормит все retention-петли фазы 3.
 - Первый скриншот в сторе + первая строка описания.
 
@@ -398,9 +398,9 @@ e2e онбординг не покрывается по той же причин
 
 ## Фаза 3 (нед. 8-14) — Удержание → [Notion #102](https://app.notion.com/p/33c550193423806fbee0ff691e0c02b5) (достижения, стрики, дайджест, реактивация), соцпетля → [Notion #325](https://app.notion.com/p/37b5501934238067ad46edc1fa998f1e)
 
-1. **Достижения** — [screens/AchievementsScreen.tsx](screens/AchievementsScreen.tsx)
+1. **Достижения** — [screens/AchievementsScreen.tsx](../screens/AchievementsScreen.tsx)
    заглушка, при этом бэк уже умеет тип уведомления `achievement`, а
-   [hooks/usePushNotifications.ts:26](hooks/usePushNotifications.ts#L26) уже
+   [hooks/usePushNotifications.ts:26](../hooks/usePushNotifications.ts#L26) уже
    роутит push на этот экран с `highlightId`. Реализовать:
    - бэк: модель `Achievement`/`ProfileAchievement` + правила (первые 10/50/100/
      250/500 видов, 7 дней подряд, 5 стран, все виды семейства, ночная птица,
@@ -430,7 +430,7 @@ e2e онбординг не покрывается по той же причин
 
 1. **Шеринг-карточки** → [Notion #96](https://app.notion.com/p/33c550193423807fa607ef02fadc0a68). Плумбинг уже есть и работает: `util/taxonShareLink.ts`,
    кнопки «поделиться» на шести экранах каталога, разбор ссылок в
-   [linking.ts](linking.ts), и с 26.07 ссылка открывается в приложении **и у
+   [linking.ts](../linking.ts), и с 26.07 ссылка открывается в приложении **и у
    получателя без аккаунта** (см. 1.1). Осталась только картинка: бэк генерит
    OG-изображение (Django уже рендерит веб), приложение шерит
    `https://dibird.com/s/<token>`. Типы: лайфлист года, новый вид, достижение,
@@ -530,12 +530,12 @@ e2e онбординг не покрывается по той же причин
 **Промо не должно обещать несделанного (24.08).** При переписывании текстов
 всплыло, что два обещания в блоках приложением не выполняются:
 
-- **офлайн-карты.** Их нет: [MapL.tsx:139](components/Map/MapL.tsx#L139) без
+- **офлайн-карты.** Их нет: [MapL.tsx:139](../components/Map/MapL.tsx#L139) без
   сети вообще не монтирует карту, а тайлы берутся напрямую с публичного OSM.
   Это и есть повод для [OFFLINE_MAPS_PLAN.md](OFFLINE_MAPS_PLAN.md), который
   ровно с этого расхождения и начинается;
 - **голоса офлайн.** Записи стримятся с медиасервера или напрямую с Xeno-canto
-  ([TaxonSoundRow.tsx](components/Taxonomy/TaxonSoundRow.tsx)), никакого
+  ([TaxonSoundRow.tsx](../components/Taxonomy/TaxonSoundRow.tsx)), никакого
   скачивания и кэша файлов в приложении нет.
 
 Обещание, которое человек проверит в первый же выход в поле без связи, стоит
@@ -549,10 +549,10 @@ e2e онбординг не покрывается по той же причин
 **Третья находка — сломанные и отсутствующие переходы.**
 
 - **`/family/` и `/genus/` заявлены как App Links, но приложение их не роутит.**
-  `APP_LINK_PATHS` в [app.config.js:41](app.config.js#L41) и
+  `APP_LINK_PATHS` в [app.config.js:41](../app.config.js#L41) и
   `/.well-known/apple-app-site-association` включают оба пути, а
   `matchTaxonPath` при `segments.length === 1` разбирает только
-  `species`/`extinct`/`order` ([linking.ts:143](linking.ts#L143)). Проверено
+  `species`/`extinct`/`order` ([linking.ts:143](../linking.ts#L143)). Проверено
   прогоном: `family/`, `genus/`, `ru/family/`, `ru/genus/` → `undefined`.
   `family-list` и `genus-list` есть в `StaticSitemap`, то есть это
   индексируемые страницы: человек с приложением кликает ссылку, приложение
@@ -562,7 +562,7 @@ e2e онбординг не покрывается по той же причин
   уже generic по rank (`RANK_TITLE_KEY`/`RANK_EMPTY_KEY` содержат 3 и 4,
   `fetchTaxonList` кладёт rank в параметры), нужна только ветка в
   `matchTaxonPath`. *Сделано:* `GROUP_RANK_BY_PATH` в
-  [linking.ts:43](linking.ts#L43) закрывает и списки, и детали трёх рангов.
+  [linking.ts:43](../linking.ts#L43) закрывает и списки, и детали трёх рангов.
 - **Нет отложенного диплинка.** Человек на `/species/mandarin-duck/` жмёт бейдж
   → стор → установка → `Welcome`. Мандаринки нет; причина установки исчезает
   ровно в момент установки. Атрибуции нет вообще (в `package.json` только
@@ -691,7 +691,7 @@ source/campaign.
 **Шаг 1. Починить сломанное — сделано 22.08.**
 
 1. Ветка для `/family/` и `/genus/` в `matchTaxonPath` (`Taxonomy` с `rank: 3`
-   и `rank: 4`) + кейсы в [linking.deeplinks.test.ts](linking.deeplinks.test.ts).
+   и `rank: 4`) + кейсы в [linking.deeplinks.test.ts](../linking.deeplinks.test.ts).
 2. Кнопка «открыть в приложении» залогиненному в кабинете (сейчас `app_promo`
    с диплинком показывается только анониму).
 3. Убрать `dibird://` без фолбэка: таймер на стор с отменой по
@@ -942,10 +942,10 @@ Analytics видно, с какого блока пришли на карточ�
    и pre-prompt ещё не написаны — это JS, может уехать OTA поверх 26.11; стор-билда 26.11 не было — выходит в 26.12.0*) — запрос **в момент успеха**,
    не по расписанию: после получения достижения, после 3-го наблюдения, после
    первого сработавшего алерта. Условия: ≥ 3 сессии, нет крэша в этой сессии,
-   не чаще 1 раза в 120 дней (флаг в [util/storageHelper.ts](util/storageHelper.ts)).
+   не чаще 1 раза в 120 дней (флаг в [util/storageHelper.ts](../util/storageHelper.ts)).
 2. **Pre-prompt** «Нравится DiBird?»: «Да» → системный
    `requestReview()`; «Не очень» → `openSupportEmail()`
-   ([util/openSupportEmail.ts](util/openSupportEmail.ts) уже есть). Так
+   ([util/openSupportEmail.ts](../util/openSupportEmail.ts) уже есть). Так
    негатив уходит в почту, а не в стор.
 3. **Отвечать на все отзывы** в обеих консолях в течение 48 часов — это само по
    себе поднимает средний балл (люди правят оценки).
@@ -1043,7 +1043,7 @@ npm run e2e            # Maestro, iOS
 npm run e2e:android
 ```
 Новые экраны покрывать тестами по образцу
-[screens/__tests__/SpeciesDetailScreen.test.tsx](screens/__tests__/SpeciesDetailScreen.test.tsx)
+[screens/__tests__/SpeciesDetailScreen.test.tsx](../screens/__tests__/SpeciesDetailScreen.test.tsx)
 — в проекте каждый экран покрыт, новые не должны быть исключением.
 
 **Фаза 0:** Firebase DebugView — сценарий «чистая установка → регистрация →

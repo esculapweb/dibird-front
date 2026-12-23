@@ -8,6 +8,7 @@ import {
 } from "../../services/db/schema";
 import { ObservationItem, ObservationPhoto } from "../../types";
 import * as mutationQueue from "./mutationQueue";
+import { nextTempId } from "./shared";
 
 type PhotoRow = typeof observationPhotoTable.$inferSelect;
 type MutationRow = mutationQueue.MutationRow;
@@ -33,11 +34,6 @@ export interface PhotoDraft {
   // EXIF shooting date, ISO (see util/exifDate.ts); null when unknown.
   takenAt?: string | null;
 }
-
-let tempIdCounter = 0;
-// Same shape as observationRepository's nextTempId: negative, monotonic, and
-// unique within a session even when several photos are queued in one tick.
-const nextPhotoTempId = () => -(Date.now() * 1000 + (tempIdCounter++ % 1000));
 
 const makeClientRequestId = (): string =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -118,7 +114,7 @@ export const queueUploads = (observationId: number, drafts: PhotoDraft[]): void 
     const added: ObservationPhoto[] = [];
 
     drafts.forEach((draft, index) => {
-      const id = nextPhotoTempId();
+      const id = nextTempId();
       const sortOrder = draft.sortOrder ?? startOrder + index;
       const clientRequestId = makeClientRequestId();
 
@@ -192,7 +188,7 @@ export const queueDelete = (
         .run();
       deleteQueuedMutationsFor(photo.id, tx);
     } else {
-      const id = nextPhotoTempId();
+      const id = nextTempId();
 
       tx.insert(observationPhotoTable)
         .values({

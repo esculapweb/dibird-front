@@ -18,7 +18,7 @@ npm run test           # весь текущий jest-набор, включая
 `npm run check` (в CI разбит на `npm run typecheck` + `npm run lint`,
 чтобы в сводке прогона было видно упавший гейт) и `npm run test` (в CI —
 `npm run test:ci` = `jest --forceExit`, см. ниже почему) гоняются
-автоматически в GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+автоматически в GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml))
 на каждый pull request в master, на сам master и по кнопке
 (`workflow_dispatch` — ручной прогон с любой ветки); ручной прогон перед
 релизом остаётся дополнительной подстраховкой, а не единственной линией
@@ -1364,7 +1364,7 @@ iPhone на iOS 17+, Android 13+ и, если есть, Android 12. Террит
 - CI для e2e (`npm run e2e` / `npm run e2e:android` в GitHub Actions) —
   не сделано: нет CI-раннера с эмулятором/симулятором и собранным
   dev-client билдом. `npm run check` + `npm run test:ci` теперь гоняются
-  автоматически в [.github/workflows/ci.yml](.github/workflows/ci.yml) на
+  автоматически в [.github/workflows/ci.yml](../.github/workflows/ci.yml) на
   каждый PR в master и на сам master (см. раздел 1) — ручной прогон перед
   релизом остаётся дополнительной подстраховкой, а не единственной линией
   защиты.

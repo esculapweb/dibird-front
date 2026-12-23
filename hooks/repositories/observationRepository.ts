@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, or, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { mutationQueueTable, observationTable } from "../../services/db/schema";
-import { territoryDataFor, ownerFromProfile } from "./shared";
+import { territoryDataFor, ownerFromProfile, nextTempId } from "./shared";
 import * as observationPhotoRepository from "./observationPhotoRepository";
 import * as mutationQueue from "./mutationQueue";
 import {
@@ -48,9 +48,6 @@ export interface SynthesizeExtras {
   diaryDateTime?: string | null;
   diaryPrivate?: boolean | null;
 }
-
-let tempIdCounter = 0;
-const nextTempId = () => -(Date.now() * 1000 + (tempIdCounter++ % 1000));
 
 // Identifies one logical create attempt across every retry of it (the initial
 // live POST and every subsequent queued retry after a response-less failure

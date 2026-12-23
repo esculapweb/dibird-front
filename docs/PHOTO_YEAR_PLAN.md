@@ -97,7 +97,7 @@
 
 ## Клиент
 
-1. **EXIF до сжатия.** [ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx):
+1. **EXIF до сжатия.** [ObservationPhotoPicker.tsx](../components/Observation/ObservationPhotoPicker.tsx):
    `exif: true` у `launchImageLibraryAsync`, дата берётся до `manipulateAsync`.
    Утилита `util/exifDate.ts`: `DateTimeOriginal` (`"YYYY:MM:DD HH:MM:SS"`) +
    `OffsetTimeOriginal`, если есть. Сжатие по-прежнему срезает EXIF/GPS —
@@ -107,21 +107,21 @@
    проброс через `observationPhotoRepository.queueUploads` и
    `uploadObservationPhoto` (multipart-поле `taken_at`). Тип `ObservationPhoto`:
    `taken_at?`, `rating_status?`.
-3. **Экран `PhotoRating`** — по образцу [RatingScreen.tsx](screens/RatingScreen.tsx):
+3. **Экран `PhotoRating`** — по образцу [RatingScreen.tsx](../screens/RatingScreen.tsx):
    `ListScreen` + `RatingCard`, `fetchPhotoRating` через `fetchAbstract`, фильтры
    `territory` + `date` (дефолт `this_year`), сорт-кейс в
    `util/sortOptionsList.ts`. Тап по строке — коллекция пользователя.
 4. **Экран `PhotoCollection` `{ profileId }`**: шапка (N видов, место, фильтры),
-   сетка на `expo-image`, тап → [PhotoViewerModal.tsx](components/ui/PhotoViewerModal.tsx).
+   сетка на `expo-image`, тап → [PhotoViewerModal.tsx](../components/ui/PhotoViewerModal.tsx).
    У своего профиля — сегмент «Сняты / Видел, но не снял».
-5. **Точки входа**: плитка в [Sections.tsx](components/Main/Sections.tsx),
+5. **Точки входа**: плитка в [Sections.tsx](../components/Main/Sections.tsx),
    переключатель «Наблюдения | Фото» в шапке `RatingScreen`, «Моя фотоколлекция»
    из профиля/статистики.
 6. **Статус фото у автора** — метка на миниатюре в
-   [ObservationPhotos.tsx](components/Observation/ObservationPhotos.tsx), если
+   [ObservationPhotos.tsx](../components/Observation/ObservationPhotos.tsx), если
    `rating_status ≠ counted`.
 7. **Жалоба**: `wrong_species` в `REASONS_BY_TARGET.photo`
-   ([hooks/useModeration.tsx](hooks/useModeration.tsx)).
+   ([hooks/useModeration.tsx](../hooks/useModeration.tsx)).
 8. **Инвалидация** (`util/invalidationMap.ts`): `PhotoRating`, `PhotoCollection`,
    `PhotoCollectionMissing` — на изменения наблюдений и на загрузку/удаление
    фото в `services/sync/observationPhotoSync.ts`.

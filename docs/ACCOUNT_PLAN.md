@@ -17,7 +17,7 @@
 | Пункт сайта | URL | В приложении |
 |---|---|---|
 | My Dibird | `/my/` | ✅ Main |
-| My profile | `/my/profile/` | ✅ [ProfileScreen.tsx](screens/ProfileScreen.tsx) |
+| My profile | `/my/profile/` | ✅ [ProfileScreen.tsx](../screens/ProfileScreen.tsx) |
 | Attached accounts | `/accounts/3rdparty/` | ❌ |
 | Change email (список / добавить / удалить / сделать основным / переслать) | `/accounts/email/` | ❌ |
 | Change Password | `/accounts/password/change/` | ❌ |

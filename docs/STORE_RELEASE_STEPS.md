@@ -189,18 +189,18 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
    false`). Точная геолокация из фотографий не собирается: при
    перекодировке в JPEG EXIF отбрасывается, из него отдельно берётся только
    дата съёмки
-   ([ObservationPhotoPicker.tsx](components/Observation/ObservationPhotoPicker.tsx),
+   ([ObservationPhotoPicker.tsx](../components/Observation/ObservationPhotoPicker.tsx),
    `util/exifDate.ts`).
 2. **Age Rating — разово.** Переответить: пользовательский контент и обмен
    им теперь «да» (публичные фото в ленте, фоторейтинг). Рейтинг, скорее
    всего, поднимется — это ожидаемо.
 3. **Guideline 1.2 (UGC)** Apple проверяет впервые. Что есть:
    - согласие с правилами и zero tolerance —
-     [AuthAgreement.tsx](components/Auth/AuthAgreement.tsx) + §5–6 terms;
+     [AuthAgreement.tsx](../components/Auth/AuthAgreement.tsx) + §5–6 terms;
    - жалоба — меню «⋯» у наблюдения, профиля и полноэкранного фото
-     ([useModeration.tsx](hooks/useModeration.tsx)), плюс «не тот вид» у фото;
+     ([useModeration.tsx](../hooks/useModeration.tsx)), плюс «не тот вид» у фото;
    - блокировка — те же меню, снятие в
-     [BlockedUsersScreen.tsx](screens/BlockedUsersScreen.tsx);
+     [BlockedUsersScreen.tsx](../screens/BlockedUsersScreen.tsx);
    - реакция за 24 часа — §6 и §15 terms.
 
    **Слабое место — нет фильтрации при загрузке** (`MODERATION_PLAN.md` §3).
@@ -313,7 +313,7 @@ marketing-версии из `app.config.js`.
 ### Уведомление о выпуске (бэдж на колокольчике)
 
 Приложение само сообщает бэкенду, на каком выпуске оно работает
-([hooks/useAppUpdateNotifications.ts](hooks/useAppUpdateNotifications.ts)), а
+([hooks/useAppUpdateNotifications.ts](../hooks/useAppUpdateNotifications.ts)), а
 тот в ответ кладёт уведомление в ленту — **без пуша**, только бэдж. Молчание
 по умолчанию: пока в админке нет записи о выпуске, ничего не появляется, и
 багфиксные OTA доезжают незаметно.

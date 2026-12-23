@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, or, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { diaryTable, mutationQueueTable } from "../../services/db/schema";
-import { territoryDataFor, ownerFromProfile } from "./shared";
+import { territoryDataFor, ownerFromProfile, nextTempId } from "./shared";
 import * as observationRepository from "./observationRepository";
 import * as mutationQueue from "./mutationQueue";
 import {
@@ -35,9 +35,6 @@ export type DiaryMutationPayload =
 export interface SynthesizeExtras {
   placeData?: PlaceDropdownItem | null;
 }
-
-let tempIdCounter = 0;
-const nextTempId = () => -(Date.now() * 1000 + (tempIdCounter++ % 1000));
 
 // See observationRepository.ts's makeClientRequestId — same idempotency-key
 // purpose, kept as a separate id space per entity.
