@@ -32,11 +32,10 @@ const FilterChips = ({
   const styles = stylesFn(Colors);
   const effectiveTerritory =
     filters?.territory ?? extraFilters?.territory ?? null;
-  const { getFilterLabel } = useFilterLabels(
-    effectiveTerritory,
-    hints,
-    filters?.species ?? null,
-  );
+  const { getFilterLabel } = useFilterLabels(effectiveTerritory, hints, {
+    place: filters?.place ?? null,
+    species: filters?.species ?? null,
+  });
 
   // After the hooks, never before them: bailing out first made the number of
   // hooks depend on a prop, so a mounted chip row handed a null `filters`

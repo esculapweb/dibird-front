@@ -39,7 +39,7 @@ const dropdownCallByType = (type: string) =>
   mockDropdownQuery.mock.calls.find((c) => c[0].type === type)![0];
 
 it("enables the places/species dropdowns only once a territory is set", async () => {
-  await renderHook(() => useFilterLabels(null, {}, 3));
+  await renderHook(() => useFilterLabels(null, {}, { place: 9, species: 3 }));
   expect(dropdownCallByType("CountriesDropdown").enabled).toBe(true);
   expect(dropdownCallByType("PlacesDropdown").enabled).toBe(false);
   expect(dropdownCallByType("SpeciesDropdown").enabled).toBe(false);
@@ -48,7 +48,7 @@ it("enables the places/species dropdowns only once a territory is set", async ()
   mockDropdownQuery.mockImplementation(({ type }: { type: string }) => ({
     query: { data: queryDataByType[type] },
   }));
-  await renderHook(() => useFilterLabels(5, {}, 3));
+  await renderHook(() => useFilterLabels(5, {}, { place: 9, species: 3 }));
   expect(dropdownCallByType("PlacesDropdown").enabled).toBe(true);
   expect(dropdownCallByType("SpeciesDropdown").enabled).toBe(true);
 });
@@ -56,13 +56,14 @@ it("enables the places/species dropdowns only once a territory is set", async ()
 // Regression (docs/API_REQUEST_STORM_PLAN.md §2): the checklist has a
 // territory but no species filter, and this 2500-row list was refetched after
 // every save just to name a chip that wasn't there.
-it("does not load the species list without a species chip to name", async () => {
+it("does not load the place/species lists without a chip to name", async () => {
   await renderHook(() => useFilterLabels(5));
+  expect(dropdownCallByType("PlacesDropdown").enabled).toBe(false);
   expect(dropdownCallByType("SpeciesDropdown").enabled).toBe(false);
 });
 
 it("does not load the species list when the chip's name is already known", async () => {
-  await renderHook(() => useFilterLabels(5, { speciesName: "Robin" }, 3));
+  await renderHook(() => useFilterLabels(5, { speciesName: "Robin" }, { species: 3 }));
   expect(dropdownCallByType("SpeciesDropdown").enabled).toBe(false);
 });
 

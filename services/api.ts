@@ -8,6 +8,7 @@ import { notifyTokenUpdate } from "./authService";
 import { AppError } from "../types";
 import { loggedOutError, normalizeApiError, toUIError } from "./errors";
 import { isConnected } from "./sync/networkStatus";
+import { apiRoute, redactApiUrl } from "./apiRoute";
 
 let onUnauthorizedCallback: (() => void) | null = null;
 
@@ -113,13 +114,22 @@ export const createTranslatedError = (error: AxiosError): AppError => {
 
 const reportToSentry = (error: AxiosError): void => {
   const status = error.response?.status ?? 0;
-  const url = error.config?.url ?? "unknown";
+  // Ids stay (they help to find the record), credentials don't — see
+  // redactApiUrl. Everything below that reaches Sentry uses this `url`.
+  const url = redactApiUrl(error.config?.url ?? "unknown");
   const method = (error.config?.method ?? "GET").toUpperCase();
+  const route = apiRoute(error.config?.url);
+
+  // One Sentry issue per endpoint and outcome, not per call site — see
+  // services/apiRoute.ts. The same values go into tags so an issue list can be
+  // filtered by endpoint/status (they used to be set for 5xx only).
+  const grouping = (outcome: string) => ({
+    fingerprint: ["api", method, route, outcome],
+    tags: { api_url: route, http_method: method, http_status: status },
+  });
 
   if (status >= 500) {
-    Sentry.captureException(error, {
-      tags: { api_url: url, http_method: method, http_status: status },
-    });
+    Sentry.captureException(error, grouping(String(status)));
     return;
   }
 
@@ -142,13 +152,12 @@ const reportToSentry = (error: AxiosError): void => {
     }
 
     const isTimeout = error.code === "ECONNABORTED";
-    Sentry.captureMessage(
-      `API ${method} ${url} → ${isTimeout ? "timeout" : "network error"}`,
-      {
-        level: "warning",
-        extra: { url, method, errorCode: error.code },
-      },
-    );
+    const outcome = isTimeout ? "timeout" : "network error";
+    Sentry.captureMessage(`API ${method} ${url} → ${outcome}`, {
+      level: "warning",
+      ...grouping(outcome),
+      extra: { url, method, errorCode: error.code },
+    });
     return;
   }
 
@@ -161,6 +170,7 @@ const reportToSentry = (error: AxiosError): void => {
   if (status in warnStatuses) {
     Sentry.captureMessage(`API ${method} ${url} → ${status}`, {
       level: "warning",
+      ...grouping(String(status)),
       extra: {
         status,
         url,

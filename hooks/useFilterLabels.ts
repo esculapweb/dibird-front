@@ -16,9 +16,9 @@ interface FilterHints {
 export const useFilterLabels = (
   effectiveTerritory: number | null,
   hints: FilterHints = {},
-  // The species filter's value, if any: the only thing the species list is
-  // loaded for is naming that one chip.
-  speciesFilter: number | null = null,
+  // The place/species filters' values, if any: the only thing the place and
+  // species lists are loaded for is naming those chips.
+  chips: { place?: number | null; species?: number | null } = {},
 ) => {
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -32,12 +32,13 @@ export const useFilterLabels = (
     enabled: true,
   });
 
+  // Same reasoning as the species list below.
   const { query: placesQuery } = useDropdownQuery({
     type: "PlacesDropdown",
     queryFn: (sort) => fetchMyPlaces(effectiveTerritory, locationCoords, sort),
     params: [effectiveTerritory, roundCoords(locationCoords)],
     mapResult: true,
-    enabled: !!effectiveTerritory,
+    enabled: !!effectiveTerritory && chips.place != null,
   });
 
   // Up to 2500 rows (fetchSpecies' per_page) just to name one chip, so only
@@ -50,7 +51,7 @@ export const useFilterLabels = (
     queryFn: (sort) => fetchSpecies(effectiveTerritory, sort, undefined),
     params: [effectiveTerritory, language, null],
     mapResult: true,
-    enabled: !!effectiveTerritory && speciesFilter != null && !hints.speciesName,
+    enabled: !!effectiveTerritory && chips.species != null && !hints.speciesName,
   });
 
   const getFilterLabel = (

@@ -74,6 +74,22 @@ describe("serveFromCache", () => {
     });
   });
 
+  // Regression: all of these come from one captureMessage line, so Sentry's
+  // stack-based grouping put every source and reason into one issue
+  // (REACT-NATIVE-T).
+  it("groups by source, reason and status", () => {
+    serveFromCache([1], err({ status: 429 }), "fetchMyActivity");
+    serveFromCache([1], err({ status: 429 }), "fetchSpecies");
+    serveFromCache([1], err({ status: 500 }), "fetchSpecies");
+
+    const fingerprints = captureMessage.mock.calls.map((c) => c[1].fingerprint);
+    expect(fingerprints).toEqual([
+      ["cache-fallback", "fetchMyActivity", "client", "429"],
+      ["cache-fallback", "fetchSpecies", "client", "429"],
+      ["cache-fallback", "fetchSpecies", "server", "500"],
+    ]);
+  });
+
   it("flags a 4xx and a no-response-while-online read too", () => {
     serveFromCache(null, err({ status: 403 }), "fetchPage");
     serveFromCache(null, err({ isTimeout: true }), "fetchPage");

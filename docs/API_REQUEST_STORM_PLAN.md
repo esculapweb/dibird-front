@@ -182,6 +182,12 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
 - [x] → [Notion #512](https://app.notion.com/p/43f5501934238199820aede1ab4a0d6c) **СДЕЛАНО (23.12.2026)** `useFilterLabels` не грузит
   список видов без чипа «вид» или при известном имени — см. «Решение». Тесты —
   `hooks/__tests__/useFilterLabels.test.ts`, `FilterChips.test.tsx`.
+- [x] → [Notion #512](https://app.notion.com/p/43f5501934238199820aede1ab4a0d6c) **СДЕЛАНО (24.12.2026)** То же для списка мест
+  (`PlacesDropdown`) в `useFilterLabels`: грузится только при чипе «место».
+  В шторме он не участвовал (ключа нет в инвалидации наблюдений), но это тот же
+  лишний запрос ради подписи чипа на каждом экране с территорией. Выбранные
+  значения `FilterChips` теперь передаёт объектом `{ place, species }`. Цена
+  та же: при выборе места чип может долю секунды показывать «...».
 
 Не делаем сейчас (решение пользователя, без карточки):
 
@@ -196,11 +202,37 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
 
 ## Попутно (не задачи, решение за пользователем)
 
-- **Группировка в Sentry.** `reportToSentry` (`services/api.ts`) зовёт
-  `captureMessage` из одного места, Sentry группирует по стеку — все 4xx всех
-  эндпоинтов лежат в одном issue REACT-NATIVE-B. Можно задать `fingerprint`
-  `[method, url-шаблон, status]`. Теги `api_url`/`http_status` сейчас ставятся
-  только для 5xx — для 4xx фильтровать по ним нельзя.
+- **Группировка в Sentry** → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) **СДЕЛАНО (24.12.2026).** `reportToSentry`
+  (`services/api.ts`) звал `captureMessage` из одного места, Sentry группировал
+  по стеку — все 4xx всех эндпоинтов лежали в одном issue REACT-NATIVE-B. Теперь
+  у каждого события `fingerprint: ["api", method, route, outcome]`, где
+  `route` — путь без языкового префикса, query и id (`services/apiRoute.ts`:
+  числа и uuid → `:id`, слаги `/api/taxon/`, `/api/territory/`, `/api/page2/`,
+  `/myapi/push-token/` → плейсхолдер), `outcome` — статус, `timeout` или
+  `network error`. Те же `api_url` (= route), `http_method`, `http_status`
+  ставятся тегами для всех статусов, не только для 5xx. Тесты —
+  `services/__tests__/apiRoute.test.ts`, «grouping» в `api.test.ts`.
+  После выкатки старые REACT-NATIVE-B/D/J перестанут получать события, новые
+  придут отдельными issues по эндпоинтам. Новый templated-путь с текстовым
+  сегментом надо добавить в `SLUG_PREFIXES`, иначе каждый слаг станет своим
+  issue.
+- **Группировка «Cache fallback masked …»** → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) **СДЕЛАНО (24.12.2026).**
+  `serveFromCache` (`services/cacheFallback.ts`) тоже звал `captureMessage` из
+  одной строки — все источники и причины лежали в REACT-NATIVE-T. Теперь
+  `fingerprint: ["cache-fallback", source, fallback_reason, http_status]`;
+  `source` — имя читателя или постоянный URL из `fetchAbstract`, id в нём нет.
+  Тест — «groups by source, reason and status» в `cacheFallback.test.ts`.
+- **Push-токен в событиях Sentry** → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) **СДЕЛАНО (24.12.2026).**
+  `unregisterPushToken` шлёт `DELETE /myapi/push-token/<token>/`, и токен уходил
+  в Sentry дважды: в тексте и `extra.url` нашего предупреждения
+  (`reportToSentry`) и в автоматическом xhr/http-breadcrumb, который Sentry
+  пишет на каждый запрос и прикладывает к любому следующему событию.
+  `redactApiUrl` (`services/apiRoute.ts`) заменяет сегмент на `:token`; им
+  пользуются `reportToSentry` (весь `url`, что уходит в Sentry) и
+  `beforeBreadcrumb: scrubBreadcrumb` в `services/sentry.ts`. id в URL
+  оставлены: по ним находят запись. Тесты — `apiRoute.test.ts`,
+  `sentry.test.ts`, «never puts the push token into the event» в `api.test.ts`.
+  Новый путь с секретом в сегменте — добавить в `SECRET_SEGMENT`.
 - **Source maps не применяются**: Sentry пишет, что `main.jsbundle` не совпадает
   с загруженной картой по debug ID — позиции в стеке минифицированы.
 
@@ -212,3 +244,7 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
 - [ ] → [Notion #512](https://app.notion.com/p/43f5501934238199820aede1ab4a0d6c) В Sentry (REACT-NATIVE-B, REACT-NATIVE-T) у релиза с фиксом
   нет серий `→ 429`. Вручную: добавить 10–15 видов из чеклиста подряд — в
   breadcrumbs после каждого `POST /observation2/` один `GET /checklist2/`.
+- [ ] → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) В Sentry после выкатки: API-предупреждения и «Cache fallback
+  masked» приходят отдельными issues по эндпоинту/источнику; старые
+  REACT-NATIVE-B/D/J/T перестали получать события — закрыть их. Поиск по
+  `push-token` в событиях нового релиза не находит токенов.
