@@ -84,14 +84,29 @@ func recognize(
   if let model { request.customizedLanguageModel = model }
   return await withCheckedContinuation { continuation in
     var done = false
+    // Since macOS/iOS 18 a pause ends a segment: the result with speech
+    // metadata is that segment's final text, and the next one starts afresh,
+    // so the last isFinal holds only the last segment. Segments are collected
+    // the way expo-speech-recognition does it (speechDuration > 0 = final),
+    // and the app's hook joins them with ". " (joinTranscript).
+    var segments: [String] = []
     recognizer.recognitionTask(with: request) { result, error in
       if done { return }
-      if let result, result.isFinal {
-        done = true
-        continuation.resume(returning: result.bestTranscription.formattedString)
+      if let result {
+        let text = result.bestTranscription.formattedString
+        let segmentDone = (result.speechRecognitionMetadata?.speechDuration ?? 0) > 0
+        if result.isFinal || segmentDone, !text.isEmpty, segments.last != text {
+          segments.append(text)
+        }
+        if result.isFinal {
+          done = true
+          continuation.resume(returning: segments.joined(separator: ". "))
+        }
       } else if let error {
         done = true
-        continuation.resume(returning: "ERR \(error.localizedDescription)")
+        continuation.resume(
+          returning: segments.isEmpty
+            ? "ERR \(error.localizedDescription)" : segments.joined(separator: ". "))
       }
     }
   }

@@ -20,11 +20,12 @@ import {
 export interface VoiceRow {
   // Stable across edits, for list keys and edits by row.
   key: string;
-  // What the recognizer heard for this row, normalized.
+  // What the recognizer heard for this row, normalized. Not shown in the
+  // sheet (see rowsFromEntries).
   heard: string;
   // The species, once known: matched, or picked among the candidates.
   species: SpeciesDropdownItem | null;
-  // Options to pick from while `species` is null; empty when nothing matched.
+  // Options to pick from while `species` is null.
   candidates: SpeciesDropdownItem[];
   quantity: number | null;
 }
@@ -80,19 +81,48 @@ export const recognitionHints = (
   return [...hints];
 };
 
+// Which reading of one final result to match: the final text, or one of the
+// partial ones heard before it, whichever makes the most sure species. The
+// recognizer's final pass sometimes drops a word its partials had: "great
+// tit" shown, then "great" left a few seconds later, and a choice of every
+// "Great …" (iPhone, 2026-12-24). A tie keeps the final text, which mostly
+// corrects the partials ("алика" → "оляпка"); among partials the later wins.
+export const chooseReading = (
+  match: (phrase: string) => VoiceMatchEntry<SpeciesDropdownItem>[],
+  final: string,
+  drafts: readonly string[],
+): string => {
+  const sure = (text: string) => match(text).filter((e) => e.status === "matched").length;
+  let best = final;
+  let bestSure = sure(final);
+  for (let i = drafts.length - 1; i >= 0; i--) {
+    const count = sure(drafts[i]);
+    if (count > bestSure) {
+      best = drafts[i];
+      bestSure = count;
+    }
+  }
+  return best;
+};
+
 let lastKey = 0;
 const nextKey = (): string => `voice-${++lastKey}`;
 
+// Words that matched no species are left out: the sheet shows species, not
+// what the recognizer wrote ("ко мне жарко" for "Камнешарка" — user's
+// decision, 2026-12-24). A name lost this way is simply said again.
 export const rowsFromEntries = (
   entries: VoiceMatchEntry<SpeciesDropdownItem>[],
 ): VoiceRow[] =>
-  entries.map((entry) => ({
-    key: nextKey(),
-    heard: entry.heard,
-    species: entry.status === "matched" ? entry.item : null,
-    candidates: entry.status === "ambiguous" ? entry.candidates.map((c) => c.item) : [],
-    quantity: entry.quantity,
-  }));
+  entries
+    .filter((entry) => entry.status !== "none")
+    .map((entry) => ({
+      key: nextKey(),
+      heard: entry.heard,
+      species: entry.status === "matched" ? entry.item : null,
+      candidates: entry.status === "ambiguous" ? entry.candidates.map((c) => c.item) : [],
+      quantity: entry.quantity,
+    }));
 
 // Quantities of one species named twice. A row without a number adds nothing:
 // "зяблик, зяблик два" is two, "зяблик, зяблик" has no count (same rule as the
@@ -117,6 +147,24 @@ export const mergeRows = (rows: VoiceRow[], added: VoiceRow[]): VoiceRow[] => {
     }
   }
   return result;
+};
+
+// Numbers of the preview rows, going on from the rows (1-based), and the
+// count of species shown. A preview row of a species already in the rows
+// takes that row's number: mergeRows folds it in when the round ends.
+// Ambiguous rows never fold, as in mergeRows.
+export const numberPreview = (
+  rows: VoiceRow[],
+  preview: VoiceRow[],
+): { numbers: number[]; total: number } => {
+  let total = rows.length;
+  const numbers = preview.map((row) => {
+    const same = row.species
+      ? rows.findIndex((r) => r.species?.value === row.species?.value)
+      : -1;
+    return same >= 0 ? same + 1 : ++total;
+  });
+  return { numbers, total };
 };
 
 // The user picked a species for an ambiguous row. If that species already has
@@ -207,7 +255,7 @@ export type RowOutcome =
     }
   // Already in the diary and no quantity said: nothing to do.
   | { kind: "exists"; species: SpeciesDropdownItem }
-  // No species yet (a choice to make, or nothing matched): nothing to do.
+  // No species yet (a choice to make): nothing to do.
   | { kind: "unresolved" };
 
 export const rowOutcome = (

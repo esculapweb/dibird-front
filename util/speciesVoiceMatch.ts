@@ -83,6 +83,9 @@ const SOUND_MAX_EDITS = 0.35;
 const SOUND_MIN_PART = 0.6;
 // Weaker sound matches are noise: "сорока" offered for "ворона".
 const SOUND_MIN_SIM = 0.7;
+// English is stricter: its recognizer writes real words, and one of them two
+// edits from a name is mostly just a word ("weather" for "eater").
+const SOUND_MIN_SIM_EN = 0.75;
 // A short word one sound away is usually just another word ("летит" for
 // "лебедь"), so below SOUND_SHORT_CHARS a match must be closer than that, and
 // a part of a name only counts as its exact start: "тули" for "тулес" (the
@@ -94,6 +97,12 @@ const SOUND_SHORT_MIN_SIM = 0.82;
 // names share none, and a full comparison of each would make the live preview
 // lag on a country's list (2500 species).
 const SOUND_MIN_SHARED_PAIRS = 0.4;
+// One vowel heard for another costs half an edit in the sound pass: unstressed
+// vowels are what the recognizer gets wrong most ("марадона" for "мородунка",
+// field test 2026-12-24 — у heard as а, plus a dropped к). soundKey already
+// merges о/а and е/и/я/ы; this covers the vowels left (а, и, у).
+const SOUND_VOWEL_SWAP = 0.5;
+const SOUND_VOWELS = new Set(["а", "и", "у", "a", "e", "i", "o", "u"]);
 // Charged per species when a run of words is split (see segment), so that a
 // whole name heard with one garbled word ("северная бату шка") beats its sure
 // first word plus a guess for the rest.
@@ -114,6 +123,11 @@ const STOPWORDS = new Set([
   "птицы", "птиц", "много", "несколько", "стая", "стайка", "ээ", "эм",
   "the", "a", "an", "of", "about", "around", "approximately", "roughly",
   "some", "many", "several", "flock", "bird", "birds", "um", "uh", "x",
+  // Fillers of an English dictation: glued to a neighbour by the sound pass
+  // they make names ("there on" ~ "heron", "by road" ~ "broad"). None is a
+  // word of a species name.
+  "there", "here", "over", "on", "in", "by", "at", "now", "it", "is", "this",
+  "that", "just", "so", "okay", "ok",
 ]);
 
 type NumberWord =
@@ -236,7 +250,8 @@ const maxEdits = (length: number): number =>
 // `limit`: once every cell of a row exceeds it the distance can only grow, so
 // the comparison stops there and returns limit + 1. Keeps the sound pass over
 // a whole territory's names cheap: unrelated names are dropped in a few rows.
-const levenshtein = (a: string, b: string, limit = Infinity): number => {
+// `vowelSwap`: the cost of one vowel heard for another (see SOUND_VOWEL_SWAP).
+const levenshtein = (a: string, b: string, limit = Infinity, vowelSwap = 1): number => {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
@@ -245,7 +260,12 @@ const levenshtein = (a: string, b: string, limit = Infinity): number => {
       cur[j] = Math.min(
         prev[j] + 1,
         cur[j - 1] + 1,
-        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        prev[j - 1] +
+          (a[i - 1] === b[j - 1]
+            ? 0
+            : SOUND_VOWELS.has(a[i - 1]) && SOUND_VOWELS.has(b[j - 1])
+              ? vowelSwap
+              : 1),
       );
       if (cur[j] < rowMin) rowMin = cur[j];
     }
@@ -265,11 +285,33 @@ const SOUND_OF: Record<string, string> = {
   б: "п", в: "ф", г: "к", д: "т", ж: "ш", з: "с", щ: "ш", ц: "с",
   ь: "", ъ: "",
 };
-export const soundKey = (words: readonly string[]): string =>
+const russianSoundKey = (words: readonly string[]): string =>
   words
     .join("")
     .replace(/./g, (c) => SOUND_OF[c] ?? c)
     .replace(/(.)\1+/g, "$1");
+
+// The same for English, cruder still: every vowel is one ("dock" for "duck",
+// "craig" for "crake"), a silent final e goes, spellings of one sound merge
+// (ph/f, ck/c/q/k, z/s). An English recognizer writes real words, so what it
+// gets wrong is mostly the vowels and the gluing ("longtailed", "rednecked").
+// Field run on the English names of Belarus, 2026-12-24.
+const englishSoundKey = (words: readonly string[]): string =>
+  words
+    .map((word) => (word.length > 3 ? word.replace(/e$/, "") : word))
+    .join("")
+    .replace(/ph/g, "f")
+    .replace(/ck|[cq]/g, "k")
+    .replace(/x/g, "ks")
+    .replace(/z/g, "s")
+    .replace(/y/g, "i")
+    .replace(/(.)\1+/g, "$1");
+
+// The sound key in the rules of the words' script: Russian for Cyrillic,
+// English for Latin (Latin names fall under it too — harmless, and a
+// recognizer set to English spells them as English anyway).
+export const soundKey = (words: readonly string[]): string =>
+  /[а-я]/.test(words.join("")) ? russianSoundKey(words) : englishSoundKey(words);
 
 interface NameWord {
   surface: string;
@@ -398,11 +440,10 @@ export const createVoiceMatcher = <T>(
   const stems = [...byStem.keys()];
   const hasMagpie = names.some((name) => name.words.some((w) => w.surface === MAGPIE));
 
-  // Sound keys of every run of consecutive words of every Cyrillic name
+  // Sound keys of every run of consecutive words of every name
   // ("Белоглазый нырок" → белоглазый, нырок, белоглазыйнырок), each with its
-  // share of the whole name, for names heard only in part.
-  // Latin and English names keep to the word pass: the sound rules are
-  // Russian, and a recognizer set to Russian does not spell English.
+  // share of the whole name, for names heard only in part. Russian and
+  // English names each by their own rules (see soundKey).
   interface SoundTarget {
     itemIndex: number;
     key: string;
@@ -420,7 +461,9 @@ export const createVoiceMatcher = <T>(
     const seenKeys = new Set<string>();
     for (const name of names) {
       const surfaces = name.words.map((w) => w.surface);
-      if (!/[а-яё]/.test(surfaces.join(""))) continue;
+      // Mixed-script names (none expected) have no sound rules.
+      const text = surfaces.join("");
+      if (/[а-я]/.test(text) && /[a-z]/.test(text)) continue;
       const whole = soundKey(surfaces).length;
       for (let from = 0; from < surfaces.length; from++) {
         for (let to = from + 1; to <= surfaces.length; to++) {
@@ -441,17 +484,22 @@ export const createVoiceMatcher = <T>(
   }
 
   // How well a heard sound key sounds like a target key, 0 if not enough.
-  const soundSim = (heard: string, key: string): number => {
+  // `wholeName`: the key is a whole name, the only comparison where a vowel
+  // swap is cheaper (SOUND_VOWEL_SWAP) — against a single word of a longer
+  // name it makes everyday words sound like it ("не знаю" ~ "лесной").
+  const soundSim = (heard: string, key: string, wholeName: boolean): number => {
     const short = heard.length < SOUND_SHORT_CHARS;
     let sim = 0;
     const longest = Math.max(heard.length, key.length);
     const allowed = Math.floor(longest * SOUND_MAX_EDITS);
     if (Math.abs(heard.length - key.length) <= allowed) {
-      const distance = levenshtein(heard, key, allowed);
+      const distance = levenshtein(heard, key, allowed, wholeName ? SOUND_VOWEL_SWAP : 1);
       if (distance <= allowed) sim = 1 - distance / longest;
     }
     const part = heard.length / key.length;
-    if (part < 1 && part >= SOUND_MIN_PART) {
+    // Russian only: an English recognizer writes whole words, so a start or
+    // an end of a name heard is just another word ("field" in "fieldfare").
+    if (part < 1 && part >= SOUND_MIN_PART && /[а-я]/.test(heard)) {
       const partScale = COVERAGE_BASE + (1 - COVERAGE_BASE) * part;
       if (short) {
         if (key.startsWith(heard)) sim = Math.max(sim, partScale);
@@ -465,7 +513,12 @@ export const createVoiceMatcher = <T>(
         }
       }
     }
-    return sim >= (short ? SOUND_SHORT_MIN_SIM : SOUND_MIN_SIM) ? sim : 0;
+    const minSim = short
+      ? SOUND_SHORT_MIN_SIM
+      : /[а-я]/.test(heard)
+        ? SOUND_MIN_SIM
+        : SOUND_MIN_SIM_EN;
+    return sim >= minSim ? sim : 0;
   };
 
   // Item index → best sound score for a spoken sound key. Cached: the live
@@ -476,7 +529,7 @@ export const createVoiceMatcher = <T>(
     const cached = soundCache.get(heard);
     if (cached) return cached;
     const result = new Map<number, number>();
-    if (heard.length >= MIN_SOUND_CHARS && /[а-я]/.test(heard)) {
+    if (heard.length >= MIN_SOUND_CHARS && /[а-яa-z]/.test(heard)) {
       const pairs = pairsOf(heard);
       const needed = Math.max(2, Math.ceil(pairs.size * SOUND_MIN_SHARED_PAIRS));
       const shared = new Map<number, number>();
@@ -488,7 +541,7 @@ export const createVoiceMatcher = <T>(
       for (const [index, count] of shared) {
         if (count < needed) continue;
         const { itemIndex, key, share } = soundTargets[index];
-        const sim = soundSim(heard, key);
+        const sim = soundSim(heard, key, share === 1);
         if (!sim) continue;
         const score = SOUND_SIM * sim * (COVERAGE_BASE + (1 - COVERAGE_BASE) * share);
         if (score > (result.get(itemIndex) ?? 0)) result.set(itemIndex, score);
@@ -555,7 +608,17 @@ export const createVoiceMatcher = <T>(
   };
 
   // Species for a span of words, best first, each scored by its best name.
+  // Cached: segment scores the same spans again for each split it tries.
+  const spanCache = new Map<string, VoiceCandidate<T>[]>();
   const scoreSpan = (spoken: SpanWord[]): VoiceCandidate<T>[] => {
+    const cacheKey = spoken.map((w) => w.surface).join(" ");
+    const cached = spanCache.get(cacheKey);
+    if (cached) return cached;
+    const scored = scoreSpanUncached(spoken);
+    spanCache.set(cacheKey, scored);
+    return scored;
+  };
+  const scoreSpanUncached = (spoken: SpanWord[]): VoiceCandidate<T>[] => {
     const candidates = new Set<IndexedName>();
     for (const stem of similarStems(spoken[0].stem).keys()) {
       byStem.get(stem)?.forEach((name) => candidates.add(name));
@@ -579,6 +642,24 @@ export const createVoiceMatcher = <T>(
         Math.abs(b.score - a.score) > 1e-9 ? b.score - a.score : b.exact - a.exact,
       )
       .map(([itemIndex, { score }]) => ({ item: items[itemIndex], score }));
+  };
+
+  const isSure = ([top, second]: VoiceCandidate<T>[]): boolean =>
+    !!top && top.score >= MATCH_SCORE && (!second || top.score - second.score >= MATCH_MARGIN);
+
+  // A span whose best guess is also a sure match of a part of it: the rest is
+  // a word the recognizer glued on ("tiger bean goose", "osprey you" —
+  // English run on Belarus, 2026-12-24). The whole span is still the better
+  // split (more words covered), so without this a sure species would become
+  // a choice.
+  const sureWithin = (span: SpanWord[], item: T): boolean => {
+    for (let length = span.length - 1; length >= 1; length--) {
+      for (let from = 0; from + length <= span.length; from++) {
+        const part = scoreSpan(span.slice(from, from + length));
+        if (isSure(part) && part[0].item === item) return true;
+      }
+    }
+    return false;
   };
 
   type Piece =
@@ -614,9 +695,9 @@ export const createVoiceMatcher = <T>(
         const candidates = scoreSpan(span);
         if (!candidates.length) continue;
         const heard = span.map((w) => w.surface).join(" ");
-        const [top, second] = candidates;
+        const [top] = candidates;
         const entry: VoiceMatchEntry<T> =
-          top.score >= MATCH_SCORE && (!second || top.score - second.score >= MATCH_MARGIN)
+          isSure(candidates) || sureWithin(span, top.item)
             ? { status: "matched", item: top.item, score: top.score, heard, quantity: null }
             : {
                 status: "ambiguous",
@@ -639,8 +720,31 @@ export const createVoiceMatcher = <T>(
     entry.quantity = (entry.quantity ?? 0) + quantity;
   };
 
+  // One name cut in two by punctuation: the recognizer ends a result at a
+  // pause and adds its own commas, so "Лесная. Завирушка" comes from one name
+  // said with a breath in the middle (field test, 2026-12-24). The last entry
+  // of a fragment and the first of the next become one if their words,
+  // segmented together, are one sure species — "зяблик, зарянка" stays two.
+  // Not across separator words: "и", "ещё" are said on purpose.
+  const glue = (
+    a: VoiceMatchEntry<T>,
+    b: VoiceMatchEntry<T>,
+  ): Extract<VoiceMatchEntry<T>, { status: "matched" }> | null => {
+    const words: SpanWord[] = `${a.heard} ${b.heard}`
+      .split(" ")
+      .map((surface) => ({ kind: "word", surface, stem: stemWord(surface) }));
+    if (words.length > MAX_SPAN_WORDS) return null;
+    const joined = segment(words);
+    if (joined.length !== 1 || joined[0].status !== "matched") return null;
+    const quantity =
+      a.quantity === null && b.quantity === null ? null : (a.quantity ?? 0) + (b.quantity ?? 0);
+    return { ...joined[0], quantity };
+  };
+
   return (phrase: string) => {
     const result: VoiceMatchEntry<T>[] = [];
+    // `afterPunctuation`: the fragment follows a punctuation mark, not a
+    // separator word (see glue).
     const fragments = phrase
       .split(/[,.;:!?\n]+/)
       .flatMap((fragment) => {
@@ -650,11 +754,14 @@ export const createVoiceMatcher = <T>(
           if (SEPARATORS.has(word)) parts.push([]);
           else parts[parts.length - 1].push(word);
         }
-        return parts;
+        return parts.map((words, i) => ({ words, afterPunctuation: i === 0 }));
       })
-      .filter((words) => words.length > 0);
+      .filter(({ words }) => words.length > 0);
 
-    for (const words of fragments) {
+    // The last entry of the previous fragment, if the fragment ended in words
+    // (a number after it binds the two pieces to different things).
+    let tail: VoiceMatchEntry<T> | null = null;
+    for (const { words, afterPunctuation } of fragments) {
       const tokens = classifyWords(words, hasMagpie);
       if (!tokens.length) continue;
 
@@ -684,6 +791,7 @@ export const createVoiceMatcher = <T>(
         if (previous && previous.quantity === null) {
           pieces.forEach((p) => p.kind === "number" && addQuantity(previous, p.quantity));
         }
+        tail = null;
         continue;
       }
 
@@ -703,7 +811,16 @@ export const createVoiceMatcher = <T>(
         if (target) addQuantity(target.entry, piece.quantity);
       });
 
-      result.push(...entries);
+      const glued =
+        tail && afterPunctuation && tokens[0].kind === "word" ? glue(tail, entries[0]) : null;
+      if (glued) {
+        result[result.length - 1] = glued;
+        entries[0] = glued;
+        result.push(...entries.slice(1));
+      } else {
+        result.push(...entries);
+      }
+      tail = tokens[tokens.length - 1].kind === "word" ? entries[entries.length - 1] : null;
     }
 
     // A species named twice is one row with the quantities summed. Only

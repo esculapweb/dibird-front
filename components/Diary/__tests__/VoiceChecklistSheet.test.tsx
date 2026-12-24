@@ -45,22 +45,30 @@ const mockStop = jest.fn();
 const mockSpeech: { set: (patch: Record<string, unknown>) => void } = { set: () => {} };
 jest.mock("../../../hooks/useSpeechInput", () => {
   const { useState } = jest.requireActual("react");
+  // `transcript` in a patch is what is being heard (the partial result);
+  // `finals` and `drafts` are set directly where a test needs them.
   return {
     recognitionLocale: () => "ru-RU",
+    joinTranscript: (finals: string[], partial: string) =>
+      [...finals, partial].map((t) => t.trim()).filter(Boolean).join(". "),
     useSpeechInput: () => {
       const [state, setState] = useState({
         status: "idle",
         isListening: false,
         transcript: "",
+        finals: [] as string[],
+        drafts: [] as string[][],
         volume: 0,
       });
       mockSpeech.set = (patch) => setState((prev: object) => ({ ...prev, ...patch }));
       return {
         ...state,
+        partial: state.transcript,
         available: true,
         start: mockStart,
         stop: mockStop,
-        reset: () => setState((prev: object) => ({ ...prev, transcript: "" })),
+        reset: () =>
+          setState((prev: object) => ({ ...prev, transcript: "", finals: [], drafts: [] })),
       };
     },
   };
@@ -209,12 +217,49 @@ it("explains a species list that was never loaded instead of listening", async (
   expect(mockStart).not.toHaveBeenCalled();
 });
 
+it("numbers the rows and shows how many species, the preview included", async () => {
+  await renderSheet();
+  expect(screen.queryByTestId("voice-species-total")).toBeNull();
+  await say("зяблик, зарянка");
+  expect(screen.getByText("1.")).toBeTruthy();
+  expect(screen.getByText("2.")).toBeTruthy();
+  expect(screen.getByText('voice_species_total:{"count":2}')).toBeTruthy();
+
+  // A second round: the known species keeps its number, a new one goes on.
+  await act(async () =>
+    mockSpeech.set({ status: "listening", isListening: true, transcript: "зарянка, сорока" }),
+  );
+  expect(screen.getAllByText("2.")).toHaveLength(2);
+  expect(screen.getByText("3.")).toBeTruthy();
+  expect(screen.getByText('voice_species_total:{"count":3}')).toBeTruthy();
+});
+
+it("matches a final result by a partial one that found more species", async () => {
+  await renderSheet();
+  // The final pass dropped a word the partial result had ("great tit" →
+  // "great" on the iPhone, 2026-12-24).
+  await act(async () =>
+    mockSpeech.set({
+      status: "listening",
+      isListening: true,
+      finals: ["синица"],
+      drafts: [["большая", "большая синица"]],
+    }),
+  );
+  expect(screen.getByText("Большая синица")).toBeTruthy();
+  await act(async () => mockSpeech.set({ status: "idle", isListening: false }));
+  expect(screen.getByText("Большая синица")).toBeTruthy();
+  expect(screen.queryByText("voice_choose_species")).toBeNull();
+});
+
 it("shows a live preview while listening and a stop button", async () => {
   await renderSheet();
   await act(async () =>
     mockSpeech.set({ status: "listening", isListening: true, transcript: "три зяблика" }),
   );
   expect(screen.getByText("Зяблик  ×3")).toBeTruthy();
+  // Species only, never the recognizer's raw text.
+  expect(screen.queryByText("три зяблика")).toBeNull();
   await press(screen.getByTestId("voice-stop-button"));
   expect(mockStop).toHaveBeenCalled();
 });
@@ -307,11 +352,33 @@ it("counts a species added offline a moment ago as already in the diary", async 
   });
 });
 
+it("previews an ambiguous name by its candidates and the words heard", async () => {
+  await renderSheet();
+  await act(async () =>
+    mockSpeech.set({ status: "listening", isListening: true, transcript: "синица" }),
+  );
+  expect(
+    screen.getByText(
+      'voice_preview_choice:{"heard":"синица","candidates":"Большая синица / Длиннохвостая синица"}',
+    ),
+  ).toBeTruthy();
+});
+
+it("shows nothing for words that matched no species", async () => {
+  await renderSheet();
+  await say("летит над водой");
+  expect(screen.queryByTestId("voice-row-unresolved")).toBeNull();
+  expect(screen.queryByText(/летит над водой/)).toBeNull();
+  expect(screen.getByText("voice_listening_hint")).toBeTruthy();
+});
+
 it("lets the user pick the species of an ambiguous row", async () => {
   await renderSheet();
   await say("синица");
 
   expect(screen.getByText("voice_choose_species")).toBeTruthy();
+  // Why these candidates: the words they were found by.
+  expect(screen.getByText('voice_heard_as:{"heard":"синица"}')).toBeTruthy();
   expect(screen.getByText('voice_add_count:{"count":0}')).toBeTruthy();
   await press(screen.getByTestId("voice-row-candidate-3"));
   expect(screen.getByText("Длиннохвостая синица")).toBeTruthy();

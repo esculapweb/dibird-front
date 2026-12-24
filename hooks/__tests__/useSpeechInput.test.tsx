@@ -163,6 +163,19 @@ describe("useSpeechInput", () => {
     expect(hook.current.transcript).toBe("зяблик три. большая синица");
   });
 
+  it("keeps the partial results each final one came after", async () => {
+    const { result: hook } = await startListening();
+    await emit("result", result("great", false));
+    await emit("result", result("great tit", false));
+    await emit("result", result("great tit", false));
+    await emit("result", result("great", true));
+    await emit("result", result("coal tit", true));
+    expect(hook.current.finals).toEqual(["great", "coal tit"]);
+    expect(hook.current.drafts).toEqual([["great", "great tit"], []]);
+    await act(async () => hook.current.reset());
+    expect(hook.current.drafts).toEqual([]);
+  });
+
   it("returns to idle on end and stop asks the recognizer to finish", async () => {
     const { result: hook } = await startListening();
     await act(async () => hook.current.stop());

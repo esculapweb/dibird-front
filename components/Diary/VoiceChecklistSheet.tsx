@@ -13,9 +13,10 @@
  * before the system's microphone prompt.
  *
  * Rows of finished listening rounds are the editable state; what is being
- * heard right now is shown below them as a dimmed preview and joins them when
- * the round ends ("Stop", or the recognizer's own end of session). A second
- * round ("Say more") adds to the same rows.
+ * heard right now is shown below them as a dimmed preview of species (the
+ * recognizer's text only for a choice to make) and joins them when the round
+ * ends ("Stop", or the recognizer's own end of session). A second round ("Say
+ * more") adds to the same rows.
  */
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -28,7 +29,7 @@ import { useTheme, ThemeColors } from "../../store/theme-context";
 import { useFilters } from "../../store/filters-context";
 import { useLanguage } from "../../store/language-context";
 import { useDropdownQuery } from "../../hooks/useDropdownQuery";
-import { recognitionLocale, useSpeechInput } from "../../hooks/useSpeechInput";
+import { joinTranscript, recognitionLocale, useSpeechInput } from "../../hooks/useSpeechInput";
 import {
   isSpeechLanguageModelSupported,
   PreparedLanguageModel,
@@ -44,9 +45,11 @@ import { hasSeenVoiceIntro, markVoiceIntroSeen } from "../../util/storageHelper"
 import { createVoiceMatcher } from "../../util/speciesVoiceMatch";
 import {
   buildSavePlan,
+  chooseReading,
   chooseSpecies,
   existingBySpecies,
   mergeRows,
+  numberPreview,
   parseQuantityInput,
   recognitionHints,
   recognitionNames,
@@ -140,9 +143,28 @@ const VoiceChecklistSheet = ({
     diaryId,
   );
 
+  // What to match: each final result in its best reading (chooseReading),
+  // then the partial one. Chosen once per final result — every partial
+  // result re-renders, and trying each reading again would make the preview
+  // lag on a long dictation.
+  const readings = useMemo(() => new Map<string, string>(), [matcher]);
+  const transcript = useMemo(() => {
+    const chosen = speech.finals.map((final, i) => {
+      const drafts = speech.drafts[i] ?? [];
+      const key = [final, ...drafts].join("\n");
+      let reading = readings.get(key);
+      if (reading === undefined) {
+        reading = chooseReading(matcher, final, drafts);
+        readings.set(key, reading);
+      }
+      return reading;
+    });
+    return joinTranscript(chosen, speech.partial);
+  }, [matcher, readings, speech.finals, speech.drafts, speech.partial]);
+
   const preview = useMemo(
-    () => (speech.transcript ? rowsFromEntries(matcher(speech.transcript)) : []),
-    [matcher, speech.transcript],
+    () => (transcript ? rowsFromEntries(matcher(transcript)) : []),
+    [matcher, transcript],
   );
 
   // A round has ended: what it heard joins the rows.
@@ -154,8 +176,8 @@ const VoiceChecklistSheet = ({
     }
     if (!wasListening.current) return;
     wasListening.current = false;
-    if (speech.transcript) {
-      setRows((prev) => mergeRows(prev, rowsFromEntries(matcher(speech.transcript))));
+    if (transcript) {
+      setRows((prev) => mergeRows(prev, rowsFromEntries(matcher(transcript))));
     }
     speech.reset();
     // Curated: runs when listening stops; transcript and matcher are read as
@@ -286,9 +308,9 @@ const VoiceChecklistSheet = ({
     );
   };
 
-  const renderRow = (row: VoiceRow) => {
+  const renderRow = (row: VoiceRow, index: number) => {
     const outcome = rowOutcome(row, existing);
-    let icon: "checkmark" | "help" | "close" | "ellipse-outline" = "checkmark";
+    let icon: "checkmark" | "help" | "ellipse-outline" = "checkmark";
     let main: string;
     let detail: string | null = null;
     let quantity: ReactNode = null;
@@ -309,21 +331,20 @@ const VoiceChecklistSheet = ({
       main = outcome.species.label;
       detail = t("voice_exists");
       dimmed = true;
-    } else if (row.candidates.length) {
-      icon = "help";
-      main = `«${row.heard}»`;
-      detail = t("voice_choose_species");
-      quantity = renderQuantity(row, row.quantity, "×");
     } else {
-      icon = "close";
-      main = `«${row.heard}»`;
-      detail = t("voice_not_found");
-      dimmed = true;
+      // A choice to make: the candidates are the chips below, and the words
+      // heard say why they were offered (user's request, 2026-12-24) — the
+      // only place the recognizer's text is shown (see rowsFromEntries).
+      icon = "help";
+      main = t("voice_choose_species");
+      detail = t("voice_heard_as", { heard: row.heard });
+      quantity = renderQuantity(row, row.quantity, "×");
     }
 
     return (
       <View key={row.key} style={styles.row} testID={`voice-row-${outcome.kind}`}>
         <View style={styles.rowLine}>
+          <Text style={styles.rowNumber}>{index + 1}.</Text>
           <Ionicons
             name={icon}
             size={18}
@@ -364,14 +385,23 @@ const VoiceChecklistSheet = ({
     );
   };
 
-  const renderPreviewRow = (row: VoiceRow) => (
-    <View key={row.key} style={[styles.row, styles.previewRow]}>
-      <Text style={styles.rowMain} numberOfLines={1}>
-        {row.species?.label ?? `«${row.heard}»`}
+  const renderPreviewRow = (row: VoiceRow, index: number) => (
+    <View key={row.key} style={[styles.row, styles.previewRow, styles.rowLine]}>
+      <Text style={styles.rowNumber}>{previewNumbers.numbers[index]}.</Text>
+      <Text style={[styles.rowMain, styles.rowText]} numberOfLines={1}>
+        {row.species?.label ??
+          t("voice_preview_choice", {
+            heard: row.heard,
+            candidates: row.candidates.map((c) => c.label).join(" / "),
+          })}
         {row.quantity !== null ? `  ×${row.quantity}` : ""}
       </Text>
     </View>
   );
+
+  // While listening the preview counts too: the total is what the list will
+  // hold once the round ends.
+  const previewNumbers = numberPreview(rows, speech.isListening ? preview : []);
 
   const listMissing = !speciesQuery.isLoading && !species?.length;
   // Volume is -2..10, below 0 is silence: grow the dot with the voice.
@@ -463,9 +493,13 @@ const VoiceChecklistSheet = ({
             </Text>
           )}
 
-          {speech.isListening && (
-            <Text style={styles.hint}>
-              {speech.transcript || t("voice_listening_hint")}
+          {/* Only the hint, not the live transcript: what was heard shows as
+              the species of the preview rows below. */}
+          {speech.isListening && <Text style={styles.hint}>{t("voice_listening_hint")}</Text>}
+
+          {previewNumbers.total > 0 && (
+            <Text style={styles.total} testID="voice-species-total">
+              {t("voice_species_total", { count: previewNumbers.total })}
             </Text>
           )}
 
@@ -590,6 +624,18 @@ const stylesFn = (Colors: ThemeColors) =>
     },
     rowText: {
       flex: 1,
+    },
+    // Fixed width, so that names line up past 9.
+    rowNumber: {
+      minWidth: 24,
+      fontSize: 14,
+      color: Colors.textSecondary,
+      fontVariant: ["tabular-nums"],
+    },
+    total: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: Colors.textMain,
     },
     rowMain: {
       fontSize: 15,

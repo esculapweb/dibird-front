@@ -1,10 +1,12 @@
 import { createVoiceMatcher } from "../speciesVoiceMatch";
 import {
   buildSavePlan,
+  chooseReading,
   chooseSpecies,
   existingBySpecies,
   ExistingObservation,
   mergeRows,
+  numberPreview,
   parseQuantityInput,
   recognitionHints,
   recognitionNames,
@@ -40,14 +42,55 @@ const summary = (rows: VoiceRow[]) =>
 
 describe("rowsFromEntries", () => {
   it("turns matcher entries into rows with unique keys", () => {
-    const rows = hear("зяблик три, синица, кукушкин лён");
-    expect(summary(rows)).toEqual(["Зяблик×3", "?синица", "?кукушкин лен"]);
+    const rows = hear("зяблик три, синица, зарянка");
+    expect(summary(rows)).toEqual(["Зяблик×3", "?синица", "Зарянка"]);
     expect(rows[1].candidates.map((c) => c.label)).toEqual([
       "Большая синица",
       "Длиннохвостая синица",
     ]);
-    expect(rows[2].candidates).toEqual([]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(3);
+  });
+
+  it("leaves out words that matched no species", () => {
+    expect(summary(hear("зяблик три, кукушкин лён, зарянка"))).toEqual(["Зяблик×3", "Зарянка"]);
+    expect(hear("кукушкин лён")).toEqual([]);
+  });
+});
+
+describe("chooseReading", () => {
+  it("takes a partial result that found more species than the final one", () => {
+    expect(chooseReading(match, "синица", ["большая", "большая синица"])).toBe("большая синица");
+  });
+
+  it("keeps the final result on a tie: it mostly corrects the partials", () => {
+    expect(chooseReading(match, "зяблик", ["зяблик", "зябли"])).toBe("зяблик");
+    expect(chooseReading(match, "зарянка", ["заря", "зяблик"])).toBe("зарянка");
+    expect(chooseReading(match, "синица", [])).toBe("синица");
+  });
+
+  it("prefers the later of equally good partials", () => {
+    expect(chooseReading(match, "синица", ["зяблик", "зарянка"])).toBe("зарянка");
+  });
+});
+
+describe("numberPreview", () => {
+  it("goes on from the rows and counts the species", () => {
+    expect(numberPreview(hear("зяблик, зарянка"), hear("синица, большая синица"))).toEqual({
+      numbers: [3, 4],
+      total: 4,
+    });
+  });
+
+  it("gives a species already in the rows that row's number", () => {
+    expect(numberPreview(hear("зяблик, зарянка"), hear("зарянка два, большая синица"))).toEqual({
+      numbers: [2, 3],
+      total: 3,
+    });
+  });
+
+  it("counts an ambiguous row as its own, as mergeRows does", () => {
+    expect(numberPreview(hear("синица"), hear("синица"))).toEqual({ numbers: [2], total: 2 });
+    expect(numberPreview([], [])).toEqual({ numbers: [], total: 0 });
   });
 });
 

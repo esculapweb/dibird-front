@@ -321,6 +321,8 @@ describe("createVoiceMatcher: misheard names (sound pass)", () => {
     "Чеграва", "Тулес", "Сорока", "Ястребиная сова", "Ястребиная славка",
     "Хрустан", "Поручейник", "Хохлатый жаворонок", "Лесной жаворонок",
     "Лебедь-шипун", "Козодой", "Лесной конёк", "Зяблик", "Большая синица",
+    "Мородунка", "Бородатая неясыть", "Лесная завирушка", "Сибирская завирушка",
+    "Славка-завирушка",
   ].map((ru, i) => ({ value: i + 1, label: ru, name: `Latin ${i}`, name_en: null, name_ru: ru }));
   const hear = (phrase: string) =>
     summarize(
@@ -364,6 +366,8 @@ describe("createVoiceMatcher: misheard names (sound pass)", () => {
     ["хруста", "Хрустан"],
     ["поручений", "Поручейник"],
     ["хохла ты жаворонк", "Хохлатый жаворонок"],
+    // 2026-12-24: у heard as а and a dropped к; settled by SOUND_VOWEL_SWAP.
+    ["марадона", "Мородунка"],
   ])("«%s» is %s", (phrase, label) => {
     expect(hear(phrase)).toEqual([label]);
   });
@@ -379,6 +383,39 @@ describe("createVoiceMatcher: misheard names (sound pass)", () => {
     const rows = hear(phrase);
     expect(rows).toHaveLength(1);
     expect(rows[0].slice(1).split("|")).toContain(label);
+  });
+
+  it("finds the names of a phone dictation without commas (2026-12-24)", () => {
+    expect(hear("белоглазый рок ко мне жарко марадона")).toEqual([
+      "Белоглазый нырок",
+      "Камнешарка",
+      "Мородунка",
+    ]);
+  });
+
+  // The recognizer ends a result at a pause and punctuates on its own; the
+  // hook joins results with ". " (2026-12-24: "лесная завирушка" gave two rows).
+  it.each([
+    ["Лесная. Завирушка", ["Лесная завирушка"]],
+    ["Лесная, завирушка", ["Лесная завирушка"]],
+    ["Лесная. Завирушка три", ["Лесная завирушка×3"]],
+    ["три лесная. завирушка", ["Лесная завирушка×3"]],
+    ["Лесная. Завирушка. Зяблик", ["Лесная завирушка", "Зяблик"]],
+    ["Лесной. Конёк, зяблик", ["Лесной конёк", "Зяблик"]],
+  ])("glues «%s» across the punctuation", (phrase, expected) => {
+    expect(hear(phrase)).toEqual(expected);
+  });
+
+  it("does not glue species that are two names", () => {
+    expect(hear("зяблик, большая синица")).toEqual(["Зяблик", "Большая синица"]);
+    expect(hear("Сибирская завирушка, завирушка")).toEqual([
+      "Сибирская завирушка",
+      "?Лесная завирушка|Сибирская завирушка|Славка-завирушка",
+    ]);
+  });
+
+  it("does not glue across a separator word", () => {
+    expect(hear("лесная и завирушка")).toHaveLength(2);
   });
 
   it("keeps a quantity on a misheard name", () => {
@@ -397,5 +434,63 @@ describe("createVoiceMatcher: misheard names (sound pass)", () => {
       "Большая синица",
       "Домовый воробей",
     ]);
+  });
+});
+
+// English, from a run of the English names of Belarus through the
+// recognizer on the Mac (2026-12-24): it writes real words, but glues
+// hyphenated names ("longtailed") and gets the vowels wrong ("dock",
+// "grave"). The English sound pass (soundKey) finds the species behind them.
+describe("createVoiceMatcher: misheard English names (sound pass)", () => {
+  const belarus: Species[] = [
+    "Long-tailed Tit", "Long-tailed Duck", "Long-tailed Jaeger", "Red-necked Grebe",
+    "Red-necked Phalarope", "Little Grebe", "Horned Grebe", "Great Crested Grebe",
+    "Taiga Bean Goose", "Osprey", "Northern Wheatear",
+    "Northern Shoveler", "Common Goldeneye", "Common Eider", "Tufted Duck", "Wood Duck",
+    "Fieldfare", "Grey Heron", "Purple Heron", "Broad-billed Sandpiper", "Rook",
+    "Common Chaffinch", "Great Tit",
+  ].map((en, i) => ({ value: i + 1, label: en, name: `Latin ${i}`, name_en: en, name_ru: null }));
+  const hear = (phrase: string) =>
+    summarize(
+      createVoiceMatcher(belarus, (s) => [s.label, s.name, s.name_en], (s) => s.value)(phrase),
+    );
+
+  it.each([
+    ["longtailed tit", "Long-tailed Tit"],
+    ["longtailed dock", "Long-tailed Duck"],
+    ["longtailed jaeger", "Long-tailed Jaeger"],
+    ["rednecked phalarope", "Red-necked Phalarope"],
+    ["little grave", "Little Grebe"],
+    ["horned grave", "Horned Grebe"],
+    ["common golden eye", "Common Goldeneye"],
+    ["tufted dock", "Tufted Duck"],
+    // A word glued on: the sure part settles it (sureWithin).
+    ["tiger bean goose", "Taiga Bean Goose"],
+    ["osprey you", "Osprey"],
+  ])("«%s» is %s", (phrase, label) => {
+    expect(hear(phrase)).toEqual([label]);
+  });
+
+  it("finds a run of misheard names without commas", () => {
+    expect(hear("longtailed tit horned grave tufted dock common chaffinch")).toEqual([
+      "Long-tailed Tit",
+      "Horned Grebe",
+      "Tufted Duck",
+      "Common Chaffinch",
+    ]);
+  });
+
+  it("offers a name heard too far off as a choice", () => {
+    // "-ed" lost and two vowels wrong: 3.5 edits of 12, below the English bar.
+    expect(hear("redneck")).toEqual(["?Red-necked Grebe|Red-necked Phalarope"]);
+  });
+
+  it("does not turn ordinary words into species", () => {
+    // A start of a name is not enough in English ("field" in "fieldfare").
+    expect(hear("in the field")).toEqual(["✗field"]);
+    // Fillers do not glue into names ("there on" ~ "heron", "by road" ~ "broad").
+    expect(hear("over there on the hill")).toEqual(["✗hill"]);
+    expect(hear("hold on")).toEqual(["✗hold"]);
+    expect(hear("nice weather today")).toEqual(["✗nice weather today"]);
   });
 });

@@ -76,7 +76,7 @@ const speechError = (kind: SpeechErrorKind, message?: string): AppError =>
 
 // Final results are joined with a sentence break: a pause between them is a
 // boundary between species for the matcher, like a comma.
-const joinTranscript = (finals: readonly string[], partial: string): string =>
+export const joinTranscript = (finals: readonly string[], partial: string): string =>
   [...finals, partial].map((s) => s.trim()).filter(Boolean).join(". ");
 
 export interface StartSpeechOptions {
@@ -97,6 +97,11 @@ export const useSpeechInput = () => {
   const [status, setStatusState] = useState<SpeechInputStatus>("idle");
   const [finals, setFinals] = useState<string[]>([]);
   const [partial, setPartial] = useState("");
+  // The partial results each final one came after, one list per final: the
+  // final pass sometimes drops a word the partials had ("great tit" → "great",
+  // iPhone, 2026-12-24), so the caller may prefer one of them.
+  const [drafts, setDrafts] = useState<string[][]>([]);
+  const segmentDrafts = useRef<string[]>([]);
   const [volume, setVolume] = useState(0);
 
   const statusRef = useRef<SpeechInputStatus>("idle");
@@ -138,6 +143,8 @@ export const useSpeechInput = () => {
   const reset = useCallback(() => {
     setFinals([]);
     setPartial("");
+    setDrafts([]);
+    segmentDrafts.current = [];
   }, []);
 
   const start = useCallback(
@@ -221,9 +228,17 @@ export const useSpeechInput = () => {
     const transcript = event.results[0]?.transcript ?? "";
     if (transcript.trim()) heardAnything.current = true;
     if (event.isFinal) {
-      if (transcript.trim()) setFinals((prev) => [...prev, transcript]);
+      if (transcript.trim()) {
+        const segment = segmentDrafts.current;
+        setFinals((prev) => [...prev, transcript]);
+        setDrafts((prev) => [...prev, segment]);
+      }
+      segmentDrafts.current = [];
       setPartial("");
     } else {
+      const draft = transcript.trim();
+      const seen = segmentDrafts.current;
+      if (draft && seen[seen.length - 1] !== draft) segmentDrafts.current = [...seen, draft];
       setPartial(transcript);
     }
   });
@@ -273,6 +288,8 @@ export const useSpeechInput = () => {
     finals,
     // What is being recognized right now, replaced as recognition goes on.
     partial,
+    // The partial results before each final one, aligned with `finals`.
+    drafts,
     // Everything so far, ready for the matcher.
     transcript: joinTranscript(finals, partial),
     // -2..10, below 0 is silence (recognizer's scale).
