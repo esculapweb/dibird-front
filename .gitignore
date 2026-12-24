@@ -53,3 +53,6 @@ scripts/speech-lab/.build/
 /android
 
 .claude/
+# Local store screenshots (uploaded to the stores by hand) and the source bird photos used for them
+store-screenshots/
+Photos/

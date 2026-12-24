@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react-native";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { AppError } from "../types";
 import { isConnected } from "./sync/networkStatus";
@@ -116,6 +117,57 @@ export const cachedRead = async <T>(
     if (cached !== null) return serveFromCache(cached, e, source);
     throw e;
   }
+};
+
+/**
+ * cachedRead for a react-query queryFn whose query keeps its data for a long
+ * staleTime (the detail hooks: a day). When the answer came from the local
+ * copy rather than the server, the query is marked invalidated (without a
+ * refetch), so the next mount fetches again instead of treating the copy as
+ * fresh for the whole staleTime.
+ *
+ * Without this a fallback stuck for a day: the local copy carries whatever
+ * language it was last saved in, so opening a detail screen offline (or while
+ * the server was unreachable) after a language switch put the previous
+ * language's species and country names under the new language's key — and
+ * they stayed there online too, persisted across restarts, until staleTime ran
+ * out. isInvalidated is part of the persisted query state, so the mark
+ * survives a restart as well.
+ *
+ * The mark is set on the next macrotask: the fetch's own success dispatch,
+ * which lands after the queryFn's promise resolves, resets isInvalidated.
+ */
+export const cachedQueryRead = async <T>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  source: string,
+  readCache: () => T | null,
+  request: () => Promise<T>,
+  onRequestError?: (e: unknown) => void,
+): Promise<T> => {
+  let fromServer = false;
+  const result = await cachedRead(
+    source,
+    readCache,
+    async () => {
+      const response = await request();
+      fromServer = true;
+      return response;
+    },
+    onRequestError,
+  );
+
+  if (!fromServer) {
+    setTimeout(() => {
+      queryClient.invalidateQueries({
+        queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+    }, 0);
+  }
+
+  return result;
 };
 
 /**

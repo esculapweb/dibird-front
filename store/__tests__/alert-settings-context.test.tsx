@@ -43,6 +43,9 @@ jest.mock("../../services/errors", () => ({
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+jest.mock("../language-context", () => ({
+  useLanguage: jest.fn(() => ({ language: "en" })),
+}));
 
 import { AppState, Text } from "react-native";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
@@ -54,6 +57,7 @@ import {
 import { runAlertSettingsSync } from "../../services/sync/alertSettingsSync";
 import * as alertSettingsRepository from "../../hooks/repositories/alertSettingsRepository";
 import { logError, showError } from "../../services/errors";
+import { useLanguage } from "../language-context";
 
 const networkStatusMock = require("../../services/sync/networkStatus") as {
   __emitReconnect: () => void;
@@ -71,6 +75,7 @@ beforeEach(() => {
   (useLiveQuery as jest.Mock).mockReturnValue({ data: [], updatedAt: 0 });
   (alertSettingsRepository.rowToSettings as jest.Mock).mockReturnValue(null);
   (runAlertSettingsSync as jest.Mock).mockResolvedValue(undefined);
+  (useLanguage as jest.Mock).mockReturnValue({ language: "en" });
   networkStatusMock.__resetReconnectListeners();
   appStateListeners = [];
   jest.spyOn(AppState, "addEventListener").mockImplementation((_event, cb) => {
@@ -93,6 +98,40 @@ const renderProvider = () =>
       <></>
     </AlertSettingsProvider>,
   );
+
+it("re-pulls the settings when the interface language changes, not on mount", async () => {
+  // territory_data.name comes back localized: without a re-pull RareNearby
+  // kept the previous language's country name in its scope line.
+  const view = await renderProvider();
+  // Mount runs only the login refresh.
+  expect(runAlertSettingsSync).toHaveBeenCalledTimes(1);
+  (runAlertSettingsSync as jest.Mock).mockClear();
+
+  (useLanguage as jest.Mock).mockReturnValue({ language: "ru" });
+  await view.rerender(
+    <AlertSettingsProvider isAuthenticated isInitializing={false}>
+      <></>
+    </AlertSettingsProvider>,
+  );
+
+  expect(runAlertSettingsSync).toHaveBeenCalledTimes(1);
+});
+
+it("does not re-pull on a language change while logged out", async () => {
+  const view = await render(
+    <AlertSettingsProvider isAuthenticated={false} isInitializing={false}>
+      <></>
+    </AlertSettingsProvider>,
+  );
+  (useLanguage as jest.Mock).mockReturnValue({ language: "ru" });
+  await view.rerender(
+    <AlertSettingsProvider isAuthenticated={false} isInitializing={false}>
+      <></>
+    </AlertSettingsProvider>,
+  );
+
+  expect(runAlertSettingsSync).not.toHaveBeenCalled();
+});
 
 it("runs alert-settings sync on reconnect", async () => {
   await renderProvider();

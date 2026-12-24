@@ -11,11 +11,28 @@ export const isoToFlagEmoji = (isoCode: string | null): string => {
     .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
 };
 
+// The calendar date a date string carries, as a local-midnight Date for the
+// formatters below. The server sends date_time as a datetime in the profile's
+// timezone with the current time of day attached (a date-only "2026-12-24"
+// is stored as 2026-12-24T16:17:02-05:00 in America/New_York), and the date
+// the user picked is the part before the "T". Converting the instant to the
+// device's timezone instead moved it to the next day whenever the device is
+// ahead of the profile — 00:17 on Dec 25 in Moscow — so every diary and
+// observation date was off by one for a traveller, and the editor seeded
+// from it saved the shifted date back. Date objects are the device's own
+// "now"/picker values and stay as they are.
+const calendarDate = (value: string | Date): Date => {
+  if (value instanceof Date) return value;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return new Date(value);
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+};
+
 export const formatDate = (
   isoDate: string | Date | null | undefined,
 ): string => {
   if (!isoDate) return "";
-  const d = isoDate instanceof Date ? isoDate : new Date(isoDate);
+  const d = calendarDate(isoDate);
   return new Intl.DateTimeFormat(i18n.language, {
     year: "numeric",
     month: "numeric",
@@ -26,7 +43,7 @@ export const formatDate = (
 export const formatDateLong = (
   isoDate: string | Date | null | undefined,
 ): string => {
-  const date = isoDate ? new Date(isoDate) : null;
+  const date = isoDate ? calendarDate(isoDate) : null;
   return date
     ? date.toLocaleDateString(i18n.language, {
         day: "2-digit",
@@ -108,14 +125,7 @@ export const toDateOnly = (
   date: Date | string | null | undefined,
 ): string | null => {
   if (!date) return null;
-  const d =
-    date instanceof Date
-      ? date
-      : new Date(
-          typeof date === "string" && !date.includes("T")
-            ? date + "T00:00:00"
-            : date,
-        );
+  const d = calendarDate(date);
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -195,7 +205,7 @@ export const formatDateShort = (
 ): { d: string; y: string } | null => {
   if (!dateStr) return null;
 
-  const date = new Date(dateStr);
+  const date = calendarDate(dateStr);
   const d = new Intl.DateTimeFormat(i18n.language, {
     day: "numeric",
     month: "short",
@@ -209,7 +219,7 @@ export const formatDateShort = (
 
 export const formatMonthLabel = (isoStr: string | null | undefined): string => {
   if (!isoStr) return "";
-  const d = new Date(isoStr);
+  const d = calendarDate(isoStr);
   return d.toLocaleDateString(i18n.language, {
     month: "short",
     year: "numeric",
@@ -218,7 +228,7 @@ export const formatMonthLabel = (isoStr: string | null | undefined): string => {
 
 export const formatDayLabel = (isoStr: string | null | undefined): string => {
   if (!isoStr) return "";
-  const d = new Date(isoStr);
+  const d = calendarDate(isoStr);
   return d.toLocaleDateString(i18n.language, {
     day: "numeric",
     month: "short",

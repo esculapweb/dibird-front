@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,6 +22,7 @@ import { useFilters } from "../store/filters-context";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
+import { useContentWidth } from "../hooks/useContentWidth";
 import { track } from "../services/analytics";
 import { formatDateLong } from "../util/helpers";
 import {
@@ -57,7 +57,9 @@ const PhotoCollectionScreen = () => {
   const { language } = useLanguage();
   const { territory, date } = useFilters();
   const openSpecies = useOpenSpecies();
-  const { width } = useWindowDimensions();
+  // Layout caps the content at useContentWidth() on tablets; sizing tiles off
+  // the window width overflowed that cap and clipped the third column on iPad.
+  const width = useContentWidth();
 
   const profileId = route.params?.profileId;
   const isOwn = profileId == null;

@@ -7,7 +7,7 @@ import { useMutationWithTranslation } from "../useMutationWithTranslation";
 import { useProfile } from "../../store/profile-context";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
-import { cachedRead } from "../../services/cacheFallback";
+import { cachedQueryRead } from "../../services/cacheFallback";
 import {
   dataOfDeleted,
   forgetDeletedEntity,
@@ -114,7 +114,9 @@ export const useDiaryItem = (
         return Promise.resolve(local);
       }
 
-      return cachedRead(
+      return cachedQueryRead(
+        queryClient,
+        queryKey,
         "useOfflineDiary",
         () => diaryRepository.getDiary(id!) ?? null,
         async () => {

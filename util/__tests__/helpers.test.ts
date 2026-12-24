@@ -77,6 +77,15 @@ describe("toDateOnly", () => {
   it("formats a date-only string (no time component) as YYYY-MM-DD", () => {
     expect(toDateOnly("2024-01-15")).toBe("2024-01-15");
   });
+
+  it("keeps the calendar date of a server datetime instead of the device's", () => {
+    // The server attaches the current time of day in the profile's timezone
+    // to a date-only date_time. Jest runs in UTC, which here plays a device
+    // ahead of the profile: the instant is Dec 25 03:00 UTC, but the user
+    // picked Dec 24 — and the editor seeded from this saved Dec 25 back.
+    expect(toDateOnly("2026-12-24T22:00:00-05:00")).toBe("2026-12-24");
+    expect(toDateOnly("2026-12-24T00:30:00+03:00")).toBe("2026-12-24");
+  });
 });
 
 describe("cleanFilters", () => {
@@ -138,6 +147,17 @@ describe("date formatting (i18n.language dependent)", () => {
   it("formatDateLong formats a long-form date per language", () => {
     i18n.language = "en";
     expect(formatDateLong(FIXED_DATE)).toBe("January 15, 2024");
+  });
+
+  it("date formatters show the calendar date a server datetime carries", () => {
+    // Same off-by-one as in toDateOnly: diaries created in the evening of the
+    // profile's timezone were listed under the next day on a device ahead of it.
+    i18n.language = "en";
+    const evening = "2026-12-24T22:00:00-05:00";
+    expect(formatDateLong(evening)).toBe("December 24, 2026");
+    expect(formatDate(evening)).toBe("12/24/2026");
+    expect(formatDateShort(evening)).toEqual({ d: "Dec 24", y: "2026" });
+    expect(formatMonthLabel("2026-12-31T22:00:00-05:00")).toBe("Dec 2026");
   });
 
   it("formatDateLong returns an empty string for falsy input", () => {

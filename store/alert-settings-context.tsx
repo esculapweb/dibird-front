@@ -16,6 +16,7 @@ import { alertSettingsTable } from "../services/db/schema";
 import * as alertSettingsRepository from "../hooks/repositories/alertSettingsRepository";
 import * as alertSettingsSync from "../services/sync/alertSettingsSync";
 import { subscribeToReconnect } from "../services/sync/networkStatus";
+import { useLanguage } from "./language-context";
 import { showError, logError } from "../services/errors";
 import { AlertSettings, AlertSettingsPatch } from "../services/alertSettings";
 
@@ -103,6 +104,22 @@ export const AlertSettingsProvider = ({
     setInitialLoadAttempted(false);
     refresh();
   }, [isAuthenticated, isInitializing]);
+
+  // The mirror row keeps territory_data.name in the language of its last pull
+  // (the request's /<lang>/ prefix picks it), and nothing else re-pulls on a
+  // language switch — RareNearby kept showing the scope as "Canada" in the
+  // Russian UI until the next reconnect or return from background. The first
+  // run is the mount, which the login effect above already covers.
+  const { language } = useLanguage();
+  const languageMountedRef = useRef(false);
+  useEffect(() => {
+    if (!languageMountedRef.current) {
+      languageMountedRef.current = true;
+      return;
+    }
+    if (!isAuthenticated || isInitializing) return;
+    alertSettingsSync.runAlertSettingsSync();
+  }, [language]);
 
   const isAuthenticatedRef = useRef(isAuthenticated);
   useEffect(() => {
