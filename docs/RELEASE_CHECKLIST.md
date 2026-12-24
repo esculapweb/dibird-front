@@ -707,6 +707,14 @@ npm run e2e:android -- --reset .maestro/<flow>.yaml   # со сбросом со
   пишет его при падении Android-флоу. Разбор надо начинать отсюда: там
   причина (`[AUTH API ERROR] {"code": "TIMEOUT"}`), а Maestro показывает
   только симптом («шаг красный»).
+- **`.maestro/.logs/<flow>.crash.logcat`** — crash-буфер logcat (`logcat -b
+  crash`), `run.sh` пишет его рядом, только если во время упавшего флоу был
+  нативный краш, и печатает `Native crash: …`. Сигнал, abort message и верх
+  стека лежат только тут: фильтр основного лога их отрезает (теги `DEBUG` /
+  `libc`), и 24.12.2026 причину краша `list-filters` (JNI NULL в
+  `expo-modules-core`) пришлось доставать из `/data/tombstones` руками.
+  Буфер чистится тем же `logcat -c` перед флоу, так что дамп — только этого
+  флоу.
 - **`.mcp.json`** подключает `maestro mcp` — device-команды Maestro как
   MCP-инструменты, то есть иерархия/тап/ассерт без цикла «написать флоу →
   прогнать → упасть на селекторе». Процесс у него тот же
@@ -1408,6 +1416,43 @@ iPhone на iOS 17+, Android 13+ и, если есть, Android 12. Террит
 - **Push**: для iOS есть `xcrun simctl push <udid> com.dibird.app.dev
   payload.json` — доставляет APNs-payload без пуш-инфраструктуры. Не
   проверено, умеет ли Maestro тапнуть по баннеру уведомления на iOS.
+
+### Нативные краши Android на 26.12.0 (найдены e2e 24.12.2026) → [Notion #514](https://app.notion.com/p/440550193423814a9aecf697d0d7e485)
+
+Первый Android-батч на сборке `26.12.0` (установлена на AVD 23.12 в 17:35)
+дал за день шесть нативных крашей приложения — флоу тут ни при чём, они
+только оказались рядом. Ни одного из двух видов нет в Sentry за 90 дней, так
+что затронут ли прод — неизвестно. Причины достаются из
+`.maestro/.logs/<flow>.crash.logcat` (с 24.12.2026) или из
+`/data/tombstones` эмулятора (`adb shell ls -l /data/tombstones`).
+
+1. **`SIGSEGV` в Fabric** — 5 раз (13:35, 13:59, 14:07, 14:22, 14:26), а
+   также дважды 06.11.2026 (`tombstone_26`, `tombstone_27`). Поток `mqt_v_js`,
+   `SEGV_ACCERR`, верх стека: `facebook::react::MountingCoordinator::pullTransaction`
+   ← `FabricUIManagerBinding::schedulerDidFinishTransaction` ←
+   `ShadowTree::commit` ← `UIManager::completeSurface`. Каждый раз через 1–2 с
+   после `Running "main"`, то есть при монтировании первой поверхности.
+   Гипотеза, не проверенная: в logcat перед каждым стартом
+   `expo-development-client` получает интент `VIEW` дважды — от adb
+   (`common/connect.yaml`) и от самого приложения; если бандл
+   перезагружается, пока первая поверхность ещё монтируется, это
+   use-after-free, и тогда краш только dev-клиентский. Проверить: release-
+   сборка на том же AVD + несколько холодных стартов; если не воспроизводится —
+   искать в issues React Native 0.86 / expo-dev-client.
+2. **JNI abort в `expo-modules-core`** — 1 раз (12:37, `list-filters`, через
+   3 с после логина). `JNI DETECTED ERROR IN APPLICATION: field operation on
+   NULL object … in call to GetObjectField from NativeRunnable.run()`, стек:
+   `expo::MethodMetadata::callSync` → `expo::convertToJS` →
+   `expo::convertSharedObject` → `HybridClass<expo::JavaScriptObject>::cthis()`.
+   То есть синхронный метод какого-то Expo-модуля вернул SharedObject, чья
+   Java-половина уже собрана. За секунду до краша — предупреждение
+   `expo-location` (`LocationTaskOptions … reflection-based conversion`),
+   это зацепка, не доказательство. Какой модуль — по tombstone не видно
+   (JS-фреймы Hermes без символов).
+
+Флоу, которые на этом падают, при одиночном перезапуске зелёные
+(`list-filters` 24.12 — да), так что батч они роняют случайно: смотреть
+`*.crash.logcat`, прежде чем чинить флоу.
 
 ### Известные баги, найденные тестами, но сознательно не исправленные
 

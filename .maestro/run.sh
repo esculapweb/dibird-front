@@ -297,6 +297,25 @@ run_maestro() {
       | grep -E "ReactNativeJS|AndroidRuntime|ExpoModules|lmkd|(ActivityManager|ActivityTaskManager).*($APP_ID|exp\+dibird)" \
       > "$log" || true
     echo "App log: $log ($(wc -l < "$log" | tr -d ' ') lines)" >&2
+
+    # A native crash leaves only its stack frames in the filtered log above —
+    # the signal, the abort message and the top of the stack go to tombstoned
+    # under the `DEBUG` / `libc` tags, which the filter drops. On 2026-12-24
+    # list-filters died 3 s after login with nothing but `#06 javaThreadShell`
+    # to show for it, and the cause (a JNI NULL in expo-modules-core) came out
+    # of /data/tombstones by hand. The crash buffer holds exactly that, and the
+    # `logcat -c` above clears it too, so the dump is this flow's alone and
+    # needs no filter. Written only when there was a crash; a stale file from
+    # an earlier run of the same flow is removed so it can't be misread.
+    local crash=".maestro/.logs/$(basename "$flow" .yaml).crash.logcat"
+    rm -f "$crash"
+    adb -s "$TARGET" logcat -b crash -d 2>/dev/null \
+      | grep -v '^--------- beginning of' > "$crash" || true
+    if [ -s "$crash" ]; then
+      echo "Native crash: $crash ($(grep -cE 'Fatal signal|FATAL EXCEPTION' "$crash" | tr -d ' ') crash(es))" >&2
+    else
+      rm -f "$crash"
+    fi
   fi
 
   return $status

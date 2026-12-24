@@ -67,14 +67,15 @@ tags:
 
 # ---- CREATE Observation nested inside that (still unsynced) Diary ----
 # Local-first create lands on the (temp-id) detail screen even offline.
-# Creating a diary goes straight on to its first observation, with the
-# species list already open (DiaryDetailScreen's addObservation param).
-# ObservationEditor is pre-filled with this diary's id/territory —
-# payload.data.diary carries the diary's temp negative id at this point.
-- extendedWaitUntil:
-    visible:
-      id: "option-row-0"
-    timeout: 12000
+# Creating a diary goes on to its first observation with the species list
+# open — directly, or by hand where the diary offers dictation instead (see
+# common/fresh-diary-species-list.yaml). ObservationEditor is pre-filled with
+# this diary's id/territory — payload.data.diary carries the diary's temp
+# negative id at this point. Wide budget, same as offline-create-diary.yaml.
+- runFlow:
+    file: common/fresh-diary-species-list.yaml
+    env:
+      WAIT_MS: 25000
 - tapOn:
     id: "option-row-0"
 # The diary's species list is always multi-select: a tap only checks the

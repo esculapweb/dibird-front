@@ -87,16 +87,24 @@ tags:
       - tapOn:
           id: "diary-save-button"
 
-# Creating a diary goes straight on to its first observation, with the
-# species list already open (DiaryDetailScreen's addObservation param). Close
-# the list and step back to the diary — this flow is about the diary itself.
+# Where the app lands after a create depends on the device (Notion #291, see
+# common/fresh-diary-species-list.yaml): without on-device dictation it goes
+# straight on to the first observation with the species list open; with it,
+# it stays on the diary. This flow is about the diary itself, so in the first
+# case close the list and step back to the diary. One wait covers both
+# outcomes: `id` is a regex in Maestro.
 - extendedWaitUntil:
     visible:
-      id: "modal-close-button"
+      id: "modal-close-button|diary-voice-button"
     timeout: 25000
-- tapOn:
-    id: "modal-close-button"
-- back
+- runFlow:
+    when:
+      visible:
+        id: "modal-close-button"
+    commands:
+      - tapOn:
+          id: "modal-close-button"
+      - back
 
 # Local-first create lands on the (temp-id) detail screen even offline. The
 # generous budget is DiaryDetailScreen's, not the network's — it is a
