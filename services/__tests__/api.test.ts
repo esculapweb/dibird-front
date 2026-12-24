@@ -350,16 +350,15 @@ describe("response interceptor: Sentry reporting", () => {
       expect(new Set(fingerprints.map((f: string[]) => f.join("|"))).size).toBe(3);
     });
 
-    it("groups a no-response failure by route and kind", async () => {
+    // A bad connection is not a property of an endpoint: split by route, one
+    // flaky network became an issue per screen's request.
+    it("groups a no-response failure by kind only, keeping the route as a tag", async () => {
       (isConnected as jest.Mock).mockReturnValue(true);
       await expect(responseError(noResponseError())).rejects.toBeInstanceOf(Error);
 
-      expect(captureMessage.mock.calls[0][1].fingerprint).toEqual([
-        "api",
-        "GET",
-        "/myapi/stat2/",
-        "network error",
-      ]);
+      const [, context] = captureMessage.mock.calls[0];
+      expect(context.fingerprint).toEqual(["api", "network error"]);
+      expect(context.tags).toEqual({ api_url: "/myapi/stat2/", http_method: "GET", http_status: 0 });
     });
 
     it("never puts the push token into the event", async () => {

@@ -12,7 +12,6 @@ import {
   getAnalytics,
   setAnalyticsCollectionEnabled,
 } from "@react-native-firebase/analytics";
-import * as Updates from "expo-updates";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 
@@ -49,6 +48,7 @@ import { useSpeciesImagePrefetch } from "./hooks/useSpeciesImagePrefetch";
 import { useAppUpdateNotifications } from "./hooks/useAppUpdateNotifications";
 import { reportInstallReferrer } from "./services/installReferrer";
 import { incrementLaunchCount } from "./util/storageHelper";
+import { checkForOtaUpdate } from "./services/otaUpdate";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -101,22 +101,7 @@ const appInitPromise: Promise<void> = (async () => {
   void reportInstallReferrer();
   void incrementLaunchCount();
 
-  if (!__DEV__ && Updates.isEnabled) {
-    try {
-      const update = await Updates.checkForUpdateAsync();
-      if (update.isAvailable) {
-        await Updates.fetchUpdateAsync();
-      }
-    } catch (e) {
-      if (e instanceof Error && e.message.toLowerCase().includes("network")) {
-        return;
-      }
-      Sentry.captureException(e, {
-        tags: { context: "expo-updates" },
-        level: "warning",
-      });
-    }
-  }
+  await checkForOtaUpdate();
 })();
 
 const AuthConsumerWrapper = ({ children }: { children: ReactNode }) => {

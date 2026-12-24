@@ -298,6 +298,17 @@ export const LoginWithGoogle = async () => {
   } catch (e) {
     const error = e as AppError;
 
+    // A timeout, a lost connection or a 5xx of the backend call is the
+    // interceptor's to report (services/api.ts), which it already did — or
+    // deliberately skipped while offline. Capturing it here too put every such
+    // failure into Sentry twice, the second copy as a separate issue titled with
+    // the localized toast text ("Сервер долго отвечает", REACT-NATIVE-H). What
+    // remains — Google SDK errors, missing tokens, a refused 400/401 — has no
+    // other report.
+    if (error.isTimeout || error.isNetworkError || error.isServerError) {
+      throw error;
+    }
+
     Sentry.captureException(error, {
       tags: {
         auth_provider: "google",

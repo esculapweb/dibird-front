@@ -53,8 +53,13 @@ export const serveFromCache = <T>(value: T, e: unknown, source: string): T => {
       // Every one of these comes from this one line, so Sentry's stack-based
       // grouping put all sources and reasons into a single issue
       // (REACT-NATIVE-T). One issue per reader and what it masked instead —
-      // same idea as reportToSentry's fingerprint in services/api.ts.
-      fingerprint: ["cache-fallback", source, reason, String(status ?? 0)],
+      // same idea as reportToSentry's fingerprint in services/api.ts. And the
+      // same exception: "unreachable" is the connection, not the reader, so it
+      // groups as one issue for all sources (`source` stays a tag).
+      fingerprint:
+        reason === "unreachable"
+          ? ["cache-fallback", reason]
+          : ["cache-fallback", source, reason, String(status ?? 0)],
       tags: {
         degraded_read: "true",
         source,

@@ -273,6 +273,38 @@ describe("LoginWithGoogle", () => {
     );
   });
 
+  // Regression (REACT-NATIVE-H): the interceptor in services/api.ts already
+  // reports these, so a second event here only split one failure in two.
+  it.each([
+    ["a timeout", { isTimeout: true }],
+    ["a network error", { isNetworkError: true }],
+    ["a 5xx", { isServerError: true, status: 502 }],
+  ])("rethrows %s of the backend call without a second Sentry event", async (_name, flags) => {
+    (GoogleSignin.signIn as jest.Mock).mockResolvedValueOnce({ data: { idToken: "idt" } });
+    (GoogleSignin.getTokens as jest.Mock).mockResolvedValueOnce({ accessToken: "at" });
+    const apiError = Object.assign(new Error("Сервер долго отвечает"), { code: "X", ...flags });
+    apiPost.mockRejectedValueOnce(apiError);
+
+    await expect(LoginWithGoogle()).rejects.toBe(apiError);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("still reports a refused backend call the interceptor does not (400)", async () => {
+    (GoogleSignin.signIn as jest.Mock).mockResolvedValueOnce({ data: { idToken: "idt" } });
+    (GoogleSignin.getTokens as jest.Mock).mockResolvedValueOnce({ accessToken: "at" });
+    apiPost.mockRejectedValueOnce(
+      Object.assign(new Error("bad token"), { code: "VALIDATION", status: 400 }),
+    );
+
+    await expect(LoginWithGoogle()).rejects.toMatchObject({ message: "bad token" });
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tags: { auth_provider: "google" } }),
+    );
+  });
+
   it("clears local tokens before posting, saves the new tokens, and logs sign_up for a new user", async () => {
     (GoogleSignin.signIn as jest.Mock).mockResolvedValueOnce({ data: { idToken: "idt" } });
     (GoogleSignin.getTokens as jest.Mock).mockResolvedValueOnce({ accessToken: "at" });

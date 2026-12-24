@@ -123,8 +123,13 @@ const reportToSentry = (error: AxiosError): void => {
   // One Sentry issue per endpoint and outcome, not per call site — see
   // services/apiRoute.ts. The same values go into tags so an issue list can be
   // filtered by endpoint/status (they used to be set for 5xx only).
-  const grouping = (outcome: string) => ({
-    fingerprint: ["api", method, route, outcome],
+  // A failure with no response is the opposite, though: a timeout or a lost
+  // connection says nothing about the endpoint — it is whatever the app was
+  // fetching when the network went bad, and a split by route turned one bad
+  // connection into an issue per endpoint (~20 for a month of such warnings).
+  // Those group by outcome alone; the route is still in the tags.
+  const grouping = (outcome: string, byRoute = true) => ({
+    fingerprint: byRoute ? ["api", method, route, outcome] : ["api", outcome],
     tags: { api_url: route, http_method: method, http_status: status },
   });
 
@@ -155,7 +160,7 @@ const reportToSentry = (error: AxiosError): void => {
     const outcome = isTimeout ? "timeout" : "network error";
     Sentry.captureMessage(`API ${method} ${url} → ${outcome}`, {
       level: "warning",
-      ...grouping(outcome),
+      ...grouping(outcome, false),
       extra: { url, method, errorCode: error.code },
     });
     return;

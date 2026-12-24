@@ -90,6 +90,20 @@ describe("serveFromCache", () => {
     ]);
   });
 
+  // A bad connection is not a property of the reader: split by source, one
+  // flaky network became an issue per fetcher.
+  it("groups a no-response fallback by reason only, keeping the source as a tag", () => {
+    serveFromCache([1], err({ isTimeout: true }), "fetchUnreadCount");
+    serveFromCache([1], err({ isTimeout: true }), "fetchMyActivity");
+
+    const contexts = captureMessage.mock.calls.map((c) => c[1]);
+    expect(contexts.map((c) => c.fingerprint)).toEqual([
+      ["cache-fallback", "unreachable"],
+      ["cache-fallback", "unreachable"],
+    ]);
+    expect(contexts.map((c) => c.tags.source)).toEqual(["fetchUnreadCount", "fetchMyActivity"]);
+  });
+
   it("flags a 4xx and a no-response-while-online read too", () => {
     serveFromCache(null, err({ status: 403 }), "fetchPage");
     serveFromCache(null, err({ isTimeout: true }), "fetchPage");

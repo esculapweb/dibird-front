@@ -210,7 +210,12 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
   числа и uuid → `:id`, слаги `/api/taxon/`, `/api/territory/`, `/api/page2/`,
   `/myapi/push-token/` → плейсхолдер), `outcome` — статус, `timeout` или
   `network error`. Те же `api_url` (= route), `http_method`, `http_status`
-  ставятся тегами для всех статусов, не только для 5xx. Тесты —
+  ставятся тегами для всех статусов, не только для 5xx. Исключение — ответа
+  нет совсем (`timeout`, `network error`): `fingerprint: ["api", outcome]`,
+  без метода и маршрута. Плохая связь — свойство сети, а не эндпоинта: за
+  месяц до фикса ~60 таких предупреждений по ~20 эндпоинтам, и с разбивкой
+  по маршруту каждый стал бы своим issue (решение 24.12.2026). Маршрут
+  остаётся в теге `api_url`. Тесты —
   `services/__tests__/apiRoute.test.ts`, «grouping» в `api.test.ts`.
   После выкатки старые REACT-NATIVE-B/D/J перестанут получать события, новые
   придут отдельными issues по эндпоинтам. Новый templated-путь с текстовым
@@ -221,7 +226,10 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
   одной строки — все источники и причины лежали в REACT-NATIVE-T. Теперь
   `fingerprint: ["cache-fallback", source, fallback_reason, http_status]`;
   `source` — имя читателя или постоянный URL из `fetchAbstract`, id в нём нет.
-  Тест — «groups by source, reason and status» в `cacheFallback.test.ts`.
+  По той же причине, что у API, `unreachable` (сеть есть, ответа нет)
+  группируется без источника: `["cache-fallback", "unreachable"]`, `source`
+  остаётся тегом. Тесты — «groups by source, reason and status» и «groups a
+  no-response fallback by reason only…» в `cacheFallback.test.ts`.
 - **Push-токен в событиях Sentry** → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) **СДЕЛАНО (24.12.2026).**
   `unregisterPushToken` шлёт `DELETE /myapi/push-token/<token>/`, и токен уходил
   в Sentry дважды: в тексте и `extra.url` нашего предупреждения
@@ -233,8 +241,43 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
   оставлены: по ним находят запись. Тесты — `apiRoute.test.ts`,
   `sentry.test.ts`, «never puts the push token into the event» в `api.test.ts`.
   Новый путь с секретом в сегменте — добавить в `SECRET_SEGMENT`.
-- **Source maps не применяются**: Sentry пишет, что `main.jsbundle` не совпадает
-  с загруженной картой по debug ID — позиции в стеке минифицированы.
+- **Вход через Google: ошибка уходила в Sentry дважды** → [Notion #515](https://app.notion.com/p/440550193423816c9ad0e792f5aa9c7f) **СДЕЛАНО (24.12.2026).**
+  `LoginWithGoogle` (`util/auth.ts`) вызывал `captureException` на любую
+  ошибку, в том числе на таймаут, обрыв сети и 5xx `POST /auth/google/`,
+  которые уже отправил (или намеренно пропустил офлайн) интерцептор. Второе
+  событие попадало в отдельный issue с текстом тоста в заголовке — REACT-NATIVE-H
+  «Сервер долго отвечает», 16 событий с июня, в одном trace с
+  REACT-NATIVE-J. Теперь при `isTimeout` / `isNetworkError` / `isServerError`
+  ошибка только пробрасывается. Ошибки Google SDK, «missing tokens» и
+  400/401 (интерцептор их не отправляет) уходят как раньше. Тесты —
+  «rethrows … without a second Sentry event» и «still reports a refused
+  backend call…» в `util/__tests__/auth.test.ts`.
+- **Проверка OTA без сети** → [Notion #516](https://app.notion.com/p/440550193423810484f9c036c1de8d72) **СДЕЛАНО (24.12.2026).**
+  Проверка обновления при старте пропускала ошибку, только если в тексте
+  есть «network». Без сети expo-updates отвечает «Failed to check for
+  update» / «Failed to download new update», и офлайн-старт попадал в
+  Sentry (REACT-NATIVE-N, 22 события у 3 пользователей, `online: false`).
+  Проверка вынесена из IIFE в `App.tsx` в `services/otaUpdate.ts`
+  (`checkForOtaUpdate`), чтобы её можно было покрыть тестом. Перед отправкой
+  она ждёт реального показания NetInfo (`waitForNetworkState`) и молчит
+  офлайн. Тест — `services/__tests__/otaUpdate.test.ts`.
+- **Source maps — ложная тревога (проверено 24.12.2026).** Подсказка Sentry
+  «`main.jsbundle` / `index.android.bundle` doesn't match the source map found
+  by debug ID» висит на всех событиях, но карты применяются: кадры кода
+  приложения и библиотек символизированы, с исходными строками. Строки
+  `services/api.ts:96/157/202/279` из событий 26.08.0 (+19 Android, +22 iOS)
+  в точности совпадают с кодом `58e4941`. Не размечены только кадры пролога
+  бандла (`line 1, col < 9000`: `tryCallOne`, `tryCallTwo`, `spawn`, `step` —
+  полифилл Promise и регенератор), и подсказка срабатывает на них. Чинить
+  нечего. После релиза 26.12.0 проверить, что в событиях новой runtime кадры
+  `services/…` так же символизированы (`STORE_RELEASE_STEPS.md`, «Sentry:
+  sourcemaps и релиз под новую runtime»). Нюанс: `npm run update:*` с
+  `--upload-source-maps` грузит карты в EAS (Observe, `OBSERVE_PLAN.md`), а
+  в Sentry, насколько видно из скриптов, ничего не отправляет. Все
+  просмотренные события пришли со встроенного бандла (`is_embedded_launch:
+  true`), события с OTA-бандла не проверялись. Если у них кадры окажутся
+  минифицированными, карты OTA грузятся в Sentry отдельно:
+  `npx sentry-expo-upload-sourcemaps dist` после `eas update`.
 
 ## Проверка после выкатки
 
@@ -247,4 +290,9 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
 - [ ] → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) В Sentry после выкатки: API-предупреждения и «Cache fallback
   masked» приходят отдельными issues по эндпоинту/источнику; старые
   REACT-NATIVE-B/D/J/T перестали получать события — закрыть их. Поиск по
-  `push-token` в событиях нового релиза не находит токенов.
+  `push-token` в событиях нового релиза не находит токенов. Таймауты и обрывы
+  сети — одним issue на `timeout` и одним на `network error`, а не по
+  эндпоинтам; так же `Cache fallback masked no response` — одним issue.
+- [ ] → [Notion #515](https://app.notion.com/p/440550193423816c9ad0e792f5aa9c7f) / [Notion #516](https://app.notion.com/p/440550193423810484f9c036c1de8d72) В Sentry у релиза с фиксом нет новых событий
+  REACT-NATIVE-H и событий REACT-NATIVE-N с `online: false`; после этого
+  закрыть оба issue.
