@@ -18,8 +18,8 @@ const H_PAD = 16;
 // than a seventh tile in Sections: the tiles are a 3×2 grid, and a new feature
 // has to be seen, not found at the bottom. Same shape as CatalogCard.
 //
-// The query is the very one PhotoCollectionScreen runs (same key, same shared
-// filters), so opening the collection from here hits a warm cache. A failure
+// Same request and shared filters as PhotoCollectionScreen, but a cache entry
+// of its own: that screen keeps both of its lists in one paged query. A failure
 // is not shown: the card falls back to its teaser line, the feature is still
 // one tap away.
 const PhotoYearCard = () => {

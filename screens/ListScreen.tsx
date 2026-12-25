@@ -45,6 +45,7 @@ import {
   IconType,
   IconButtonConfig,
   EmptyStateProps,
+  ItemSection,
   FetchFunction,
   Coords,
   StatPaginatedResponse,
@@ -84,6 +85,23 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   locationAvailable?: boolean;
   onLocationUnavailable?: () => void;
   allowSort?: boolean;
+  // Sort options and saved sort under another name than the route's — see
+  // useSyncedFilters.
+  sortKey?: string;
+  // For a list that arrives whole: narrows, searches and sorts it on the
+  // device. Sort and search then stay out of the request and of the query key,
+  // so changing them is instant and works offline. Memoise it — a new function
+  // re-arranges the list.
+  arrangeItems?: (items: T[], sort: string | null, search: string) => T[];
+  // Splits the list into titled groups (ItemsList's getSection), which usually
+  // only makes sense under some of the sorts. Both this and what it returns
+  // should be stable functions.
+  sectionsForSort?: (
+    sort: string | null,
+  ) => ((item: T) => ItemSection | null) | undefined;
+  // Keep `noItems` for an empty list narrowed by filters too, instead of the
+  // generic "nothing found". A search with no matches still gets the latter.
+  noItemsWhenFiltered?: boolean;
   staleTime?: number;
   onOpenFilterModal?: (fn: () => void) => void;
   showHeaderBadge?: boolean;
@@ -140,6 +158,10 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   locationAvailable = true,
   onLocationUnavailable,
   allowSort = true,
+  sortKey,
+  arrangeItems,
+  sectionsForSort,
+  noItemsWhenFiltered = false,
   staleTime,
   onOpenFilterModal,
   showHeaderBadge = true,
@@ -191,6 +213,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     route,
     navigation,
     screenName,
+    sortKey,
     allowSort,
     allowedFilters,
   });
@@ -215,8 +238,8 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     screenName,
     fetchFunction: fetchDataWrapper,
     filters,
-    sort,
-    search: debouncedSearch,
+    sort: arrangeItems ? null : sort,
+    search: arrangeItems ? "" : debouncedSearch,
     tabsMode,
     extraFilters,
     locationCoords,
@@ -240,13 +263,23 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   const items = useMemo(() => {
     const rawItems = data?.pages.flatMap((page) => page.results) ?? [];
     const objects = new Set();
-    return rawItems.filter((item) => {
+    const uniqueItems = rawItems.filter((item) => {
       const id = resolvedGetItemId(item);
       if (objects.has(id)) return false;
       objects.add(id);
       return true;
     });
-  }, [data?.pages]);
+    return arrangeItems
+      ? arrangeItems(uniqueItems, sort, debouncedSearch)
+      : uniqueItems;
+    // sort/search only matter to arrangeItems; for every other list they
+    // arrive together with new pages anyway.
+  }, [
+    data?.pages,
+    arrangeItems,
+    arrangeItems && sort,
+    arrangeItems && debouncedSearch,
+  ]);
 
   // The pull-to-refresh spinner has to follow the pull, not the query.
   // `isRefetching` is true for *any* background fetch: a page of infinite
@@ -272,7 +305,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
   const emptyType =
     !isLoading && isEmpty
-      ? isSearchActive || hasActiveFilters
+      ? isSearchActive || (hasActiveFilters && !noItemsWhenFiltered)
         ? "filtered"
         : "initial"
       : undefined;
@@ -325,7 +358,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
       title: t("sort_by"),
       renderContent: (dismiss: () => void) => (
         <SortSheetContent
-          screen={screenName}
+          screen={sortKey ?? screenName}
           options={sortOptions}
           sort={sort}
           setSort={setSort}
@@ -395,16 +428,19 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     handleSortPress,
   ]);
 
+  // Keyed by what the header shows rather than by `data`: the title and the
+  // badge can change with no new data (a tab switch over a list that is
+  // already loaded), and used to keep the previous value then.
+  const headerTitle = title ?? t(route.name);
+  const headerBadge = badgeCount();
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => (
-        <HeaderTitleWithBadge
-          title={title ?? t(route.name)}
-          badgeCount={badgeCount()}
-        />
+        <HeaderTitleWithBadge title={headerTitle} badgeCount={headerBadge} />
       ),
     });
-  }, [navigation, data]);
+  }, [navigation, headerTitle, headerBadge]);
 
   // isError also fires when a load-more (page > 1) fetch fails while earlier
   // pages already loaded successfully — react-query keeps `data` populated
@@ -546,6 +582,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
           onRefresh={handlePullRefresh}
           isRefreshing={isPullRefreshing}
           numColumns={numColumns}
+          getSection={sectionsForSort?.(sort)}
         />
       )}
     </Layout>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
@@ -7,9 +7,7 @@ import { fetchPhotoRating } from "../util/fetches";
 import RatingCard from "../components/Rating/RatingCard";
 import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
 import { useProfile } from "../store/profile-context";
-import { useFilters } from "../store/filters-context";
 import { useRatingCompareSelection } from "../hooks/useRatingCompareSelection";
-import { photoRatingTitle } from "../util/photoRatingTitle";
 import { track } from "../services/analytics";
 import {
   AppStackNavigationProp,
@@ -27,14 +25,6 @@ const PhotoRatingScreen = () => {
   const navigation = useNavigation<AppStackNavigationProp>();
   const route = useRoute<AppStackRouteProp<"PhotoRating">>();
   const { profile } = useProfile();
-  const { date: sharedDate } = useFilters();
-  // The filters the list actually applies (a deep link can override the
-  // shared ones); until ListScreen reports them, the shared period.
-  const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
-  const title = photoRatingTitle(
-    currentFilters ? currentFilters.date : sharedDate,
-    t,
-  );
 
   useEffect(() => {
     track("photo_rating_viewed");
@@ -43,16 +33,42 @@ const PhotoRatingScreen = () => {
   // Two photographers side by side — RatingsCompare with kind "photos".
   const { selectedIds, toggle, bottomEl } = useRatingCompareSelection("photos");
 
+  const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
+
+  // The collection opens on the slice this list shows, so its count and place
+  // match the row that was tapped. Left to itself it would take the shared
+  // filters, and those differ when the rating came with its own — from the
+  // "you were overtaken" push (util/notificationRoute.ts).
+  const openCollection = useCallback(
+    (profileId?: number) => {
+      // Empty before the list has loaded its filters and after "reset"; the
+      // shared ones are right in both cases.
+      const hasOwnSlice = Object.keys(currentFilters ?? {}).length > 0;
+      navigation.navigate("PhotoCollection", {
+        ...(profileId != null ? { profileId } : {}),
+        ...(hasOwnSlice
+          ? {
+              filtersOverride: {
+                territory: currentFilters?.territory ?? null,
+                date: currentFilters?.date ?? null,
+              },
+            }
+          : {}),
+      });
+    },
+    [navigation, currentFilters],
+  );
+
   const headerRightBeginning = useMemo(
     () => [
       {
         condition: true,
         icon: "images-outline" as const,
-        onPress: () => navigation.navigate("PhotoCollection", {}),
+        onPress: () => openCollection(),
         testID: "photo-rating-my-collection",
       },
     ],
-    [navigation],
+    [openCollection],
   );
 
   const noItems = {
@@ -68,11 +84,10 @@ const PhotoRatingScreen = () => {
       isSelected={selectedIds.includes(item.profile_id)}
       onToggle={() => toggle(item.profile_id)}
       onPress={() =>
-        navigation.navigate(
-          "PhotoCollection",
-          // Own row → own collection, which also carries the "seen but not
-          // photographed" tab.
-          profile?.user === item.profile_id ? {} : { profileId: item.profile_id },
+        // Own row → own collection, which also carries the "seen but not
+        // photographed" tab.
+        openCollection(
+          profile?.user === item.profile_id ? undefined : item.profile_id,
         )
       }
     />
@@ -88,7 +103,8 @@ const PhotoRatingScreen = () => {
       renderItem={renderItem}
       getItemId={(item: RatingItem) => item.profile_id}
       noItems={noItems}
-      title={title}
+      // Fixed, like the ordinary rating's: the period is in the chip below.
+      title={t("photo_rating")}
       topEl={<RatingKindSwitch value="photos" />}
       headerRightBeginning={headerRightBeginning}
       bottomEl={bottomEl}

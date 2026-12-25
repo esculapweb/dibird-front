@@ -1,7 +1,8 @@
 import { DateFilter } from "../types";
 
-// Name of the photo rating for the period it shows (decision 2026-12-18,
-// PHOTO_YEAR_PLAN.md). The period filter is shared by every screen, so the
+// Name of the photo year card on the main screen for the period it shows
+// (decision 2026-12-18, PHOTO_YEAR_PLAN.md). The rating screen's own header is
+// always the neutral "Photo rating" (decision 2026-12-25). The period filter is shared by every screen, so the
 // rating is often "all time" — and then it is no "photo year". A single
 // calendar year (this one or a picked one) gets the year in the name, which
 // sells the feature; any other period gets the neutral name.

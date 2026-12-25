@@ -11,6 +11,7 @@ import "../services/i18n";
 import { registerPushToken, markNotificationsRead } from "../util/fetches";
 import { UNREAD_COUNT_KEY } from "../hooks/useUnreadCount";
 import { navigateFromNotification } from "../services/navigationRef";
+import { BottomSheet } from "../services/bottomSheet";
 import { routeNotification } from "../util/notificationRoute";
 import { downloadExportFromNotification } from "../util/exportDownload";
 import { setUserProps, track } from "../services/analytics";
@@ -46,6 +47,12 @@ const handleNotificationTap = (
     downloadExportFromNotification();
     return;
   }
+  // The tap pushes its screen on top of whatever is open, so a sheet opened by
+  // the screen underneath would stay floating over the new one: its owner is
+  // still in the stack, and the sheet's route watcher only closes it once the
+  // owner leaves. Same reason UniversalBottomSheet closes on an incoming link.
+  // hide() is a no-op when nothing is open.
+  BottomSheet.hide();
   // Shared with the in-app list so the two cannot lead to different screens —
   // see util/notificationRoute.
   routeNotification(raw, navigateFromNotification);

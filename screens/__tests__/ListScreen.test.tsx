@@ -603,3 +603,50 @@ describe("pull to refresh", () => {
     expect(control().refreshing).toBe(false);
   });
 });
+
+describe("a list arranged on the device", () => {
+  it("keeps sort and search out of the request and applies them itself", async () => {
+    mockFilters({ sort: "-name", debouncedSearch: "a", isSearchActive: true });
+    mockListQuery({
+      data: { pages: [page([{ id: 1, name: "Alpha" }, { id: 2, name: "Beta" }])] },
+    });
+    const arrangeItems = jest.fn((items: Item[]) => items.slice(1));
+    await render(<ListScreen {...defaultProps()} arrangeItems={arrangeItems} />);
+
+    expect(useList).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: null, search: "" }),
+    );
+    expect(arrangeItems).toHaveBeenCalledWith(expect.any(Array), "-name", "a");
+    expect(screen.getByText("Beta")).toBeOnTheScreen();
+    expect(screen.queryByText("Alpha")).toBeNull();
+  });
+});
+
+describe("noItemsWhenFiltered", () => {
+  it("shows the screen's own empty state under filters, but not for a search", async () => {
+    mockListQuery({ data: { pages: [page([])] } });
+    mockFilters({ hasActiveFilters: true });
+    await render(<ListScreen {...defaultProps()} noItemsWhenFiltered />);
+    expect(screen.getByText("no_items")).toBeOnTheScreen();
+
+    await screen.unmount();
+    mockFilters({ hasActiveFilters: true, isSearchActive: true });
+    await render(<ListScreen {...defaultProps()} noItemsWhenFiltered />);
+    expect(screen.getByText("nothing_found")).toBeOnTheScreen();
+  });
+});
+
+it("updates the header title without new data", async () => {
+  // Regression: the header was keyed by the data alone, so a title that
+  // changed over an already loaded list kept its previous text.
+  const lastTitle = () =>
+    (mockNavigation.setOptions as jest.Mock).mock.calls
+      .map(([options]) => options.headerTitle)
+      .filter(Boolean)
+      .at(-1)().props.title;
+  const props = defaultProps();
+  await render(<ListScreen {...props} />);
+  await screen.rerender(<ListScreen {...props} title="Another Title" />);
+
+  expect(lastTitle()).toBe("Another Title");
+});

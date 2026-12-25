@@ -13,8 +13,8 @@
 #    collection (no "Photo hidden" placeholder), and the "Not photographed"
 #    tab opens;
 #  - the overtaken notification opens the photo rating (routeNotification —
-#    the same path a tapped push takes) on a "Photo year <year>" slice with
-#    the rival in it;
+#    the same path a tapped push takes) on a one-year slice (the period
+#    chip) with the rival in it;
 #  - in the rival's collection a species photographed only in a private
 #    observation is a placeholder;
 #  - the "By observations | By photos" switch replaces the screen instead of
@@ -105,9 +105,14 @@ onFlowComplete:
 - tapOn: ".*(You were overtaken in the photo year|Вас обогнали в фотогоде).*"
 
 # filtersOverride: the home territory in that year, whatever the shared
-# filters are — hence a year in the title even if they are set to all time.
+# filters are — hence a year in the period chip even if they are set to all
+# time.
 - extendedWaitUntil:
-    visible: ".*Photo year \\d{4}.*"
+    visible: ".*Photo rating.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "edit-filter-date"
     timeout: 15000
 - scrollUntilVisible:
     element: ".*E2E Rival.*"
@@ -120,6 +125,9 @@ onFlowComplete:
     visible:
       id: "photo-collection-header"
     timeout: 15000
+# On the rating's own slice (the push's year), not the shared filters — those
+# read "This year" or no period at all (Notion #520).
+- assertVisible: ".*Year: \\d{4}.*"
 - scrollUntilVisible:
     element: ".*Photo hidden.*"
     direction: DOWN

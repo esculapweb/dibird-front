@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   View,
   StyleSheet,
   Text,
+  Pressable,
   FlatList,
   useWindowDimensions,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
 import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
 import {
   Gesture,
   GestureDetector,
@@ -23,6 +26,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import IconButton from "./IconButton";
+import { IconType } from "../../types";
 import { MODAL_SUPPORTED_ORIENTATIONS } from "../../constants/modalOrientations";
 
 const MAX_SCALE = 4;
@@ -31,6 +35,19 @@ const DOUBLE_TAP_SCALE = 2.5;
 export interface PhotoViewerItem {
   uri: string;
   credit?: string | null;
+}
+
+// A labelled button under the photo; gets the index of the photo on screen.
+export interface PhotoViewerAction {
+  label: string | ((index: number) => string);
+  icon: IconType;
+  onPress: (index: number) => void;
+  isVisible?: (index: number) => boolean;
+  // A spinner instead of the icon; presses are ignored meanwhile.
+  loading?: boolean;
+  // States a fact about the photo rather than offering something to do.
+  disabled?: boolean;
+  testID?: string;
 }
 
 interface ZoomableImageProps {
@@ -147,32 +164,41 @@ interface PhotoViewerModalProps {
   visible: boolean;
   photos: PhotoViewerItem[];
   initialIndex: number;
+  // Names the set of photos, for a caller that swaps it under an open viewer:
+  // a new name starts over at initialIndex.
+  photosKey?: string;
   onClose: () => void;
   // Actions on someone else's photo (reporting it). Passed only where the
   // photos belong to another user — the community card. Full screen is where
   // the content is actually looked at, so it is where the menu belongs; what
   // is in it is the caller's business.
   onMorePress?: (index: number) => void;
+  // Ways on from the photo (its species, its observation).
+  actions?: PhotoViewerAction[];
 }
 
 const PhotoViewerModal = ({
   visible,
   photos,
   initialIndex,
+  photosKey,
   onClose,
   onMorePress,
+  actions,
 }: PhotoViewerModalProps) => {
   const { width, height } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoomed, setZoomed] = useState(false);
   const listRef = useRef<FlatList<PhotoViewerItem>>(null);
 
-  useEffect(() => {
+  // Layout effect: when the photos are swapped under an open viewer, the index
+  // of the old set must not reach the screen over the new one ("6 / 2").
+  useLayoutEffect(() => {
     if (visible) {
       setCurrentIndex(initialIndex);
       setZoomed(false);
     }
-  }, [visible, initialIndex]);
+  }, [visible, initialIndex, photosKey]);
 
   // On rotation the pages are re-laid out at the new width, but the list keeps
   // its old contentOffset (index × the previous width), so it came to rest
@@ -200,6 +226,9 @@ const PhotoViewerModal = ({
   if (photos.length === 0) return null;
 
   const credit = photos[currentIndex]?.credit;
+  const visibleActions = (actions ?? []).filter(
+    ({ isVisible }) => !isVisible || isVisible(currentIndex),
+  );
 
   return (
     <Modal
@@ -235,6 +264,8 @@ const PhotoViewerModal = ({
         )}
 
         <FlatList
+          // The list reads initialScrollIndex only when it mounts.
+          key={photosKey}
           ref={listRef}
           testID="photo-viewer-list"
           data={photos}
@@ -270,13 +301,44 @@ const PhotoViewerModal = ({
           </View>
         )}
 
-        {!!credit && (
-          <View style={styles.creditWrap} pointerEvents="none">
-            <Text style={styles.creditText} numberOfLines={1}>
-              {credit}
-            </Text>
-          </View>
-        )}
+        {/* One column, so that the credit stays above the actions when they
+            wrap onto a second line on a narrow screen. */}
+        <View style={styles.footer} pointerEvents="box-none">
+          {!!credit && (
+            <View pointerEvents="none">
+              <Text style={styles.creditText} numberOfLines={1}>
+                {credit}
+              </Text>
+            </View>
+          )}
+
+          {visibleActions.length > 0 && (
+            <View style={styles.actions} pointerEvents="box-none">
+              {visibleActions.map((action) => (
+                <Pressable
+                  key={action.testID ?? action.icon}
+                  style={styles.action}
+                  onPress={() => action.onPress(currentIndex)}
+                  disabled={action.loading || action.disabled}
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: !!action.loading }}
+                  testID={action.testID}
+                >
+                  {action.loading ? (
+                    <ActivityIndicator size={18} color="#fff" />
+                  ) : (
+                    <Ionicons name={action.icon} size={18} color="#fff" />
+                  )}
+                  <Text style={styles.actionText}>
+                    {typeof action.label === "function"
+                      ? action.label(currentIndex)
+                      : action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -318,10 +380,33 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 12,
   },
-  creditWrap: {
+  footer: {
     position: "absolute",
     bottom: 40,
-    alignSelf: "center",
+    left: 16,
+    right: 16,
+    alignItems: "center",
+    gap: 18,
+  },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 12,
+  },
+  action: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  actionText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
   },
   creditText: {
     color: "rgba(255,255,255,0.85)",

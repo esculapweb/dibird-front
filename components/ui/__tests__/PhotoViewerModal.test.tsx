@@ -462,3 +462,74 @@ describe("the actions menu", () => {
     expect(onMorePress).toHaveBeenCalledWith(2);
   });
 });
+
+it("passes the current photo to its actions and hides the ones that do not apply", async () => {
+  const onPress = jest.fn();
+  await renderViewer({
+    actions: [
+      { label: "Species", icon: "leaf", onPress, testID: "go-species" },
+      {
+        label: "Observation",
+        icon: "eye",
+        onPress,
+        isVisible: (index) => index === 0,
+        testID: "go-observation",
+      },
+    ],
+  });
+  expect(screen.getByTestId("go-observation")).toBeOnTheScreen();
+
+  await scrollToPage(1);
+  expect(screen.queryByTestId("go-observation")).toBeNull();
+  await fireEvent.press(screen.getByTestId("go-species"));
+  expect(onPress).toHaveBeenCalledWith(1);
+});
+
+it("starts over when the photos are swapped under an open viewer", async () => {
+  const action = {
+    label: (index: number) => `All ${index}`,
+    icon: "images" as const,
+    onPress: jest.fn(),
+    testID: "all",
+  };
+  const { rerender } = await renderViewer({
+    photosKey: "collection",
+    actions: [action],
+  });
+  await scrollToPage(2);
+  expect(screen.getByText("All 2")).toBeOnTheScreen();
+
+  await rerender(
+    <PhotoViewerModal
+      visible
+      photos={PHOTOS.slice(0, 2)}
+      photosKey="11"
+      initialIndex={0}
+      onClose={mockOnClose}
+      actions={[{ ...action, loading: true }]}
+    />,
+  );
+
+  expect(screen.getByText("1 / 2")).toBeOnTheScreen();
+  // Loading: no second press.
+  await fireEvent.press(screen.getByTestId("all"));
+  expect(action.onPress).not.toHaveBeenCalled();
+});
+
+it("does not press a disabled action", async () => {
+  const onPress = jest.fn();
+  await render(
+    <PhotoViewerModal
+      visible
+      photos={PHOTOS}
+      initialIndex={0}
+      onClose={mockOnClose}
+      actions={[
+        { label: "Cover", icon: "star", testID: "fact", disabled: true, onPress },
+      ]}
+    />,
+  );
+
+  await fireEvent.press(screen.getByText("Cover"));
+  expect(onPress).not.toHaveBeenCalled();
+});

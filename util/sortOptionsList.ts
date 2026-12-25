@@ -110,6 +110,29 @@ export const sortOptionsList = (screen: string | undefined) => {
         { label: i18n.t("last_update_asc"), value: "last_update" },
       ];
 
+    // The two tabs of the photo collection. Sorted in the app
+    // (util/photoCollection.ts): both lists arrive whole.
+    case "PhotoCollection":
+      return [
+        { label: i18n.t("date_sort_desc"), value: "-date" },
+        { label: i18n.t("date_sort"), value: "date" },
+        { label: i18n.t("alphabetic"), value: "name" },
+        { label: i18n.t("alphabetic_desc"), value: "-name" },
+        { label: i18n.t("taxonomic"), value: "ioc_id" },
+        { label: i18n.t("taxonomic_desc"), value: "-ioc_id" },
+      ];
+    case "PhotoCollectionMissing":
+      return [
+        { label: i18n.t("observation_count_desc"), value: "-observations" },
+        { label: i18n.t("observation_count"), value: "observations" },
+        { label: i18n.t("date_sort_desc"), value: "-date" },
+        { label: i18n.t("date_sort"), value: "date" },
+        { label: i18n.t("alphabetic"), value: "name" },
+        { label: i18n.t("alphabetic_desc"), value: "-name" },
+        { label: i18n.t("taxonomic"), value: "ioc_id" },
+        { label: i18n.t("taxonomic_desc"), value: "-ioc_id" },
+      ];
+
     // The user's checklist laid out as a plain list ("Списком"). Sorted in
     // the app: the whole checklist arrives in one page, and the tree view it
     // switches from has no order of its own to keep — it is taxonomic by

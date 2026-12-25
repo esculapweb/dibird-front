@@ -1,47 +1,54 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 
-import Layout from "../components/ui/Layout";
+import ListScreen from "./ListScreen";
 import Tabs from "../components/ui/Tabs";
-import LoadingOverlay from "../components/ui/LoadingOverlay";
-import ErrorOverlay from "../components/Error/ErrorOverlay";
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
 import { Config } from "../constants/config";
-import { useFilters } from "../store/filters-context";
-import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
+import { useApiError } from "../hooks/useApiError";
+import { useMutationWithTranslation } from "../hooks/useMutationWithTranslation";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
-import { useContentWidth } from "../hooks/useContentWidth";
 import { track } from "../services/analytics";
 import { formatDateLong } from "../util/helpers";
 import {
+  arrangePhotoCollection,
+  photoCollectionSections,
+  photoSpeciesName,
+} from "../util/photoCollection";
+import {
+  fetchOnlyObservationOfSpecies,
   fetchPhotoCollection,
+  fetchPhotoCollectionFrames,
   fetchPhotoCollectionMissing,
+  setPhotoAsCover,
 } from "../util/fetches";
 import {
   AppStackNavigationProp,
   AppStackRouteProp,
+  Filters,
+  PaginatedResponse,
   PhotoCollectionItem,
+  PhotoCollectionPage,
+  PhotoCollectionRow,
+  PhotoCollectionTab,
   PhotoMissingItem,
   TabOption,
 } from "../types";
 
-type CollectionTab = "photographed" | "missing";
-
 const COLUMNS = 3;
-const GAP = 4;
-const H_PAD = 12;
+
+// Only what the endpoints filter by: ListScreen also carries the shared place
+// and species, which would split the offline cache for nothing.
+const collectionFilters = (filters: Filters | null) => ({
+  territory: filters?.territory ?? null,
+  date: filters?.date ?? null,
+});
 
 // Photo year: a profile's photographed species, one best frame each, plus —
 // on one's own collection — the species seen in the period but never
@@ -54,213 +61,464 @@ const PhotoCollectionScreen = () => {
   const styles = useMemo(() => stylesFn(Colors), [Colors]);
   const navigation = useNavigation<AppStackNavigationProp>();
   const route = useRoute<AppStackRouteProp<"PhotoCollection">>();
-  const { language } = useLanguage();
-  const { territory, date } = useFilters();
   const openSpecies = useOpenSpecies();
-  // Layout caps the content at useContentWidth() on tablets; sizing tiles off
-  // the window width overflowed that cap and clipped the third column on iPad.
-  const width = useContentWidth();
+  const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
 
   const profileId = route.params?.profileId;
   const isOwn = profileId == null;
-  const [tab, setTab] = useState<CollectionTab>("photographed");
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-
-  const filters = useMemo(() => ({ territory, date }), [territory, date]);
+  const [tab, setTab] = useState<PhotoCollectionTab>("photographed");
+  const [page, setPage] = useState<PhotoCollectionPage | null>(null);
+  const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
+  // The items outlive `visible`: PhotoViewerModal renders nothing without
+  // photos, and dropping them on close would cut its fade-out short.
+  const [viewer, setViewer] = useState<{
+    visible: boolean;
+    items: PhotoCollectionItem[];
+    index: number;
+    // The species whose frames are paged through; null — one best frame of
+    // every species on screen.
+    framesOf: number | null;
+    // Which of those frames is on the species' tile.
+    coverId: number | null;
+  }>({ visible: false, items: [], index: 0, framesOf: null, coverId: null });
+  const [framesLoading, setFramesLoading] = useState(false);
+  // Closing the viewer abandons the request: its answer must not reopen it.
+  const framesRequestRef = useRef(0);
+  const closeViewer = () => {
+    framesRequestRef.current += 1;
+    setFramesLoading(false);
+    setViewer((prev) => ({ ...prev, visible: false }));
+  };
 
   useEffect(() => {
     track("photo_collection_viewed", { own: isOwn });
   }, [isOwn]);
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      title: isOwn ? t("my_photo_collection") : t("photo_collection"),
-    });
-  }, [navigation, isOwn, t]);
+  // Both lists in one page: the server sends each of them whole, so the tab,
+  // the sort and the search only re-arrange what is already here, and both
+  // tabs know their count from the start.
+  const fetchPage = useCallback(
+    async (filters: Filters): Promise<PhotoCollectionPage> => {
+      const params = collectionFilters(filters);
+      const [collection, missing] = await Promise.all([
+        fetchPhotoCollection(profileId, params),
+        isOwn ? fetchPhotoCollectionMissing(params) : null,
+      ]);
+      const results: PhotoCollectionRow[] = [
+        ...collection.results.map((item) => ({
+          kind: "photographed" as const,
+          ...item,
+        })),
+        ...(missing?.results ?? []).map((item) => ({
+          kind: "missing" as const,
+          ...item,
+        })),
+      ];
 
-  // `language` is in both keys: species names come localized from the server
-  // (see the React Query rule in CLAUDE.md).
-  const collection = useQuery({
-    queryKey: ["PhotoCollection", profileId ?? "me", filters, language],
-    queryFn: () => fetchPhotoCollection(profileId, filters),
-  });
-
-  const missing = useQuery({
-    queryKey: ["PhotoCollectionMissing", filters, language],
-    queryFn: () => fetchPhotoCollectionMissing(filters),
-    enabled: isOwn && tab === "missing",
-  });
-
-  const items = collection.data?.results ?? [];
-  // The viewer pages through the frames that can actually be shown; a hidden
-  // tile (someone else's private observation) has nothing to open.
-  const viewable = items.filter((item) => item.photo);
-
-  const tileSize = (width - H_PAD * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
-
-  const tabOptions: TabOption<CollectionTab>[] = [
-    {
-      value: "photographed",
-      icon: "camera",
-      iconInactive: "camera-outline",
-      labelKey: t("photo_collection_tab_photographed"),
-      count: collection.data?.count,
+      return {
+        results,
+        pagination: {
+          count: results.length,
+          per_page: results.length,
+          current: 1,
+          final: 1,
+          next: null,
+          previous: null,
+        },
+        rank: collection.rank,
+        photographed_count: collection.count,
+        missing_count: missing?.count ?? null,
+      };
     },
-    {
-      value: "missing",
-      icon: "eye",
-      iconInactive: "eye-outline",
-      labelKey: t("photo_collection_tab_missing"),
-      count: missing.data?.count,
-    },
-  ];
-
-  const header = (
-    <View style={styles.header} testID="photo-collection-header">
-      <Text style={styles.headerCount}>
-        {t("photo_collection_species_count", {
-          count: collection.data?.count ?? 0,
-        })}
-      </Text>
-      {collection.data?.rank != null && (
-        <Text style={styles.headerRank}>
-          {t("photo_collection_rank", { rank: collection.data.rank })}
-        </Text>
-      )}
-    </View>
+    [profileId, isOwn],
   );
 
-  const renderTile = ({ item }: { item: PhotoCollectionItem }) => {
+  const handleFirstPage = useCallback(
+    (first: PaginatedResponse<PhotoCollectionRow>) =>
+      setPage(first as PhotoCollectionPage),
+    [],
+  );
+
+  // What is on screen, in its order, for the viewer to page through. The sort
+  // and the search live in ListScreen, so this is where the result passes by;
+  // it is only read on a tap.
+  const shownRef = useRef<PhotoCollectionRow[]>([]);
+  const arrangeItems = useCallback(
+    (rows: PhotoCollectionRow[], sort: string | null, search: string) => {
+      shownRef.current = arrangePhotoCollection(rows, tab, sort, search);
+      return shownRef.current;
+    },
+    [tab],
+  );
+
+  const openViewer = (item: PhotoCollectionItem) => {
+    // A hidden tile (someone else's private observation) has no frame to show.
+    const items = shownRef.current.filter(
+      (row): row is Extract<PhotoCollectionRow, { kind: "photographed" }> =>
+        row.kind === "photographed" && row.photo != null,
+    );
+    const index = items.findIndex(
+      (row) => row.species_data.id === item.species_data.id,
+    );
+    if (index >= 0)
+      setViewer({ visible: true, items, index, framesOf: null, coverId: null });
+  };
+
+  // Swaps the open viewer over to every counted frame of the species, starting
+  // from the one already on screen.
+  const openFrames = async (index: number) => {
+    const item = viewer.items[index];
+    if (!item) return;
+    const request = ++framesRequestRef.current;
+    setFramesLoading(true);
+    try {
+      const { results } = await fetchPhotoCollectionFrames(
+        item.species_data.id,
+        collectionFilters(currentFilters),
+      );
+      if (request !== framesRequestRef.current) return;
+      setFramesLoading(false);
+      // Nothing counted any more (deleted on another device): stay put.
+      if (results.length === 0) return;
+      const coverId = item.photo?.id ?? null;
+      setViewer({
+        visible: true,
+        items: results.map((frame) => ({ ...item, ...frame })),
+        // -1 when the tile is out of date and its frame no longer counts.
+        index: Math.max(
+          0,
+          results.findIndex((frame) => frame.photo.id === coverId),
+        ),
+        framesOf: item.species_data.id,
+        coverId,
+      });
+    } catch (error) {
+      if (request !== framesRequestRef.current) return;
+      // The toast lives in the root view, under the viewer's native modal.
+      closeViewer();
+      showErrorToast(error, "photoCollectionFrames");
+    }
+  };
+
+  const coverMutation = useMutationWithTranslation({
+    mutationFn: ({ photoId }: { photoId: number; speciesId: number }) =>
+      setPhotoAsCover(photoId),
+    onSuccess: (_data, { photoId, speciesId }) => {
+      // The viewer may be on another species by now.
+      setViewer((prev) =>
+        prev.framesOf === speciesId ? { ...prev, coverId: photoId } : prev,
+      );
+      // Every slice of the collection the frame is in, not only this one.
+      queryClient.invalidateQueries({ queryKey: ["PhotoCollection"] });
+    },
+    // The toast lives in the root view, under the viewer's native modal.
+    onError: closeViewer,
+  });
+
+  const makeCover = (index: number) => {
+    const item = viewer.items[index];
+    if (item?.photo)
+      coverMutation.mutate({
+        photoId: item.photo.id,
+        speciesId: item.species_data.id,
+      });
+  };
+  const isCover = (index: number) =>
+    viewer.items[index]?.photo?.id === viewer.coverId;
+
+  // Where a forgotten photo gets attached: the species' own observations on
+  // the slice this list shows, or the observation itself when it is the only
+  // one — a list of one row is a stop with nothing to choose.
+  const openObservations = async (item: PhotoMissingItem) => {
+    const slice = collectionFilters(currentFilters);
+    if (item.observations_count === 1) {
+      const observation = await fetchOnlyObservationOfSpecies(
+        slice,
+        item.species_data.id,
+      );
+      if (observation) {
+        navigation.navigate("ObservationDetail", {
+          observationId: observation.id,
+          initialObservation: observation,
+        });
+        return;
+      }
+    }
+    navigation.navigate("Observations", {
+      filtersOverride: {
+        ...slice,
+        place: null,
+        species: item.species_data.id,
+        speciesName: photoSpeciesName(item.species_data),
+      },
+    });
+  };
+
+  const renderTile = (item: PhotoCollectionItem) => {
     const uri = item.photo?.thumbnail
       ? `${Config.mediaUrl}/${item.photo.thumbnail}`
       : null;
+    const openItsSpecies = () =>
+      openSpecies(item.species_data.segment, "photo_collection");
 
     return (
       <Pressable
         testID={`photo-collection-tile-${item.species_data.id}`}
-        style={[styles.tile, { width: tileSize, height: tileSize }]}
-        onPress={() => {
-          const position = viewable.indexOf(item);
-          if (position >= 0) setViewerIndex(position);
-        }}
-        onLongPress={() =>
-          item.species_data.segment &&
-          openSpecies(item.species_data.segment, "photo_collection")
-        }
+        style={styles.tile}
+        onPress={() => (item.photo ? openViewer(item) : openItsSpecies())}
+        onLongPress={openItsSpecies}
       >
         {uri ? (
           <Image source={{ uri }} style={styles.tileImage} contentFit="cover" />
         ) : (
           <View style={[styles.tileImage, styles.placeholder]}>
-            <Ionicons name="lock-closed-outline" size={22} color={Colors.textSecondary} />
+            <Ionicons
+              name="lock-closed-outline"
+              size={22}
+              color={Colors.textSecondary}
+            />
             <Text style={styles.placeholderText}>{t("photo_hidden")}</Text>
+          </View>
+        )}
+        {item.photos_count > 1 && (
+          <View
+            style={styles.framesBadge}
+            testID={`photo-collection-frames-${item.species_data.id}`}
+          >
+            <Ionicons name="images" size={10} color="#fff" />
+            <Text style={styles.captionText}>{item.photos_count}</Text>
           </View>
         )}
         <View style={styles.caption}>
           <Text style={styles.captionText} numberOfLines={1}>
-            {item.species_data.name_lang ?? item.species_data.name_latin}
+            {photoSpeciesName(item.species_data)}
           </Text>
         </View>
       </Pressable>
     );
   };
 
-  const renderMissing = ({ item }: { item: PhotoMissingItem }) => (
-    <Pressable
-      testID={`photo-missing-row-${item.species_data.id}`}
-      style={({ pressed }) => [styles.missingRow, pressed && styles.pressed]}
-      onPress={() =>
-        item.species_data.segment &&
-        openSpecies(item.species_data.segment, "photo_collection")
-      }
-    >
-      <View style={styles.missingText}>
+  // Two buttons side by side rather than one inside the other: iOS folds a
+  // nested one into its parent, and it is lost to VoiceOver and Maestro.
+  const renderMissing = (item: PhotoMissingItem) => (
+    <View style={styles.missingRow}>
+      <Pressable
+        testID={`photo-missing-row-${item.species_data.id}`}
+        style={({ pressed }) => [styles.missingText, pressed && styles.pressed]}
+        onPress={() => openObservations(item)}
+        accessibilityRole="button"
+      >
         <Text style={styles.missingName} numberOfLines={1}>
-          {item.species_data.name_lang ?? item.species_data.name_latin}
+          {photoSpeciesName(item.species_data)}
         </Text>
         <Text style={styles.missingMeta}>
           {t("photo_missing_seen_times", { count: item.observations_count })}
           {item.last_seen ? ` · ${formatDateLong(item.last_seen)}` : ""}
         </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-    </Pressable>
+      </Pressable>
+      {/* A taxon without a page of its own (a subspecies) has no segment. */}
+      {!!item.species_data.segment && (
+        <Pressable
+          testID={`photo-missing-species-${item.species_data.id}`}
+          style={({ pressed }) => [
+            styles.missingSpecies,
+            pressed && styles.pressed,
+          ]}
+          onPress={() =>
+            openSpecies(item.species_data.segment, "photo_collection")
+          }
+          accessibilityRole="button"
+          accessibilityLabel={t("species_single")}
+        >
+          <Ionicons
+            name="information-circle-outline"
+            size={22}
+            color={Colors.textSecondary}
+          />
+        </Pressable>
+      )}
+    </View>
   );
 
-  const active = tab === "missing" ? missing : collection;
-
-  let body;
-  if (active.isLoading) {
-    body = <LoadingOverlay />;
-  } else if (active.isError) {
-    body = (
-      <ErrorOverlay
-        title={t("photo_collection_unavailable")}
-        message={t("something_went_wrong")}
-        onPress={async () => {
-          await active.refetch();
-        }}
-      />
-    );
-  } else if (tab === "missing") {
-    // Separate keys for the two tabs: without them React keeps one FlatList
-    // instance across the switch and only changes numColumns (3 → 1), which
-    // FlatList refuses ("Changing numColumns on the fly is not supported") —
-    // it happens once both tabs are loaded and no loading state sits between.
-    body = (
-      <FlatList
-        key="missing"
-        data={missing.data?.results ?? []}
-        keyExtractor={(item) => String(item.species_data.id)}
-        renderItem={renderMissing}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <Text style={styles.hint}>{t("photo_missing_hint")}</Text>
-        }
-        ListEmptyComponent={
-          <Text style={styles.empty}>{t("photo_missing_empty")}</Text>
-        }
-      />
-    );
-  } else {
-    body = (
-      <FlatList
-        key="photographed"
-        data={items}
-        keyExtractor={(item) => String(item.species_data.id)}
-        renderItem={renderTile}
-        numColumns={COLUMNS}
-        columnWrapperStyle={styles.columns}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={header}
-        ListEmptyComponent={
-          <Text style={styles.empty}>
-            {isOwn ? t("photo_collection_empty_own") : t("photo_collection_empty")}
+  const listHeader =
+    tab === "missing" ? (
+      <Text style={styles.hint}>{t("photo_missing_hint")}</Text>
+    ) : (
+      <View style={styles.header} testID="photo-collection-header">
+        <Text style={styles.headerCount}>
+          {t("photo_collection_species_count", {
+            count: page?.photographed_count ?? 0,
+          })}
+        </Text>
+        {page?.rank != null && (
+          <Text style={styles.headerRank}>
+            {t("photo_collection_rank", { rank: page.rank })}
           </Text>
-        }
-      />
+        )}
+      </View>
     );
-  }
+
+  const noItems =
+    tab === "missing"
+      ? {
+          icon: "checkmark-circle-outline" as const,
+          // Both lists empty means nothing was seen at all — "everything is
+          // photographed" would be praise for nothing.
+          message: page?.photographed_count
+            ? t("photo_missing_empty")
+            : t("photo_missing_no_observations"),
+        }
+      : isOwn
+        ? {
+            icon: "camera-outline" as const,
+            message: t("photo_collection_empty_own"),
+            actions: [
+              {
+                label: t("add_observation"),
+                onPress: () =>
+                  navigation.navigate("ObservationEditor", {
+                    // undefined, not null — see ObservationsScreen.
+                    defaultTerritory: currentFilters?.territory ?? undefined,
+                    returnMode: "back",
+                  }),
+              },
+            ],
+          }
+        : {
+            icon: "camera-outline" as const,
+            message: t("photo_collection_empty"),
+          };
+
+  const tabOptions: TabOption<PhotoCollectionTab>[] = [
+    {
+      value: "photographed",
+      icon: "camera",
+      iconInactive: "camera-outline",
+      labelKey: t("photo_collection_tab_photographed"),
+      count: page?.photographed_count,
+    },
+    {
+      value: "missing",
+      icon: "eye",
+      iconInactive: "eye-outline",
+      labelKey: t("photo_collection_tab_missing"),
+      count: page?.missing_count ?? undefined,
+    },
+  ];
+
+  // The viewer is a native modal over the whole app: it has to go before the
+  // next screen is pushed, or that screen opens underneath it.
+  const leaveViewer = (index: number, go: (item: PhotoCollectionItem) => void) => {
+    const item = viewer.items[index];
+    closeViewer();
+    if (item) go(item);
+  };
 
   return (
-    <Layout
-      bottom={
-        isOwn ? (
-          <Tabs tabOptions={tabOptions} tabsMode={tab} setTabsMode={setTab} />
-        ) : undefined
-      }
-    >
-      {body}
-      <PhotoViewerModal
-        visible={viewerIndex !== null}
-        photos={viewable.map((item) => ({
-          uri: `${Config.mediaUrl}/${item.photo?.image ?? ""}`,
-          credit: item.species_data.name_lang ?? null,
-        }))}
-        initialIndex={viewerIndex ?? 0}
-        onClose={() => setViewerIndex(null)}
+    <>
+      <ListScreen<PhotoCollectionRow, "PhotoCollection">
+        route={route}
+        fetchFunction={fetchPage}
+        // Whose collection it is lives in fetchPage's closure.
+        queryKeyExtra={String(profileId ?? "me")}
+        errorTitle={t("photo_collection_unavailable")}
+        title={isOwn ? t("my_photo_collection") : t("photo_collection")}
+        allowedFilters={["territory", "date"]}
+        showSearch
+        sortKey={tab === "missing" ? "PhotoCollectionMissing" : "PhotoCollection"}
+        arrangeItems={arrangeItems}
+        sectionsForSort={
+          tab === "photographed" ? photoCollectionSections : undefined
+        }
+        onFiltersChange={async (val) => setCurrentFilters(val)}
+        onFirstPageData={handleFirstPage}
+        // The counts are on the tabs and in the list header.
+        showHeaderBadge={false}
+        getItemId={(row) => `${row.kind}-${row.species_data.id}`}
+        renderItem={({ item }) =>
+          item.kind === "missing" ? renderMissing(item) : renderTile(item)
+        }
+        numColumns={tab === "missing" ? 1 : COLUMNS}
+        listHeader={listHeader}
+        noItems={noItems}
+        noItemsWhenFiltered
+        bottomEl={
+          isOwn ? (
+            <Tabs tabOptions={tabOptions} tabsMode={tab} setTabsMode={setTab} />
+          ) : undefined
+        }
       />
-    </Layout>
+      <PhotoViewerModal
+        visible={viewer.visible}
+        photos={viewer.items.map((item) => ({
+          uri: `${Config.mediaUrl}/${item.photo?.image ?? ""}`,
+          credit: [photoSpeciesName(item.species_data), formatDateLong(item.date)]
+            .filter(Boolean)
+            .join(" · "),
+        }))}
+        initialIndex={viewer.index}
+        photosKey={String(viewer.framesOf ?? "collection")}
+        onClose={closeViewer}
+        actions={[
+          {
+            label: (index) =>
+              t("photo_all_frames", {
+                total: viewer.items[index]?.photos_count,
+              }),
+            icon: "images-outline",
+            testID: "photo-viewer-frames",
+            loading: framesLoading,
+            isVisible: (index) =>
+              isOwn &&
+              viewer.framesOf === null &&
+              (viewer.items[index]?.photos_count ?? 0) > 1,
+            onPress: openFrames,
+          },
+          {
+            label: t("photo_make_cover"),
+            icon: "star-outline",
+            testID: "photo-viewer-make-cover",
+            loading: coverMutation.isPending,
+            isVisible: (index) => viewer.framesOf !== null && !isCover(index),
+            onPress: makeCover,
+          },
+          {
+            label: t("photo_is_cover"),
+            icon: "star",
+            testID: "photo-viewer-is-cover",
+            disabled: true,
+            isVisible: (index) => viewer.framesOf !== null && isCover(index),
+            onPress: () => {},
+          },
+          {
+            label: t("species_single"),
+            icon: "information-circle-outline",
+            testID: "photo-viewer-species",
+            // A taxon without a page of its own (a subspecies) has no segment.
+            isVisible: (index) => !!viewer.items[index]?.species_data.segment,
+            onPress: (index) =>
+              leaveViewer(index, (item) =>
+                openSpecies(item.species_data.segment, "photo_collection"),
+              ),
+          },
+          {
+            label: t("observation"),
+            icon: "binoculars-outline",
+            testID: "photo-viewer-observation",
+            isVisible: (index) => viewer.items[index]?.observation_id != null,
+            onPress: (index) =>
+              leaveViewer(index, (item) => {
+                if (item.observation_id == null) return;
+                navigation.navigate(
+                  isOwn ? "ObservationDetail" : "CommunityDetail",
+                  { observationId: item.observation_id },
+                );
+              }),
+          },
+        ]}
+      />
+    </>
   );
 };
 
@@ -268,16 +526,8 @@ export default PhotoCollectionScreen;
 
 const stylesFn = (Colors: ThemeColors) =>
   StyleSheet.create({
-    list: {
-      paddingHorizontal: H_PAD,
-      paddingBottom: 24,
-    },
-    columns: {
-      gap: GAP,
-      marginBottom: GAP,
-    },
     header: {
-      paddingVertical: 12,
+      paddingVertical: 8,
     },
     headerCount: {
       fontSize: 18,
@@ -289,7 +539,10 @@ const stylesFn = (Colors: ThemeColors) =>
       fontSize: 13,
       color: Colors.textSecondary,
     },
+    // Fills the grid cell ItemsList gives it.
     tile: {
+      width: "100%",
+      aspectRatio: 1,
       borderRadius: 8,
       overflow: "hidden",
       backgroundColor: Colors.primary100,
@@ -306,6 +559,18 @@ const stylesFn = (Colors: ThemeColors) =>
     placeholderText: {
       fontSize: 10,
       color: Colors.textSecondary,
+    },
+    framesBadge: {
+      position: "absolute",
+      top: 4,
+      right: 4,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 8,
+      backgroundColor: "rgba(0,0,0,0.45)",
     },
     caption: {
       position: "absolute",
@@ -325,8 +590,6 @@ const stylesFn = (Colors: ThemeColors) =>
     missingRow: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 12,
-      paddingHorizontal: 12,
       marginBottom: 4,
       borderRadius: 12,
       backgroundColor: Colors.primary100,
@@ -336,6 +599,13 @@ const stylesFn = (Colors: ThemeColors) =>
     },
     missingText: {
       flex: 1,
+      paddingVertical: 12,
+      paddingLeft: 12,
+    },
+    missingSpecies: {
+      alignSelf: "stretch",
+      justifyContent: "center",
+      paddingHorizontal: 12,
     },
     missingName: {
       fontSize: 15,
@@ -347,13 +617,8 @@ const stylesFn = (Colors: ThemeColors) =>
       color: Colors.textSecondary,
     },
     hint: {
-      paddingVertical: 12,
+      paddingVertical: 8,
       fontSize: 13,
-      color: Colors.textSecondary,
-    },
-    empty: {
-      paddingVertical: 32,
-      textAlign: "center",
       color: Colors.textSecondary,
     },
   });

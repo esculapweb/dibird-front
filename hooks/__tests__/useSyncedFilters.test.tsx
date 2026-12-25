@@ -452,3 +452,26 @@ describe("search", () => {
     expect(result.current.search).toBe("");
   });
 });
+
+describe("sortKey", () => {
+  it("loads the other key's saved sort when it changes on a mounted screen", async () => {
+    (loadSort as jest.Mock).mockImplementation(async (key: string) =>
+      key === "PhotoCollectionMissing" ? "name" : "-name",
+    );
+    const { result, rerender } = await renderSyncedFilters(undefined, {
+      screenName: "PhotoCollection",
+    });
+    expect(result.current.sort).toBe("-name");
+
+    await rerender(
+      buildProps(undefined, {
+        screenName: "PhotoCollection",
+        sortKey: "PhotoCollectionMissing",
+      }),
+    );
+
+    expect(loadSort).toHaveBeenLastCalledWith("PhotoCollectionMissing");
+    expect(result.current.sort).toBe("name");
+    expect(result.current.sortOptions[0].value).toBe("-observations");
+  });
+});

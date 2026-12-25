@@ -31,6 +31,11 @@ describe("sortOptionsList", () => {
     ["SpeciesDropdown", ["-seen,name", "seen,name", "ioc_id", "-ioc_id", "name", "-name"]],
     ["Rating", ["-observations", "observations", "-last_update", "last_update"]],
     ["RatingsCompare", ["ioc_id", "-ioc_id", "name", "-name"]],
+    ["PhotoCollection", ["-date", "date", "name", "-name", "ioc_id", "-ioc_id"]],
+    [
+      "PhotoCollectionMissing",
+      ["-observations", "observations", "-date", "date", "name", "-name", "ioc_id", "-ioc_id"],
+    ],
     ["Taxonomy", ["name", "-name", "ioc_id", "-ioc_id"]],
     ["Territory", ["name", "-name", "-species_count", "species_count"]],
     // Sorted in the app, not by the API — the comparison arrives whole.
@@ -45,7 +50,7 @@ describe("sortOptionsList", () => {
     for (const value of [
       "Stat", "Observations", "DiaryDetail", "Diaries", "Places", "Community",
       "PlacesDropdown", "CountriesDropdown", "SpeciesDropdown", "Rating", "RatingsCompare",
-      "Taxonomy", "Territory", "TerritoryCompare",
+      "Taxonomy", "Territory", "TerritoryCompare", "PhotoCollection", "PhotoCollectionMissing",
     ]) {
       for (const option of sortOptionsList(value)) {
         expect(option.label).toEqual(expect.any(String));

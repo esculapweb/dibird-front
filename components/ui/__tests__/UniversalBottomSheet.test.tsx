@@ -96,6 +96,11 @@ const pop = async () => {
   await emitState();
 };
 
+// Incoming links: the sheet subscribes to Linking "url" on mount.
+let urlListeners: ((event: { url: string }) => void)[] = [];
+const emitUrl = (url: string) => urlListeners.forEach((cb) => cb({ url }));
+let linkingSpy: jest.SpyInstance | undefined;
+
 const mockOnConfirm = jest.fn();
 const mockOnError = jest.fn();
 const mockOnPress1 = jest.fn();
@@ -126,9 +131,23 @@ beforeEach(() => {
     { key: "Places-1", name: "Places" },
   ];
   (navigationRef as { current: unknown }).current = null;
+  urlListeners = [];
+  const { Linking } = require("react-native");
+  linkingSpy = jest
+    .spyOn(Linking, "addEventListener")
+    .mockImplementation((...args: unknown[]) => {
+      const cb = args[1] as (event: { url: string }) => void;
+      urlListeners.push(cb);
+      return {
+        remove: () => {
+          urlListeners = urlListeners.filter((l) => l !== cb);
+        },
+      } as never;
+    });
 });
 
 afterEach(() => {
+  linkingSpy?.mockRestore();
   jest.useRealTimers();
   (navigationRef as { current: unknown }).current = null;
 });
@@ -479,6 +498,33 @@ describe("dismissal on route change", () => {
     await presentMenu(ref);
 
     await push("PlaceEditor-2");
+
+    expect(mockInnerDismiss).not.toHaveBeenCalled();
+  });
+
+  // A deep link followed while the app is open pushes its screen on top of the
+  // owner, exactly like the case above — but it is the user leaving, so the
+  // sheet must not stay floating over the new screen.
+  it("closes when a link arrives while it is open", async () => {
+    mountNavigation();
+    const ref = await renderSheet();
+    await presentMenu(ref);
+
+    await act(async () => {
+      routeStack.push({ key: "Places-2", name: "Places" });
+      emitUrl("dibird://my/place/");
+    });
+    await emitState();
+
+    expect(mockInnerDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a link while nothing is open", async () => {
+    await renderSheet();
+
+    await act(async () => {
+      emitUrl("dibird://my/place/");
+    });
 
     expect(mockInnerDismiss).not.toHaveBeenCalled();
   });

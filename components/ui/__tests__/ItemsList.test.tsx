@@ -105,6 +105,57 @@ describe("as a grid", () => {
   });
 });
 
+describe("in sections", () => {
+  const ITEMS = [
+    { id: 1, family: "a" },
+    { id: 2, family: "a" },
+    { id: 3, family: "a" },
+    { id: 4, family: "a" },
+    { id: 5, family: "b" },
+    { id: 6, family: null },
+  ];
+  const getSection = ({ family }: { family: string | null }) =>
+    family ? { key: family, title: `Family ${family}` } : null;
+  const rowOf = (text: string) => screen.getByText(text).parent!.parent!;
+
+  it("heads each group with its title and size", async () => {
+    await renderList({ data: ITEMS, numColumns: 3, getSection });
+
+    expect(screen.getByText("Family a")).toBeOnTheScreen();
+    expect(screen.getByText("4")).toBeOnTheScreen();
+    expect(screen.getByText("Family b")).toBeOnTheScreen();
+    expect(screen.getAllByTestId(/^section-/)).toHaveLength(2);
+    expect(screen.getByText("row 6")).toBeOnTheScreen();
+  });
+
+  it("starts every group on a row of its own", async () => {
+    await renderList({ data: ITEMS, numColumns: 3, getSection });
+
+    expect(rowOf("row 1")).toBe(rowOf("row 3"));
+    expect(rowOf("row 4")).not.toBe(rowOf("row 1"));
+    expect(rowOf("row 5")).not.toBe(rowOf("row 4"));
+  });
+
+  it("goes back to a plain grid when the sections are dropped", async () => {
+    // FlatList throws when numColumns changes on a mounted list.
+    const props = {
+      data: ITEMS,
+      numColumns: 3,
+      renderItem: ({ item }: { item: { id: number } }) => (
+        <Text>{`row ${item.id}`}</Text>
+      ),
+      keyExtractor: (item: { id: number }) => String(item.id),
+    };
+    const { rerender } = await render(
+      <ItemsList {...props} getSection={getSection} />,
+    );
+    await rerender(<ItemsList {...props} />);
+
+    expect(screen.queryByText("Family a")).toBeNull();
+    expect(screen.getByText("row 6")).toBeOnTheScreen();
+  });
+});
+
 describe("bottomInset", () => {
   afterEach(() => {
     mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };

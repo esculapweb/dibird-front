@@ -30,6 +30,9 @@ jest.mock("../../util/exportDownload", () => ({
 jest.mock("../../services/navigationRef", () => ({
   navigateFromNotification: jest.fn(),
 }));
+jest.mock("../../services/bottomSheet", () => ({
+  BottomSheet: { hide: jest.fn() },
+}));
 jest.mock("../../services/errors", () => ({
   logError: jest.fn(),
   reportWarning: jest.fn(),
@@ -66,6 +69,7 @@ import { loadPushToken } from "../../util/storageHelper";
 import { registerPushToken, markNotificationsRead } from "../../util/fetches";
 import { reportWarning } from "../../services/errors";
 import { navigateFromNotification } from "../../services/navigationRef";
+import { BottomSheet } from "../../services/bottomSheet";
 import { downloadExportFromNotification } from "../../util/exportDownload";
 import { UNREAD_COUNT_KEY } from "../useUnreadCount";
 import { setUserProps, track } from "../../services/analytics";
@@ -299,6 +303,21 @@ describe("usePushNotifications", () => {
     expect(navigateFromNotification).toHaveBeenCalledWith("Checklist", undefined);
   });
 
+  // The tapped screen lands on top of the one that opened a sheet, which stays
+  // in the stack — so the sheet's own route watcher never closes it.
+  it("closes an open sheet before navigating to the tapped screen", async () => {
+    await renderHook(() => usePushNotifications(true));
+    await flush();
+
+    const onResponse = addNotificationResponseReceivedListener.mock.calls[0][0] as (r: unknown) => void;
+    onResponse({ notification: { request: { content: { data: { screen: "Checklist" } } } } });
+
+    expect(BottomSheet.hide).toHaveBeenCalledTimes(1);
+    expect((BottomSheet.hide as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (navigateFromNotification as jest.Mock).mock.invocationCallOrder[0],
+    );
+  });
+
   it("marks the notification read and refreshes badges when a tapped payload carries an id", async () => {
     await renderHook(() => usePushNotifications(true));
     await flush();
@@ -351,6 +370,8 @@ describe("usePushNotifications", () => {
 
     expect(downloadExportFromNotification).toHaveBeenCalledTimes(1);
     expect(navigateFromNotification).not.toHaveBeenCalled();
+    // No screen change, so nothing to close either.
+    expect(BottomSheet.hide).not.toHaveBeenCalled();
     expect(markNotificationsRead).toHaveBeenCalledWith([11]);
   });
 

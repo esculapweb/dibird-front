@@ -96,6 +96,7 @@ import {
   RatingKind,
   RatingItem,
   PhotoCollectionResponse,
+  PhotoFramesResponse,
   PhotoMissingResponse,
   DiaryObservationItem,
   DiarySpeciesObservation,
@@ -2058,11 +2059,12 @@ export const fetchDiaries = async (
 };
 
 /**
- * The one row a place holds, for the maps' sheet.
+ * The one row a narrowed list holds: a place on the maps' sheet, a species in
+ * the photo collection's "not photographed" tab.
  *
  * A place with a single observation (or a single outing) has nothing to choose
- * from, so the sheet opens it rather than a filtered list of one. The map
- * carries counts, not ids, so the row itself has to be asked for — through the
+ * from, so the sheet opens it rather than a filtered list of one. The caller
+ * has counts, not ids, so the row itself has to be asked for — through the
  * screen's own fetch, which means the offline cache and the local overlay both
  * still apply.
  *
@@ -2071,13 +2073,12 @@ export const fetchDiaries = async (
  * then falls back to the filtered list, which is where the tap used to land
  * anyway, so a miss costs the user a screen rather than an error.
  */
-const fetchOnlyItemAtPlace = async <T>(
+const fetchOnlyItem = async <T>(
   fetcher: (filters: Filters) => Promise<PaginatedResponse<T>>,
   filters: Filters,
-  placeId: number,
 ): Promise<T | null> => {
   try {
-    const { results } = await fetcher({ ...filters, place: placeId });
+    const { results } = await fetcher(filters);
     return results.length === 1 ? results[0] : null;
   } catch {
     return null;
@@ -2085,10 +2086,15 @@ const fetchOnlyItemAtPlace = async <T>(
 };
 
 export const fetchOnlyObservationAtPlace = (filters: Filters, placeId: number) =>
-  fetchOnlyItemAtPlace(fetchObservations, filters, placeId);
+  fetchOnlyItem(fetchObservations, { ...filters, place: placeId });
+
+export const fetchOnlyObservationOfSpecies = (
+  filters: Filters,
+  speciesId: number,
+) => fetchOnlyItem(fetchObservations, { ...filters, species: speciesId });
 
 export const fetchOnlyDiaryAtPlace = (filters: Filters, placeId: number) =>
-  fetchOnlyItemAtPlace(fetchDiaries, filters, placeId);
+  fetchOnlyItem(fetchDiaries, { ...filters, place: placeId });
 
 export const fetchDiaryObservations = async (
   filters: Filters,
@@ -2224,7 +2230,26 @@ export const fetchPhotoCollection = (
     filters,
   );
 
+// Every counted photo of one species, as many as `photos_count` on its tile.
 // Own profile only — the server answers for the signed-in user.
+export const fetchPhotoCollectionFrames = (
+  speciesId: number,
+  filters: Filters | null,
+) =>
+  fetchPhotoCollectionPart<PhotoFramesResponse>(
+    "/myapi/photo-collection/frames/",
+    "fetchPhotoCollectionFrames",
+    { species: speciesId },
+    filters,
+  );
+
+// Makes the photo the cover of its species in the owner's collection, instead
+// of the one chosen before.
+export const setPhotoAsCover = async (photoId: number): Promise<void> => {
+  await api.post(`/myapi/observation-photo/${photoId}/cover/`);
+};
+
+// Own profile only, like the frames above.
 export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
   fetchPhotoCollectionPart<PhotoMissingResponse>(
     "/myapi/photo-collection/missing/",

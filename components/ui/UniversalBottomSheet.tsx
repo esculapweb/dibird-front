@@ -1,11 +1,13 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
   useCallback,
 } from "react";
 import {
+  Linking,
   Text,
   Pressable,
   StyleSheet,
@@ -274,6 +276,19 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
   }, [stopWatchingRoute]);
 
   useImperativeHandle(ref, () => ({ present, dismiss }), [present, dismiss]);
+
+  // A link that arrives while the app is open (a dibird:// or universal link
+  // followed from outside) is handled by React Navigation, which pushes its
+  // screen on top of the one that opened the sheet. The owner stays in the
+  // stack, so the route watcher in `present` rightly leaves the sheet alone —
+  // and it ends up floating over an unrelated screen (caught 25.12: the diary's
+  // voice checklist sheet over Locations after a deep link). An incoming link
+  // is the user leaving for somewhere else, so it closes whatever is open.
+  // dismiss() is a no-op on a closed sheet, so nothing to check here.
+  useEffect(() => {
+    const subscription = Linking.addEventListener("url", () => dismiss());
+    return () => subscription.remove();
+  }, [dismiss]);
 
   const handleConfirm = useCallback(async () => {
     if (!confirm || isConfirmDisabled) return;

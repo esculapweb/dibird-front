@@ -20,9 +20,6 @@ jest.mock("../../util/fetches", () => ({
   fetchPhotoRating: jest.fn(),
 }));
 jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
-jest.mock("../../store/filters-context", () => ({
-  useFilters: () => ({ date: { type: "this_year" } }),
-}));
 jest.mock("../../store/profile-context", () => ({
   useProfile: () => ({ profile: { user: 1 } }),
 }));
@@ -80,6 +77,40 @@ it("compares two picked photographers", async () => {
     profile2: 3,
     kind: "photos",
   });
+});
+
+it("opens the collection on the slice the rating shows", async () => {
+  // Regression (Notion #520): from the "you were overtaken" push the rating
+  // has filters of its own, and the collection fell back to the shared ones.
+  await render(<PhotoRatingScreen />);
+  const date = { type: "year" as const, year: 2026 };
+  await act(async () => {
+    latestProps().onFiltersChange({ territory: 7, date, place: 5 });
+  });
+  const filtersOverride = { territory: 7, date };
+
+  card(2).props.onPress();
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith("PhotoCollection", {
+    profileId: 2,
+    filtersOverride,
+  });
+
+  // The own row and the header button — the own collection, same slice.
+  card(1).props.onPress();
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith("PhotoCollection", {
+    filtersOverride,
+  });
+  latestProps().headerRightBeginning[0].onPress();
+  expect(mockNavigation.navigate).toHaveBeenCalledTimes(3);
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith("PhotoCollection", {
+    filtersOverride,
+  });
+});
+
+it("keeps one title whatever the period, like the ordinary rating", async () => {
+  await render(<PhotoRatingScreen />);
+
+  expect(latestProps().title).toBe("photo_rating");
 });
 
 it("asks to pick two until two are picked", async () => {

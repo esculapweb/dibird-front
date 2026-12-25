@@ -1161,6 +1161,15 @@ export interface PhotoSpeciesData {
   segment?: string;
   thumb?: string | null;
   status?: string | null;
+  // Position in the IOC taxonomy, for the taxonomic sort. Missing in a
+  // response cached before the server started sending it.
+  ioc_id?: number | null;
+  // Heads the group under the taxonomic sort. Optional for the same reason.
+  family?: {
+    id: number;
+    name_lang: string | null;
+    name_latin: string;
+  } | null;
 }
 
 export interface PhotoCollectionItem {
@@ -1170,7 +1179,12 @@ export interface PhotoCollectionItem {
   photo: { id: number; image: string; thumbnail: string | null } | null;
   hidden: boolean;
   photos_count: number;
+  // Of the frame on the tile.
   date: string | null;
+  // Of the species' earliest frame: what the grid is sorted by, so that a
+  // newly chosen cover does not move the tile. Absent from cached responses
+  // older than the choice itself.
+  first_date?: string | null;
 }
 
 export interface PhotoCollectionResponse {
@@ -1179,6 +1193,19 @@ export interface PhotoCollectionResponse {
   // not in it.
   rank: number | null;
   results: PhotoCollectionItem[];
+}
+
+// One of the owner's counted photos of a species, earliest first. The one on
+// the species' tile is told by its photo id.
+export interface PhotoFrame {
+  photo: NonNullable<PhotoCollectionItem["photo"]>;
+  observation_id: number;
+  date: string | null;
+}
+
+export interface PhotoFramesResponse {
+  count: number;
+  results: PhotoFrame[];
 }
 
 export interface PhotoMissingItem {
@@ -1190,6 +1217,27 @@ export interface PhotoMissingItem {
 export interface PhotoMissingResponse {
   count: number;
   results: PhotoMissingItem[];
+}
+
+// The group a list item belongs to — see ItemsList's getSection.
+export interface ItemSection {
+  key: string;
+  title: string;
+}
+
+export type PhotoCollectionTab = "photographed" | "missing";
+
+// Both halves of the collection in one list; the tab picks which is shown.
+export type PhotoCollectionRow =
+  | ({ kind: "photographed" } & PhotoCollectionItem)
+  | ({ kind: "missing" } & PhotoMissingItem);
+
+export interface PhotoCollectionPage
+  extends PaginatedResponse<PhotoCollectionRow> {
+  rank: number | null;
+  photographed_count: number;
+  // null on someone else's collection, which has no such list.
+  missing_count: number | null;
 }
 
 export interface RatingCompareItem {
@@ -1573,6 +1621,7 @@ export type ScreenWithFiltersOnly =
   | "DiaryDetail"
   | "Rating"
   | "PhotoRating"
+  | "PhotoCollection"
   | "RatingsCompare"
   | "UserStat"
   | "Community";
