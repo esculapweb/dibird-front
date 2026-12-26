@@ -110,14 +110,14 @@ const MapSheetLayout = ({
       <BottomSheet
         ref={sheetRef}
         index={SHEET_REST_INDEX}
-        // Placed, not slid in. gorhom starts the sheet below the screen and
-        // only its mount animation brings it up; PlaceEditor's locateMe() can
-        // raise the OS location dialog on that very frame, Android pauses the
-        // activity under it, and the animation is lost — after "Don't allow"
-        // the sheet stayed off-screen and the screen was map only until a
-        // relayout (rotation) re-evaluated it (2026-12-18, e2e
-        // online-create-place-location-denied). The screen push already
-        // animates, so the slide-in added nothing.
+        // Placed, not slid in: the screen push already animates, so a slide-in
+        // adds nothing. This is not what keeps the sheet on screen after an OS
+        // dialog ("Don't allow" to the location prompt used to leave PlaceEditor
+        // with the map only). That was Reanimated 4.5.1: a style settled less
+        // than a second before the app was paused got evicted on resume without
+        // reaching React, and the next commit put the sheet back below the
+        // screen. Fixed in 4.5.3 — don't go back to Expo's pinned 4.5.1
+        // (RELEASE_CHECKLIST.md §6, Notion #523).
         animateOnMount={false}
         snapPoints={snapPoints}
         enableDynamicSizing={false}
