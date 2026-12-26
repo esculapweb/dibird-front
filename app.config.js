@@ -66,11 +66,51 @@ const APP_LINK_PATHS = [
 // One constant for every plugin that writes NSMicrophoneUsageDescription:
 // expo-image-picker and expo-audio each write their own value (or, with
 // `false`, delete the key and block RECORD_AUDIO), and the last plugin to run
-// wins. Localized copies live in plugins/withLocationStrings.js.
+// wins. The Russian copy is in LOCALES below.
 const MICROPHONE_USAGE =
   "DiBird uses the microphone so you can dictate the names of the birds you see when your hands are busy, for example to add species to a checklist. It listens to your speech, not to birdsong.";
 const SPEECH_RECOGNITION_USAGE =
   "DiBird uses speech recognition to turn the bird names you say into species in your observations and checklists.";
+const FACE_ID_USAGE = "Used to sign in to DiBird using Face ID.";
+const LOCATION_USAGE =
+  "DiBird uses your location to send you push alerts when rare birds are spotted nearby (your approximate coordinates are stored on our servers), to sort birdwatching spots by distance, and to display them on the map.";
+const PHOTO_LIBRARY_USAGE =
+  "DiBird uses your photo library so you can attach photos to your birdwatching observations and select a profile picture. For example, you can add a photo of the bird you saw, or choose an image from your gallery to set or update your avatar.";
+
+// iOS permission prompts per language: Expo writes them to
+// <lang>.lproj/InfoPlist.strings and adds the files to the Xcode project. The
+// own plugin that used to do this only wrote the files, so they never reached
+// the app: Russian iPhones showed English prompts and the App Store listed
+// English as the only language (Notion #526).
+//
+// A localized string wins over Info.plist, so a purpose string changed above
+// has to be changed in Russian too. English reuses the constants; it is listed
+// because the App Store takes the app's languages from the .lproj folders.
+// No ASCII double quotes inside: Expo does not escape them.
+const LOCALES = {
+  en: {
+    ios: {
+      NSFaceIDUsageDescription: FACE_ID_USAGE,
+      NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+      NSMicrophoneUsageDescription: MICROPHONE_USAGE,
+      NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
+      NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USAGE,
+    },
+  },
+  ru: {
+    ios: {
+      NSFaceIDUsageDescription: "Нужно для входа в DiBird по Face ID.",
+      NSLocationWhenInUseUsageDescription:
+        "DiBird использует геолокацию, чтобы присылать уведомления о редких птицах поблизости (ваши примерные координаты хранятся на наших серверах), сортировать места наблюдений по расстоянию и показывать их на карте.",
+      NSMicrophoneUsageDescription:
+        "DiBird использует микрофон, чтобы вы могли надиктовывать названия увиденных птиц, когда руки заняты, — например, добавлять виды в чек-лист. Приложение слушает вашу речь, а не пение птиц.",
+      NSPhotoLibraryUsageDescription:
+        "DiBird использует медиатеку, чтобы вы могли прикреплять фото к наблюдениям и выбирать фото профиля. Например, можно добавить снимок увиденной птицы или выбрать изображение из галереи для аватара.",
+      NSSpeechRecognitionUsageDescription:
+        "DiBird использует распознавание речи, чтобы превращать произнесённые вами названия птиц в виды в наблюдениях и чек-листах.",
+    },
+  },
+};
 
 // linking.ts strips the locale prefix before matching, so every path also has
 // a Russian twin on the site.
@@ -92,6 +132,7 @@ export default {
     scheme: "dibird",
     userInterfaceStyle: "automatic",
     icon: variant.icon,
+    locales: LOCALES,
     updates: {
       fallbackToCacheTimeout: 0,
       url: "https://u.expo.dev/37f32021-5695-4c3a-a023-a5e8c07346ce",
@@ -106,11 +147,9 @@ export default {
         "aps-environment": env === "development" ? "development" : "production",
       },
       infoPlist: {
-        NSFaceIDUsageDescription: "Used to sign in to DiBird using Face ID.",
-        NSLocationWhenInUseUsageDescription:
-          "DiBird uses your location to send you push alerts when rare birds are spotted nearby (your approximate coordinates are stored on our servers), to sort birdwatching spots by distance, and to display them on the map.",
-        NSPhotoLibraryUsageDescription:
-          "DiBird uses your photo library so you can attach photos to your birdwatching observations and select a profile picture. For example, you can add a photo of the bird you saw, or choose an image from your gallery to set or update your avatar.",
+        NSFaceIDUsageDescription: FACE_ID_USAGE,
+        NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+        NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
         ITSAppUsesNonExemptEncryption: false,
         LSApplicationQueriesSchemes: ["mailto"],
         UIBackgroundModes: ["fetch", "remote-notification"],
@@ -251,7 +290,6 @@ export default {
           sounds: [],
         },
       ],
-      "./plugins/withLocationStrings",
       "./plugins/withModularHeaders",
       "./plugins/withDevMenuDefaults",
       "./plugins/withAndroidR8Optimization",

@@ -1,0 +1,30 @@
+{
+  "01-rare-alert": {
+    "en": "Know when a rare bird is near",
+    "ru": "Узнай о редкой птице рядом"
+  },
+  "02-lifelist": {
+    "en": "Your life list at a glance",
+    "ru": "Все твои виды — на одном экране"
+  },
+  "03-species-voice": {
+    "en": "Hear every bird’s voice",
+    "ru": "Голоса птиц и названия на десятках языков"
+  },
+  "04-photo-year": {
+    "en": "Your best shots of the year",
+    "ru": "Лучшие фото твоего года"
+  },
+  "05-dictation": {
+    "en": "Say the birds, we count them",
+    "ru": "Назови птиц — посчитаем сами"
+  },
+  "06-places-map": {
+    "en": "All your spots on one map",
+    "ru": "Все твои места на карте"
+  },
+  "07-observation": {
+    "en": "Every sighting: photo, place, exact spot",
+    "ru": "Каждая встреча: фото, место, точка на карте"
+  }
+}

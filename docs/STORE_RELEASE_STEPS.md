@@ -214,12 +214,24 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
    ревью прицепится к 3.1.1, отвечать этим.
 6. **Export compliance** не трогать: `ITSAppUsesNonExemptEncryption: false`.
 
+- **Русская локализация в iOS-сборке — СДЕЛАНО (26.12.2026)** →
+  [Notion #526](https://app.notion.com/p/44255019342381279bcae2a7ef57b4cf).
+  Плагин `withLocationStrings` писал `en.lproj`/`ru.lproj` на диск, но не
+  добавлял их в проект Xcode: запросы на русском iPhone были английскими, App
+  Store показывал только английский язык. Теперь строки идут через штатный
+  `locales` Expo (`LOCALES` в `app.config.js`), плагин удалён. Русские тексты
+  геолокации (пуши, координаты на сервере), фото и Face ID — новые. Проверено
+  сборкой для симулятора с русской системой. OTA это не доставит, только
+  новая нативная сборка после `prebuild --clean`.
+
 ### Сборка и отправка
 
 7. `npx expo prebuild --clean`, проверить `ios/<app>/PrivacyInfo.xcprivacy`:
    девять типов из таблицы выше (кроме Diagnostics — их декларируют поды
    Sentry и Observe). Required-reason API в манифесте приложения пусто: их
    декларирует React Native в своём манифесте.
+   Там же в `Supporting/` должны лежать `en.lproj` и `ru.lproj`.
+   После релиза в App Store в списке языков должен появиться русский (#526).
 8. `eas build -p ios --profile production` — `buildNumber` поднимается сам,
    версия берётся из `app.config.js` (**26.12.0**, совпадает с
    `package.json`).
@@ -230,7 +242,8 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
 ### Версия и ревью
 
 11. `+ Version` → 26.12.0 → **What's New** (§4.1), en и ru — каждый в своей
-    языковой вкладке. Promo text можно поменять без ревью («Photo Year 2026»).
+    языковой вкладке. Promo text меняется без ревью, текст
+    («Photo Year 2027») и остальные поля — в [STORE_LISTINGS.md](STORE_LISTINGS.md).
 12. Скриншоты — §5.
 13. Прикрепить билд, на вопрос про IDFA ответить «нет». Включить **Phased
     Release for Automatic Updates** (7 дней), затем Submit for Review.
@@ -389,7 +402,7 @@ marketing-версии из `app.config.js`.
 ```
 Photo Year — the birds you have photographed, counted.
 
-• Photo Year 2026: a rating by the number of species you have photographed, your own photo collection, and a list of species you saw but have not photographed yet. We'll let you know if someone overtakes you.
+• Photo Year 2027: a rating by the number of species you have photographed, your own photo collection, and a list of species you saw but have not photographed yet. We'll let you know if someone overtakes you.
 • Photos in your sightings — up to 5, from your gallery. Added them offline? They upload once you are back online. Public sightings show them in the community feed.
 • Dictate species: in a diary, tap "Dictate" and say the birds and their numbers. Speech is recognised on your device and works without a connection.
 • Search species by Latin, English or Russian name, whatever language the app is in.
@@ -409,7 +422,7 @@ Plus faster, sturdier offline sync and many smaller fixes.
 ```
 Фотогод — сфотографированные вами птицы, посчитанные.
 
-• Фотогод 2026: рейтинг по числу сфотографированных видов, ваша фотоколлекция и список видов, которые вы видели, но ещё не сняли. Сообщим, если вас обгонят.
+• Фотогод 2027: рейтинг по числу сфотографированных видов, ваша фотоколлекция и список видов, которые вы видели, но ещё не сняли. Сообщим, если вас обгонят.
 • Фото в наблюдениях — до 5, из галереи. Добавили офлайн — загрузятся, когда появится сеть. У публичных наблюдений их видно в ленте сообщества.
 • Диктовка видов: в дневнике нажмите «Надиктовать» и назовите птиц и их количество. Речь распознаётся на устройстве и работает без сети.
 • Поиск видов по латыни, по-русски и по-английски — независимо от языка приложения.
@@ -483,7 +496,7 @@ NEW SINCE THE PREVIOUS VERSION
   Photos of public sightings appear in the Community feed; non-public
   sightings and their photos are visible to their author only.
 • Photo Year: a rating by the number of species a user has photographed
-  (Home → "Photo year 2026" card), and each user's photo collection.
+  (Home → "Photo year" card), and each user's photo collection.
   Photos of non-public sightings are shown to others as a placeholder.
 • Species dictation: Diaries → open a diary → "Dictate",
   then say bird names and numbers. See MICROPHONE below.
@@ -567,10 +580,15 @@ confirmation. No support request or website visit is needed.
      в Северной Америке, см. исключение ниже;
   4. Фотогод — фотоколлекция;
   5. диктовка в дневнике — шторка «Dictate species» с распознанными
-     строками «вид × количество», а не кнопка Dictate в углу. **Снимать
-     только на телефоне:** в симуляторе распознавание не стартует
-     («audio-capture: Failed to initialize recognizer»), проверено 25.12.
-     Пока стоит запасной кадр — дневник с кнопкой Dictate;
+     строками «вид × количество», а не кнопка Dictate в углу. **СНЯТ
+     (26.12.2026)** для всех устройств, en и ru, на симуляторах и эмуляторе.
+     Микрофон там не стартует («audio-capture: Failed to initialize
+     recognizer»), поэтому вместо речи подставлена готовая фраза: в **копии**
+     проекта `start()` из `hooks/useSpeechInput.ts` сразу кладёт её в `finals`.
+     Виды и числа разбирает настоящий код. Копия — на своём Metro (порт 8082),
+     чтобы правка не прилетела на телефоны, подключённые к рабочему. Виды
+     брать не из этого дневника и однозначные: «канадская казарка» даёт выбор
+     из двух видов вместо галочки. «Добавить» не нажимать;
   6. карта мест — приближенная к югу Онтарио, где пять мест, а не
      континент с тремя точками. Зум и сдвиг делаются руками (двойные тапы
      и свайпы), во флоу это не повторяется надёжно;
@@ -606,13 +624,13 @@ confirmation. No support request or website visit is needed.
   объяснять себя не умеет: алерт без подписи не считывается
   совсем. Подпись — выгода, а не название экрана, коротко (до ~5 слов,
   без точки), en и ru. Прогон снимает голые кадры, подписи добавляются
-  монтажом. Черновик:
+  монтажом. Заголовки (их же берёт скрипт, `scripts/store-shots/captions.json`):
 
   | # | en | ru |
   |---|---|---|
   | 1 | Know when a rare bird is near | Узнай о редкой птице рядом |
   | 2 | Your life list at a glance | Все твои виды — на одном экране |
-  | 3 | Hear every bird's voice | Голоса птиц и названия на 70 языках |
+  | 3 | Hear every bird's voice | Голоса птиц и названия на десятках языков |
   | 4 | Your best shots of the year | Лучшие фото твоего года |
   | 5 | Say the birds, we count them | Назови птиц — посчитаем сами |
   | 6 | All your spots on one map | Все твои места на карте |
@@ -629,18 +647,39 @@ confirmation. No support request or website visit is needed.
 
   **Сняты все шесть наборов** (25.12): iPhone 6.9″, iPad 13″ и Android,
   каждый en и ru, по 7 кадров в `store-screenshots/` (в `.gitignore`).
-  Подписи над кадрами ещё не наложены. Что не очевидно при пересъёмке:
+  **Подписи и рамки наложены — СДЕЛАНО (26.12.2026).** В сторы грузить
+  `store-screenshots/<устройство>/<язык>/store/*.png`: точные размеры, без
+  альфа-канала. Пересборка — `node scripts/store-shots/build.js
+  [устройство] [язык] [кадр]` (headless Chrome), нужна после пересъёмки или
+  правки заголовка. Папки `ready/` (кадры из Gemini) в сторы не грузить:
+  нейросеть перерисовала интерфейс, тексты и карты в нём искажены, размеры не
+  подходят. Из них взяты только фоны (`store-screenshots/backgrounds/`).
+  Что не очевидно при пересъёмке:
   - язык RU ставится кнопкой в меню приложения, системный язык
     симулятора — английский: флоу входа ищет английские тексты, а с
     системным русским симулятор прячет кнопку «Надиктовать» (распознавание
     для ru там недоступно). Только у iPad RU в статус-баре видна дата,
     поэтому его сняли с системным русским, а кадр 5 — с английским, и
     статус-бар на нём перенесён с соседнего RU-кадра;
-  - Android: экран эмулятора переключить на `wm size 1080x1920` и
-    `wm density 420` (Play не берёт кадр, у которого длинная сторона больше
-    двух коротких: родные 1280×2856 не проходят), статус-бар — demo mode со
-    спрятанными `mobile` («3G») и `satellite` (второй значок, похожий на
-    wifi). После съёмки — `wm size reset`, `wm density reset`;
+  - Android снимать в родном размере эмулятора, 1280×2856 (переснято 26.12):
+    пропорции рамки берутся из скриншота, а файл для Play всё равно
+    1080×1920. Первый набор был снят в `wm size 1080x1920`, и телефон в
+    рамке походил на планшет. Статус-бар — demo mode со спрятанными `mobile`
+    («3G») и `satellite` (второй значок, похожий на wifi): прятать их **до**
+    `wifi show`, иначе второй значок остаётся;
+  - кадр 3 на iPad: у пятого фото кардинала (`Flickr` id 417448) вместо имени
+    автора почта. На время съёмки поставить ему в локальной БД
+    `approved=False`, потом вернуть `True` (переснято 26.12). Дата в
+    статус-баре перенесена со старого кадра, чтобы совпадала с набором.
+    Почту видят и пользователи, в приложении и на сайте →
+    [Notion #524](https://app.notion.com/p/44255019342381c1bc40e5818d571ee4);
+  - кадр 2 на iPad: «Птица дня» целиком в кадре, а фото у неё каталожное.
+    На время съёмки в локальной БД вид в `BirdOfDayHistory` (Канада,
+    сегодня) заменён на ястребиную сову, для неё есть своё фото, а
+    декабрьское наблюдение совы у d1 сдвинуто на январь, иначе вместо
+    «Найди сегодня» — «Знакомая птица». Потом всё возвращено (переснято 26.12).
+    `simctl status_bar --time` с датой ставит неверный день недели, поэтому
+    статус-бар перенесён со старого кадра;
   - дистанции «~8 km» на Android появляются, только если у Play Services
     есть фикс не старше 5 минут (`LAST_KNOWN_MAX_AGE_MS`): при точности
     Balanced GPS не включается, и `adb emu geo fix` до приложения не
@@ -649,9 +688,51 @@ confirmation. No support request or website visit is needed.
   - карта (кадр 6): двойной тап Maestro на эмуляторе чаще всего приходит
     как два одиночных, MapLibre его не видит. Работают два `adb shell input
     tap` с перекрытием через 80 мс. Первые жесты сразу после открытия карты
-    теряются, пока идёт её стартовая анимация, — выждать ~8 с.
-- **ASO** (подзаголовок, ключевые слова, локализации листинга, Notion #475)
-  удобно сделать заодно.
+    теряются, пока идёт её стартовая анимация, — выждать ~8 с. Дробный зум,
+    чтобы разошлись все пять точек, — второй тап удержать и потянуть вниз
+    (`input motionevent DOWN/MOVE/UP`).
+- **Android-планшет — СНЯТ (26.12.2026)**, en и ru по 7 кадров:
+  `store-screenshots/android-tablet/<язык>/*.png`, 1440×2560. Эти же файлы
+  грузить в оба слота Play, 7″ и 10″. Без рамки и заголовка намеренно: для больших
+  экранов Google просит не добавлять текст, которого нет в приложении.
+  Пересъёмка — на Pixel_9_Pro с `wm size 1440x2560` и `wm density 384`
+  (600dp, контент на всю ширину; при 288 по бокам пустые поля). Кадр 2 — с
+  density 408 и перезапуском приложения: так фото «Птицы дня» (каталожное)
+  остаётся за нижним краем. После съёмки — `wm size reset`, `wm density reset`.
+- **Шапки сторов — СОБРАНЫ (26.12.2026)**, en и ru: `store-screenshots/header/store/`,
+  `app-store-*.png` (3840×1646, шапка страницы в iOS 27) и `google-play-*.png`
+  (1024×500, feature graphic). Пересборка — `node scripts/store-shots/header.js`.
+  Заголовок: «Keep every bird you meet» / «Сохрани каждую встречу с птицей»;
+  кардинал для en, снегирь для ru.
+  - Без телефона, логотипа и «#1»: Google не советует их в feature graphic.
+    Не обещать определение птиц по фото и звуку, челленджи и бейджи — в
+    приложении их нет.
+  - Фоны из Gemini (`header/en.jpeg`, `ru.jpeg`). Для App Store птица
+    уменьшена и сдвинута к центру (`header/*-app-store.png`, разовый монтаж):
+    Apple обрезает шапку по-разному на разных устройствах и гарантирует только
+    зону 1646×661 в центре (x 1097, y 493).
+- **Иконка для Play — ГОТОВА (26.12.2026):** `store-screenshots/play-icon/icon-512.png`
+  (512×512, RGBA), из `assets/icon.png`.
+- **Картинки события App Store «Фотогод 2027» — ГОТОВЫ (26.12.2026)**, en и ru:
+  `store-screenshots/photo-year/event-card-*.png` (1920×1080) и
+  `event-details-*.png` (1080×1920). Пересборка —
+  `python3 store-screenshots/photo-year/src/build.py`. Текста и логотипа нет
+  намеренно: Apple просит их избегать, название события накладывает сам.
+  Событие длится не больше 31 дня, публикуется не раньше чем за 14 дней до
+  старта, проходит ревью и требует deep link. Своей ссылки у фоторейтинга нет
+  → [Notion #525](https://app.notion.com/p/442550193423813aafe4c59958a41c78),
+  до неё — `https://dibird.com/my/`.
+- **Тексты листингов (ASO) — ГОТОВЫ для en и ru (26.12.2026):** название,
+  подзаголовок, ключевые слова, promo text («Фотогод 2027») и описания для
+  обоих сторов — в [STORE_LISTINGS.md](STORE_LISTINGS.md). Вставить вместе с
+  26.12.0. Остальные языки →
+  [Notion #475](https://app.notion.com/p/40e55019342381a5a5f5c2ad65fa352e).
+- **Иконка на сайте — ГОТОВА (26.12.2026)**, уедет с деплоем бэкенда: favicon,
+  иконки закладок, плитки Windows, логотип в шапке и картинка для соцсетей
+  (`app/web/static/web/`, имена и размеры прежние). У части файлов адрес без
+  хеша (`PWA_APP_ICONS`, `META_DEFAULT_IMAGE`, `apple-touch-icon.png`), и
+  у тех, кто уже был на сайте, браузер может до 30 дней показывать старые.
+  Cloudflare их не кэширует. Аватары в соцсетях — вручную.
 
 ## Порядок выкатки
 
