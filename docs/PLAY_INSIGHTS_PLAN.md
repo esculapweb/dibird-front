@@ -61,7 +61,7 @@ includes `-dontoptimize`, which should be avoided»*
 `proguard-android.txt`, AGP 8.12): в `app/build.gradle` стоит
 `proguard-android-optimize.txt`, в `gradle.properties` —
 `android.r8.optimizedResourceShrinking=true`. §1.4 внесён в
-`STORE_RELEASE_STEPS.md` (под 26.12.0 — «Чек-лист релиза», Б п.3, и §2 п.8). Осталось не кодом: smoke-прогон
+`STORE_RELEASE_STEPS.md` (под 26.12.0 — «Чек-лист релиза», Б п.3, и §2 п.10). Осталось не кодом: smoke-прогон
 preview-APK до production (§1.3).
 
 ### 1.1 Новый config-плагин `plugins/withAndroidR8Optimization.js`
@@ -242,10 +242,18 @@ unzip -o -q <новый>.aab 'base/dex/classes.dex' -d /tmp/r8 && \
    **СДЕЛАНО (16.11.2026):** `experimental_android.enableAndroidGradlePlugin`
    с `autoUploadProguardMapping`; выгрузка нативных символов выключена (вне
    задачи и шла бы на каждую dev-сборку). `SENTRY_AUTH_TOKEN` есть во всех
-   трёх EAS-окружениях. Проверить на первой preview/production-сборке, что
-   mapping появился в Sentry.
-2. `components/Diary/DiaryCard.tsx:85-92` — единственный `expo-image` без явного
+   трёх EAS-окружениях. **Загрузка проверена (26.12.2026)** по логу
+   preview-сборки от 22.12 (26.11.0, `c5ba0a7`): задача
+   `uploadSentryProguardMappingsRelease` загрузила один mapping, его UUID
+   совпадает с `io.sentry.ProguardUuids` в `assets/sentry-debug-meta.properties`
+   внутри APK. Читаемый стектрейс в самом Sentry ещё не видели: событий с
+   Android-сборки 26.11.0 там нет, это часть smoke-прогона (§1.3).
+2. `components/Diary/DiaryCard.tsx:97` — `expo-image` без явного
    `cachePolicy="disk"` (дефолт совпадает, но выбивается из стиля остальных 18 мест).
+   **Не делаем (решение пользователя, 26.12.2026):** `disk` и так значение по
+   умолчанию, на работу это не влияет. По той же причине не трогаем
+   `components/Observation/ObservationPhotos.tsx` и `screens/PhotoCollectionScreen.tsx`,
+   где его тоже нет.
 3. → [Notion #471](https://app.notion.com/p/40e55019342381709687d598fb874058) `components/Profile/Avatar.tsx:117-121` — `manipulateAsync(uri, [], { compress: 0.8 })`
    с пустым списком операций поверх уже сжатого picker'ом (`quality: 0.8`) файла:
    двойное JPEG-пережатие без ресайза, на сервер уходит полноразмерное фото.

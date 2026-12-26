@@ -191,9 +191,23 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
    дата съёмки
    ([ObservationPhotoPicker.tsx](../components/Observation/ObservationPhotoPicker.tsx),
    `util/exifDate.ts`).
-2. **Age Rating — разово.** Переответить: пользовательский контент и обмен
-   им теперь «да» (публичные фото в ленте, фоторейтинг). Рейтинг, скорее
-   всего, поднимется — это ожидаемо.
+2. **Age Rating — разово.** Переответить: сейчас в сторе 4+, ожидаем **13+**.
+   Это совпадает с Terms («от 13 лет»). Ответы — по определениям Apple на
+   26.12.2026 ([Age ratings values and definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/));
+   в отдельных странах (Австралия, Бразилия, Корея, Вьетнам) шкала своя.
+
+   | Вопрос | Ответ | Почему |
+   |---|---|---|
+   | User-Generated Content | да | публичные наблюдения и фото |
+   | Contests | Frequent | «compete for rankings»: рейтинги и Фотогод работают постоянно. Именно этот ответ даёт 13+ |
+   | Social Media | нет | лента есть, но без лайков, комментариев и подписок. Ответ спорный: если ревью не согласится, поставить «да», в общей шкале это те же 13+ |
+   | Messaging and Chat | нет | переписки между пользователями нет |
+   | Shared Location | нет | показывается место наблюдения, а не где человек сейчас |
+   | Unrestricted Web Access | нет | встроенного браузера нет, ссылки открываются во внешнем |
+   | Advertising | нет | рекламы нет |
+   | Parental Controls, Age Assurance | нет | таких функций нет |
+   | Остальное (насилие, секс, азартные игры, медицина и т. д.) | нет / None | такого контента нет |
+
 3. **Guideline 1.2 (UGC)** Apple проверяет впервые. Что есть:
    - согласие с правилами и zero tolerance —
      [AuthAgreement.tsx](../components/Auth/AuthAgreement.tsx) + §5–6 terms;
@@ -253,8 +267,9 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
 ### До сборки (Play Console)
 
 1. **Data safety — разово, переответить.** Для каждого типа: encrypted in
-   transit, удаление — через удаление аккаунта в приложении. «Shared» не
-   ставить там, где данные видят только наши пользователи внутри приложения.
+   transit, удаление — через удаление аккаунта в приложении, ссылка для формы —
+   `https://dibird.com/delete-account/`. «Shared» не ставить там, где данные
+   видят только наши пользователи внутри приложения.
    - **Personal info → Email address, Name, User IDs:** collected, required,
      App functionality, Account management; User IDs — ещё и Analytics;
    - **Location → Precise location:** optional (места), App functionality;
@@ -279,33 +294,42 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
    обмениваются контентом и изображениями, есть взаимодействие между
    пользователями. Рейтинг может измениться.
 3. **App content → Child safety standards.** Обязательна для категорий
-   Social и Dating. Проверить, что категория DiBird в консоли не Social,
-   иначе нужны CSAE-политика и точка контакта.
+   Social и Dating. DiBird в Play — Books & Reference (проверено
+   26.12.2026), декларация не нужна. При смене категории на Social
+   понадобятся CSAE-политика и точка контакта.
 4. **App content → Permissions.** `RECORD_AUDIO` отдельной декларации не
    требует. Photo and Video Permissions не нужна, пока в манифесте нет
    `READ_MEDIA_*`: пикер системный.
-5. **SHA-256 из App Signing** не менялся — от него зависят App Links
+5. **App content → Advertising ID.** Ответ — **«да», цель Analytics**.
+   Рекламы нет, но разрешение `com.google.android.gms.permission.AD_ID`
+   добавляет в собранный манифест Firebase Analytics
+   (`play-services-measurement-api`). В `android/app/src/main/` его не видно,
+   смотреть нужно итоговый манифест сборки. Ответ «нет» разойдётся со
+   сборкой.
+6. **App content → App access.** Указать тот же демо-аккаунт, что и для
+   Apple (профиль `9386`), и проверить, что вход работает.
+7. **SHA-256 из App Signing** не менялся — от него зависят App Links
    (`https://dibird.com/.well-known/assetlinks.json`).
 
 ### Сборка и отправка
 
-6. `eas build -p android --profile production` → AAB, `versionCode`
+8. `eas build -p android --profile production` → AAB, `versionCode`
    инкрементится удалённо.
-7. `eas submit -p android --profile production`. `serviceAccountKeyPath` в
+9. `eas submit -p android --profile production`. `serviceAccountKeyPath` в
    `eas.json` закомментирован — submit спросит ключ, либо AAB грузится в
    консоль руками.
-8. **Сначала Internal testing**: Pre-launch report и проверка R8 на живых
-   устройствах. Если в консоли висит инсайт «Improve your app's performance
-   with bitmap image optimization» — ответить «Is this useful? → No», код не
-   трогаем (обоснование — `PLAY_INSIGHTS_PLAN.md`, часть 2).
+10. **Сначала Internal testing**: Pre-launch report и проверка R8 на живых
+    устройствах. Если в консоли висит инсайт «Improve your app's performance
+    with bitmap image optimization» — ответить «Is this useful? → No», код не
+    трогаем (обоснование — `PLAY_INSIGHTS_PLAN.md`, часть 2).
 
 ### Раскатка
 
-9. Production → release notes en и ru (§4.2, лимит **500 символов** на язык,
-   консоль режет молча).
-10. **Staged rollout 10–20 %**: SDK 57, R8, четыре миграции на части
+11. Production → release notes en и ru (§4.2, лимит **500 символов** на язык,
+    консоль режет молча).
+12. **Staged rollout 10–20 %**: SDK 57, R8, четыре миграции на части
     устройств — откатить раскатку дешевле, чем выпускать билд.
-11. Hi-res icon и feature graphic — §5.
+13. Hi-res icon и feature graphic — §5.
 
 ## 3. Порядок с OTA
 
@@ -742,7 +766,7 @@ confirmation. No support request or website visit is needed.
    будет не из чего.
 1. Бэкенд: миграции `0063`/`0064`, #498, #499, #501, #503.
 2. Политика и правила на прод — едут тем же деплоем (§0).
-3. Анкеты в консолях (§1 п.1–3, §2 п.1–3) — можно до сборки.
+3. Анкеты в консолях (§1 п.1–4, §2 п.1–6) — можно до сборки.
 4. Prebuild, гейт, сборка, TestFlight и internal testing с обоими путями
    апгрейда, затем сабмит.
 5. Раскатка: Phased Release в App Store и 10–20 % в Play. В первые часы
