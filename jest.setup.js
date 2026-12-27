@@ -44,6 +44,7 @@ jest.mock("expo-observe", () => {
   const ObserveRoot = ({ children }) => children;
   ObserveRoot.wrap = (Component) => Component;
   return {
+    AppMetrics: { getMainSession: jest.fn(() => ({ id: "main-session" })) },
     Observe: {
       configure: jest.fn(),
       markInteractive: jest.fn(),

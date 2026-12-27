@@ -1,6 +1,7 @@
 import { FC, useCallback } from "react";
 import { StyleSheet, Text, View, TouchableOpacity } from "react-native";
 import { useTranslation } from "react-i18next";
+import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
 import WidgetError from "./WidgetError";
@@ -129,7 +130,12 @@ const NewSpecies: FC<NewSpeciesProps> = ({ filters, filtersLoaded, isFocused }) 
           }
           hitSlop={8}
         >
-          <Text style={styles.seeAll}>{t("all")} →</Text>
+          <View style={styles.seeAllRow}>
+            <Text style={styles.seeAll}>{t("all")}</Text>
+            {/* An icon, not a "→" in the text: some Android system fonts
+                draw that character as garbage. */}
+            <Ionicons name="arrow-forward" size={14} color={Colors.main100} />
+          </View>
         </TouchableOpacity>
       </View>
 
@@ -193,10 +199,15 @@ const stylesFn = (Colors: ThemeColors) =>
       marginLeft: H_PAD,
       marginBottom: 8,
     },
+    seeAllRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginRight: H_PAD,
+    },
     seeAll: {
       fontSize: 14,
       fontWeight: "500",
-      marginRight: H_PAD,
       color: Colors.main100,
     },
     nsList: {
