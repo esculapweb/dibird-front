@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 
-import api from "../services/api";
+import api, { LOGOUT_REQUEST_TIMEOUT_MS } from "../services/api";
 import {
   isoToFlagEmoji,
   getFullVersion,
@@ -93,8 +93,13 @@ import {
   SpeciesDropdownItem,
   ObservationItem,
   RatingCompareItem,
+  RatingKind,
   RatingItem,
+  PhotoCollectionResponse,
+  PhotoFramesResponse,
+  PhotoMissingResponse,
   DiaryObservationItem,
+  DiarySpeciesObservation,
   PlaceItem,
   BirdOfTheDayType,
   ActivityResponse,
@@ -470,6 +475,9 @@ interface TerritoryTreeRow {
   depth: number;
   d_name: string;
   d_name_lang: string;
+  // Per-language names for search (Notion #497); absent from older caches.
+  d_name_en?: string | null;
+  d_name_ru?: string | null;
   d_segment: string;
   thumb: string | null;
   // The IUCN category ("LC", "VU", …).
@@ -515,6 +523,8 @@ export const fetchTerritoryTree = (
     const items: ChecklistItem[] = rows.map((row) => ({
       latin: row.d_name,
       name_lang: row.d_name_lang,
+      name_en: row.d_name_en,
+      name_ru: row.d_name_ru,
       segment: row.d_segment,
       // There is no personal layer on the country page, but the field is required
       // by ChecklistItem — `personal={false}` does not read it anyway.
@@ -743,6 +753,11 @@ export const fetchSpecies = (
         label: item.sp_name,
         name: item.sp_latin,
         name_lang: item.sp_name_lang,
+        // Entries cached before these fields existed lack them; the picker
+        // then searches by the names it has until the next fetch (the cache
+        // key is deliberately unchanged so offline keeps working).
+        name_en: item.sp_name_en,
+        name_ru: item.sp_name_ru,
         thumb: item.sp_thumb ?? undefined,
         seen: item.seen,
         segment: item.segment,
@@ -750,6 +765,33 @@ export const fetchSpecies = (
       }));
       cacheListResponse(speciesDropdownCacheTable, cacheKey, items, MAX_ENTRIES);
       return items;
+    },
+  );
+};
+
+// The caller's observations of a diary with what the voice checklist edits.
+// Cached like the species ids next to it, so a diary opened online once can be
+// added to by voice offline. A temp (negative) id is a diary that never
+// reached the server, so it has nothing there — local observations come from
+// the repository overlay instead.
+export const fetchDiarySpeciesObservations = (
+  diaryId: number,
+): Promise<DiarySpeciesObservation[]> => {
+  if (diaryId < 0) return Promise.resolve([]);
+  const cacheKey = `diary-species-observations|${diaryId}`;
+
+  return cachedRead(
+    "fetchDiarySpeciesObservations",
+    () =>
+      getCachedListResponse<DiarySpeciesObservation[]>(diarySpeciesIdsCacheTable, cacheKey) ??
+      null,
+    async () => {
+      const res = await api.get<DiarySpeciesObservation[]>(
+        "/myapi/diary-observation2/species-observations/",
+        { params: { diary: diaryId } },
+      );
+      cacheListResponse(diarySpeciesIdsCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
     },
   );
 };
@@ -818,6 +860,7 @@ export const uploadObservationPhoto = async (
   uri: string,
   sortOrder: number,
   clientRequestId: string,
+  takenAt?: string | null,
 ): Promise<ObservationPhoto> => {
   const formData = new FormData();
 
@@ -831,6 +874,9 @@ export const uploadObservationPhoto = async (
   formData.append("observation", String(observationId));
   formData.append("sort_order", String(sortOrder));
   formData.append("client_request_id", clientRequestId);
+  // Left out rather than sent empty when unknown: the server treats a missing
+  // shooting date as "counts, no date to check" (PHOTO_YEAR_PLAN.md).
+  if (takenAt) formData.append("taken_at", takenAt);
 
   return (
     await api.post<ObservationPhoto>(OBSERVATION_PHOTO_URL, formData, {
@@ -2013,11 +2059,12 @@ export const fetchDiaries = async (
 };
 
 /**
- * The one row a place holds, for the maps' sheet.
+ * The one row a narrowed list holds: a place on the maps' sheet, a species in
+ * the photo collection's "not photographed" tab.
  *
  * A place with a single observation (or a single outing) has nothing to choose
- * from, so the sheet opens it rather than a filtered list of one. The map
- * carries counts, not ids, so the row itself has to be asked for — through the
+ * from, so the sheet opens it rather than a filtered list of one. The caller
+ * has counts, not ids, so the row itself has to be asked for — through the
  * screen's own fetch, which means the offline cache and the local overlay both
  * still apply.
  *
@@ -2026,13 +2073,12 @@ export const fetchDiaries = async (
  * then falls back to the filtered list, which is where the tap used to land
  * anyway, so a miss costs the user a screen rather than an error.
  */
-const fetchOnlyItemAtPlace = async <T>(
+const fetchOnlyItem = async <T>(
   fetcher: (filters: Filters) => Promise<PaginatedResponse<T>>,
   filters: Filters,
-  placeId: number,
 ): Promise<T | null> => {
   try {
-    const { results } = await fetcher({ ...filters, place: placeId });
+    const { results } = await fetcher(filters);
     return results.length === 1 ? results[0] : null;
   } catch {
     return null;
@@ -2040,10 +2086,15 @@ const fetchOnlyItemAtPlace = async <T>(
 };
 
 export const fetchOnlyObservationAtPlace = (filters: Filters, placeId: number) =>
-  fetchOnlyItemAtPlace(fetchObservations, filters, placeId);
+  fetchOnlyItem(fetchObservations, { ...filters, place: placeId });
+
+export const fetchOnlyObservationOfSpecies = (
+  filters: Filters,
+  speciesId: number,
+) => fetchOnlyItem(fetchObservations, { ...filters, species: speciesId });
 
 export const fetchOnlyDiaryAtPlace = (filters: Filters, placeId: number) =>
-  fetchOnlyItemAtPlace(fetchDiaries, filters, placeId);
+  fetchOnlyItem(fetchDiaries, { ...filters, place: placeId });
 
 export const fetchDiaryObservations = async (
   filters: Filters,
@@ -2116,12 +2167,107 @@ export const fetchRating = (
   );
 };
 
+// Photo year (PHOTO_YEAR_PLAN.md): the same list as fetchRating, counted by
+// photographed species. Shares the rating cache table — the cache key starts
+// with the URL, so the two lists never read each other's pages.
+export const fetchPhotoRating = (
+  filters: Filters,
+  order: string | null = "-observations",
+  search?: string,
+  page?: number,
+) =>
+  fetchAbstract<PaginatedResponse<RatingItem>>(
+    "/myapi/photo-rating/",
+    { ...filters },
+    order,
+    search,
+    page,
+    {},
+    undefined,
+    {
+      table: ratingCacheTable,
+      maxEntries: MAX_ENTRIES,
+      resort: (data, ord) => ({
+        ...data,
+        results: resortRatingItems(data.results, ord),
+      }),
+    },
+  );
+
+// One response for the whole collection grid plus its header — not paginated
+// on the server (hundreds of species, not thousands).
+const fetchPhotoCollectionPart = <T>(
+  path: string,
+  cacheName: string,
+  params: Record<string, unknown>,
+  filters: Filters | null,
+) => {
+  const { date, ...restFilters } = filters ?? {};
+  const allParams = { ...params, ...restFilters, ...buildDateParams(date) };
+  const cacheKey = `${cacheName}|${stableStringify(allParams as Record<string, unknown>)}`;
+
+  return cachedRead<T>(
+    cacheName,
+    () => getCachedListResponse<T>(ratingCacheTable, cacheKey) ?? null,
+    async () => {
+      const res = await api.get<T>(path, { params: allParams });
+      cacheListResponse(ratingCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
+    },
+    // Someone else's profile that went private answers 404.
+    assertNotGone,
+  );
+};
+
+export const fetchPhotoCollection = (
+  profileId: number | undefined,
+  filters: Filters | null,
+) =>
+  fetchPhotoCollectionPart<PhotoCollectionResponse>(
+    "/myapi/photo-collection/",
+    "fetchPhotoCollection",
+    profileId != null ? { profile: profileId } : {},
+    filters,
+  );
+
+// Every counted photo of one species, as many as `photos_count` on its tile.
+// Own profile only — the server answers for the signed-in user.
+export const fetchPhotoCollectionFrames = (
+  speciesId: number,
+  filters: Filters | null,
+) =>
+  fetchPhotoCollectionPart<PhotoFramesResponse>(
+    "/myapi/photo-collection/frames/",
+    "fetchPhotoCollectionFrames",
+    { species: speciesId },
+    filters,
+  );
+
+// Makes the photo the cover of its species in the owner's collection, instead
+// of the one chosen before.
+export const setPhotoAsCover = async (photoId: number): Promise<void> => {
+  await api.post(`/myapi/observation-photo/${photoId}/cover/`);
+};
+
+// Own profile only, like the frames above.
+export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
+  fetchPhotoCollectionPart<PhotoMissingResponse>(
+    "/myapi/photo-collection/missing/",
+    "fetchPhotoCollectionMissing",
+    {},
+    filters,
+  );
+
+// `kind: "photos"` compares two photographers (PHOTO_YEAR_PLAN.md): the same
+// endpoints, narrowed on the server to species with a counted photo.
 export const fetchRatingCompareHeader = (
   profile1: number,
   profile2: number,
   filters: Filters | null,
+  kind?: RatingKind,
 ) => {
-  const cacheKey = `ratingCompareHeader|${profile1}|${profile2}|${stableStringify((filters ?? {}) as Record<string, unknown>)}`;
+  const kindParams = kind === "photos" ? { kind } : {};
+  const cacheKey = `ratingCompareHeader|${profile1}|${profile2}|${kind ?? ""}|${stableStringify((filters ?? {}) as Record<string, unknown>)}`;
 
   return cachedRead(
     "fetchRatingCompareHeader",
@@ -2137,6 +2283,7 @@ export const fetchRatingCompareHeader = (
       const params = {
         profile1,
         profile2,
+        ...kindParams,
         ...apiFilters,
       };
       const res = await api.get(`/myapi/rating-compare2-header/`, { params });
@@ -2324,8 +2471,11 @@ export const reportAppUpdate = async (params: {
   return res.status !== 204;
 };
 
+// Only called from logout, hence the short timeout (LOGOUT_REQUEST_TIMEOUT_MS).
 export const unregisterPushToken = async (token: string): Promise<void> => {
-  await api.delete(`/myapi/push-token/${encodeURIComponent(token)}/`);
+  await api.delete(`/myapi/push-token/${encodeURIComponent(token)}/`, {
+    timeout: LOGOUT_REQUEST_TIMEOUT_MS,
+  });
 };
 
 export const reverseGeocoding = async (

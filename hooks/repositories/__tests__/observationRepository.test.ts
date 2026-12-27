@@ -204,6 +204,47 @@ describe("deleteLocal", () => {
   });
 });
 
+// Same redirect as placeRepository.toServerId — see its test.
+describe("a temp id whose create already synced (alias)", () => {
+  const syncDraft = () => {
+    const created = observationRepository.createLocal(observationPayload(), {}, PROFILE, "req-1");
+    const claimed = observationRepository.claimNextMutation()!;
+    observationRepository.replaceLocalWithServer(created.id, { ...created, id: 999 } as never);
+    observationRepository.completeMutation(claimed.id);
+    return created.id;
+  };
+
+  it("toServerId maps it to the real id, and leaves other ids alone", () => {
+    const tempId = syncDraft();
+    const draft = observationRepository.createLocal(observationPayload(), {}, PROFILE, "req-2");
+
+    expect(observationRepository.toServerId(tempId)).toBe(999);
+    expect(observationRepository.toServerId(draft.id)).toBe(draft.id);
+    expect(observationRepository.toServerId(-42)).toBe(-42);
+    expect(observationRepository.toServerId(777)).toBe(777);
+  });
+
+  it("updateLocal queues the update against the real id", () => {
+    const tempId = syncDraft();
+
+    const item = observationRepository.updateLocal(tempId, observationPayload(), null, {}, PROFILE);
+
+    expect(item.id).toBe(999);
+    expect(mutations()).toHaveLength(1);
+    expect(mutations()[0].payload).toMatchObject({ op: "update", localId: 999 });
+    expect(rawRow(999)?.op).toBe("update");
+  });
+
+  it("deleteLocal queues the delete against the real id", () => {
+    const tempId = syncDraft();
+
+    observationRepository.deleteLocal(tempId);
+
+    expect(mutations()[0].payload).toEqual({ op: "delete", localId: 999 });
+    expect(rawRow(999)?.op).toBe("delete");
+  });
+});
+
 describe("replaceLocalWithServer", () => {
   it("writes both an aliased row at the old temp id and a new row at the server id", () => {
     const created = observationRepository.createLocal(
@@ -279,16 +320,11 @@ describe("mutation-queue lifecycle", () => {
     );
     const claimed = observationRepository.claimNextMutation()!;
 
-    observationRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      1,
-      created.id,
-      "boom",
-    );
+    observationRepository.requeueFailedMutation(claimed.id, created.id, "boom");
 
+    expect(mutations()).toHaveLength(1);
     expect(mutations()[0].status).toBe("error");
-    expect(mutations()[0].attempts).toBe(2);
+    expect(mutations()[0].attempts).toBe(claimed.attempts + 1);
     expect(rawRow(created.id)?.status).toBe("error");
   });
 
@@ -300,13 +336,7 @@ describe("mutation-queue lifecycle", () => {
       "req-1",
     );
     const claimed = observationRepository.claimNextMutation()!;
-    observationRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    observationRepository.requeueFailedMutation(claimed.id, created.id, "boom");
     const [failed] = observationRepository.getFailedMutations();
 
     observationRepository.retryMutation(failed.id, created.id);
@@ -612,13 +642,7 @@ describe("resolveObservationId", () => {
       "req-1",
     );
     const claimed = observationRepository.claimNextMutation()!;
-    observationRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      claimed.attempts,
-      created.id,
-      "Species does not exist",
-    );
+    observationRepository.requeueFailedMutation(claimed.id, created.id, "Species does not exist");
 
     expect(observationRepository.resolveObservationId(created.id)).toBeUndefined();
   });
@@ -688,13 +712,7 @@ describe("getFailedMutationFor", () => {
       "req-1",
     );
     const claimed = observationRepository.claimNextMutation()!;
-    observationRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      claimed.attempts,
-      created.id,
-      "server said no",
-    );
+    observationRepository.requeueFailedMutation(claimed.id, created.id, "server said no");
 
     const failed = observationRepository.getFailedMutationFor(created.id);
 
@@ -714,17 +732,14 @@ describe("requeuePendingMutation", () => {
   it("puts a claimed mutation back with its ordering and attempts intact", () => {
     observationRepository.createLocal(observationPayload(), {}, PROFILE, "req-1");
     const claimed = observationRepository.claimNextMutation()!;
-    expect(mutations()).toHaveLength(0);
+    expect(mutations()[0].status).toBe("inflight");
 
-    observationRepository.requeuePendingMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      3,
-    );
+    observationRepository.requeuePendingMutation(claimed.id);
 
+    expect(mutations()).toHaveLength(1);
     const [requeued] = mutations();
     expect(requeued.status).toBe("pending");
-    expect(requeued.attempts).toBe(3);
+    expect(requeued.attempts).toBe(claimed.attempts);
     expect(requeued.createdAt).toBe(claimed.createdAt);
   });
 });
@@ -736,13 +751,7 @@ describe("getOverlay for a delete that failed to sync", () => {
     observationRepository.upsertFromServer(serverObservation({ id: 555 }));
     observationRepository.deleteLocal(555);
     const claimed = observationRepository.claimNextMutation()!;
-    observationRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      claimed.attempts,
-      555,
-      "server said no",
-    );
+    observationRepository.requeueFailedMutation(claimed.id, 555, "server said no");
 
     const { deletedIds, patchesById } = observationRepository.getOverlay();
 

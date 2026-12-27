@@ -66,6 +66,14 @@ tags:
 - tapOn: ".*Body mass.*"
 - waitForAnimationToEnd
 - tapOn: ".*over 1 kg.*"
+# Apply is the last row of the sheet's scroll view, and with Body mass open it
+# sits below the fold since the Country dropdown joined the sheet (facf0cf) —
+# found missing on the iOS 27.2 simulator (2026-12-16). No-op when in view.
+- scrollUntilVisible:
+    element:
+      id: "taxon-filter-apply-button"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "taxon-filter-apply-button"
 - waitForAnimationToEnd
@@ -121,6 +129,13 @@ tags:
     id: "option-row-1"
 - tapOn: "Cassowaries, Emu"
 - waitForAnimationToEnd
+# Same as above: no group is open now, but the button's place depends on the
+# screen height.
+- scrollUntilVisible:
+    element:
+      id: "taxon-filter-apply-button"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "taxon-filter-apply-button"
 - waitForAnimationToEnd

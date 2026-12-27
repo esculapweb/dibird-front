@@ -1,5 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { patchAvatar, deleteMyAvatar } from "../../util/fetches";
+import { isLoggedOutError } from "../errors";
 import { AppError } from "../../types";
 import {
   failMutation,
@@ -91,7 +92,7 @@ export const runAvatarSync = async () => {
     await pullProfile().catch(() => {});
   } catch (e) {
     const error = e as AppError;
-    if (error.isNetworkError || error.isTimeout) return;
+    if (error.isNetworkError || error.isTimeout || isLoggedOutError(error)) return;
     failMutation(mutation.id, error.message);
   }
 };

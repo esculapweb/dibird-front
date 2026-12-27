@@ -18,6 +18,7 @@ jest.mock("../../components/ui/Layout", () => {
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => mockNavigation,
   useRoute: () => mockRoute,
+  useIsFocused: () => true,
 }));
 jest.mock("../../hooks/useSyncedFilters", () => ({
   useSyncedFilters: jest.fn(),
@@ -107,6 +108,10 @@ jest.mock("../../components/Main/CatalogCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>CatalogCard</Text> };
 });
+jest.mock("../../components/Main/PhotoYearCard", () => {
+  const { Text } = require("react-native");
+  return { __esModule: true, default: () => <Text>PhotoYearCard</Text> };
+});
 jest.mock("../../components/Main/WelcomeCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>WelcomeCard</Text> };
@@ -119,6 +124,12 @@ jest.mock("../../components/Main/WidgetError", () => {
       <Text>{`WidgetError:${JSON.stringify(props)}`}</Text>
     ),
   };
+});
+// Overrides the null pass-through from jest.setup.js so the TTI marker is
+// visible to the assertions below.
+jest.mock("expo-observe", () => {
+  const { Text } = require("react-native");
+  return { ObserveInteractiveMarker: () => <Text>ObserveInteractiveMarker</Text> };
 });
 jest.mock("../../components/Main/Sections", () => {
   const { Text } = require("react-native");
@@ -333,4 +344,21 @@ it("drops the welcome card as soon as there is anything to show", async () => {
   await render(<MainScreen />);
 
   expect(screen.queryByText("WelcomeCard")).toBeNull();
+});
+
+// TTI is taken at the first frame with the dashboard counts (OBSERVE_PLAN.md
+// §3): on a warm start that is the persisted cache, so the marker must not wait
+// for a fetch, and must not fire on the empty skeleton either.
+it("marks the dashboard interactive as soon as it has stats, cached or fresh", async () => {
+  await render(<MainScreen />);
+
+  expect(screen.getByText("ObserveInteractiveMarker")).toBeOnTheScreen();
+});
+
+it("does not mark the dashboard interactive while the stats are still loading", async () => {
+  (useQuery as jest.Mock).mockReturnValue({ data: undefined, isLoading: true });
+
+  await render(<MainScreen />);
+
+  expect(screen.queryByText("ObserveInteractiveMarker")).toBeNull();
 });

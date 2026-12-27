@@ -4,7 +4,6 @@ import "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Navigation from "./navigation/Navigation";
-import Toast from "react-native-toast-message";
 import "./services/i18n";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -13,7 +12,6 @@ import {
   getAnalytics,
   setAnalyticsCollectionEnabled,
 } from "@react-native-firebase/analytics";
-import * as Updates from "expo-updates";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 
@@ -25,12 +23,14 @@ import { FiltersProvider } from "./store/filters-context";
 import { LocationProvider } from "./store/location-context";
 import { LanguageProvider } from "./store/language-context";
 import { ThemeProvider, useTheme } from "./store/theme-context";
-import ThemedToast from "./components/ui/ThemedToast";
+import KeyboardAwareToast from "./components/ui/KeyboardAwareToast";
 import { initGoogleSignIn } from "./util/auth";
 import { runMigrations } from "./services/db/client";
 import GlobalBottomSheet from "./components/Providers/GlobalBottomSheet";
 import CustomSplash from "./components/ui/CustomSplash";
 import { initSentry } from "./services/sentry";
+import { initObserve } from "./services/observe";
+import { ObserveRoot } from "expo-observe";
 import { usePushNotifications } from "./hooks/usePushNotifications";
 import { useLocation } from "./store/location-context";
 import { useLanguage } from "./store/language-context";
@@ -46,6 +46,9 @@ import { usePlaceSync } from "./hooks/Place/usePlaceSync";
 import { useNotificationSync } from "./hooks/Notification/useNotificationSync";
 import { useSpeciesImagePrefetch } from "./hooks/useSpeciesImagePrefetch";
 import { useAppUpdateNotifications } from "./hooks/useAppUpdateNotifications";
+import { reportInstallReferrer } from "./services/installReferrer";
+import { incrementLaunchCount } from "./util/storageHelper";
+import { checkForOtaUpdate } from "./services/otaUpdate";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -57,6 +60,7 @@ Notifications.setNotificationHandler({
 });
 
 initSentry();
+initObserve();
 
 initGoogleSignIn();
 
@@ -92,22 +96,12 @@ const appInitPromise: Promise<void> = (async () => {
     });
   }
 
-  if (!__DEV__ && Updates.isEnabled) {
-    try {
-      const update = await Updates.checkForUpdateAsync();
-      if (update.isAvailable) {
-        await Updates.fetchUpdateAsync();
-      }
-    } catch (e) {
-      if (e instanceof Error && e.message.toLowerCase().includes("network")) {
-        return;
-      }
-      Sentry.captureException(e, {
-        tags: { context: "expo-updates" },
-        level: "warning",
-      });
-    }
-  }
+  // After the collection switch, so the event is not sent into a disabled
+  // collector; not awaited — neither may hold the splash screen.
+  void reportInstallReferrer();
+  void incrementLaunchCount();
+
+  await checkForOtaUpdate();
 })();
 
 const AuthConsumerWrapper = ({ children }: { children: ReactNode }) => {
@@ -214,9 +208,15 @@ const Root = () => {
   return (
     <>
       <StatusBar style={theme === "dark" ? "light" : "dark"} />
-      <Navigation />
-      <Toast config={ThemedToast} position="bottom" />
-      <GlobalBottomSheet />
+      <BottomSheetModalProvider>
+        <Navigation />
+        <GlobalBottomSheet />
+      </BottomSheetModalProvider>
+      {/* After the provider, not inside it: the provider draws the sheet in a
+          portal above all of its children, so a toast in there stays hidden
+          until the sheet closes — and a sheet that reports an error while open
+          (the voice checklist) looks like it silently did nothing. */}
+      <KeyboardAwareToast />
     </>
   );
 };
@@ -231,9 +231,7 @@ const AppContent = () => {
       <AuthConsumerWrapper>
         <FiltersProvider>
           <LocationProvider>
-            <BottomSheetModalProvider>
-              <Root />
-            </BottomSheetModalProvider>
+            <Root />
           </LocationProvider>
         </FiltersProvider>
       </AuthConsumerWrapper>
@@ -242,17 +240,23 @@ const AppContent = () => {
 };
 
 export default Sentry.wrap(function App() {
+  // No errorBoundaryFallback: a root boundary would replace React Native's
+  // default crash behaviour that Sentry relies on. Render errors still reach
+  // Observe through the global ErrorUtils handler, just without the component
+  // stack. ObserveRoot is here for the time-to-first-render mark.
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <LanguageProvider>
-          <ThemeProvider>
-            <AuthContextProvider>
-              <AppContent />
-            </AuthContextProvider>
-          </ThemeProvider>
-        </LanguageProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <ObserveRoot>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <LanguageProvider>
+            <ThemeProvider>
+              <AuthContextProvider>
+                <AppContent />
+              </AuthContextProvider>
+            </ThemeProvider>
+          </LanguageProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </ObserveRoot>
   );
 });

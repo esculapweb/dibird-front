@@ -5,8 +5,12 @@ jest.mock("../../api", () => ({
 jest.mock("../../queryClient", () => ({
   queryClient: { invalidateQueries: jest.fn() },
 }));
+// Covered by its own suite; the queryClient mock above has no query cache.
+jest.mock("../../deletedEntities", () => ({ forgetDeletedEntity: jest.fn() }));
 jest.mock("../../../hooks/repositories/observationRepository", () => ({
   claimNextMutation: jest.fn(),
+  recoverInflightMutations: jest.fn(),
+  completeMutation: jest.fn(),
   replaceLocalWithServer: jest.fn(),
   upsertFromServer: jest.fn(),
   removeLocal: jest.fn(),
@@ -27,6 +31,7 @@ jest.mock("../../../hooks/repositories/placeRepository", () => ({
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
+  waitForNetworkState: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../../../util/invalidationMap", () => ({
   INVALIDATION_MAP: { Observation: { update: [["Observations"]] } },
@@ -34,6 +39,7 @@ jest.mock("../../../util/invalidationMap", () => ({
 
 import api from "../../api";
 import { queryClient } from "../../queryClient";
+import { forgetDeletedEntity } from "../../deletedEntities";
 import * as observationRepository from "../../../hooks/repositories/observationRepository";
 import * as diaryRepository from "../../../hooks/repositories/diaryRepository";
 import * as placeRepository from "../../../hooks/repositories/placeRepository";
@@ -63,7 +69,9 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+// id mirrors createdAt so a test can tell its mutations apart by either.
 const mutation = (payload: unknown, overrides: Partial<{ createdAt: number; attempts: number }> = {}) => ({
+  id: overrides.createdAt ?? 1,
   payload,
   createdAt: overrides.createdAt ?? 1,
   attempts: overrides.attempts ?? 0,
@@ -73,16 +81,23 @@ describe("create", () => {
   it("posts, replaces local with the server row, and invalidates caches", async () => {
     claimNextMutation
       .mockReturnValueOnce(
-        mutation({ op: "create", localId: -1, data: { species: 100 }, clientRequestId: "r1" }),
+        mutation(
+          { op: "create", localId: -1, data: { species: 100 }, clientRequestId: "r1" },
+          // Saved at 22:30 (jest runs in UTC), synced whenever this test runs.
+          { createdAt: Date.UTC(2026, 11, 16, 22, 30) },
+        ),
       )
       .mockReturnValueOnce(null);
     apiPost.mockResolvedValueOnce({ data: { id: 55, species: 100 } });
 
     await runObservationSync();
 
+    // client_time is the save moment, not the sync moment: the backend uses it
+    // as the time of day of a record without a time (see clientTime).
     expect(apiPost).toHaveBeenCalledWith("/myapi/observation2/", {
       species: 100,
       client_request_id: "r1",
+      client_time: "22:30:00",
     });
     expect(replaceLocalWithServer).toHaveBeenCalledWith(-1, { id: 55, species: 100 });
     expect(queryClient.invalidateQueries).toHaveBeenCalled();
@@ -140,11 +155,25 @@ describe("create", () => {
     await runObservationSync();
 
     expect(apiPost).not.toHaveBeenCalled();
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
+  });
+
+  it("on a forced logout: puts back the failed mutation and everything deferred earlier", async () => {
+    claimNextMutation
+      .mockReturnValueOnce(
+        mutation({ op: "create", localId: -1, data: { species: 100, diary: -50 }, clientRequestId: "r1" }),
+      )
+      .mockReturnValueOnce(
+        mutation({ op: "create", localId: -2, data: { species: 100 }, clientRequestId: "r2" }, { createdAt: 2 }),
+      );
+    resolveDiaryId.mockReturnValueOnce(-50);
+    apiPost.mockRejectedValueOnce({ code: "LOGGED_OUT", message: "Logged out" });
+
+    await runObservationSync();
+
+    expect(requeuePendingMutation).toHaveBeenCalledWith(2);
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
+    expect(requeueFailedMutation).not.toHaveBeenCalled();
   });
 
   it("fails outright a mutation whose parent diary was discarded before it ever synced", async () => {
@@ -158,13 +187,7 @@ describe("create", () => {
     await runObservationSync();
 
     expect(apiPost).not.toHaveBeenCalled();
-    expect(requeueFailedMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-      -1,
-      "Parent diary could not be synced",
-    );
+    expect(requeueFailedMutation).toHaveBeenCalledWith(1, -1, "Parent diary could not be synced");
   });
 
   it("fails outright a mutation whose parent place was discarded before it ever synced", async () => {
@@ -178,13 +201,7 @@ describe("create", () => {
     await runObservationSync();
 
     expect(apiPost).not.toHaveBeenCalled();
-    expect(requeueFailedMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-      -1,
-      "Parent place could not be synced",
-    );
+    expect(requeueFailedMutation).toHaveBeenCalledWith(1, -1, "Parent place could not be synced");
   });
 });
 
@@ -213,6 +230,8 @@ describe("delete", () => {
 
     expect(apiDelete).toHaveBeenCalledWith("/myapi/observation2/777/");
     expect(removeLocal).toHaveBeenCalledWith(777);
+    // Otherwise the queued ["Observation", 777] invalidation refetches it → 404.
+    expect(forgetDeletedEntity).toHaveBeenCalledWith(queryClient, "Observation", 777);
   });
 });
 
@@ -225,11 +244,7 @@ describe("failure handling", () => {
 
     await runObservationSync();
 
-    expect(requeuePendingMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-    );
+    expect(requeuePendingMutation).toHaveBeenCalledWith(1);
     expect(claimNextMutation).toHaveBeenCalledTimes(1);
   });
 
@@ -248,13 +263,7 @@ describe("failure handling", () => {
 
     await runObservationSync();
 
-    expect(requeueFailedMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ localId: -1 }),
-      1,
-      0,
-      -1,
-      "Validation error",
-    );
+    expect(requeueFailedMutation).toHaveBeenCalledWith(1, -1, "Validation error");
     expect(replaceLocalWithServer).toHaveBeenCalledWith(-2, { id: 60 });
   });
 });

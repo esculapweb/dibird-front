@@ -45,6 +45,7 @@ import {
   ObservationFormData,
   ObservationItem,
   ObservationPhoto,
+  PickedPhoto,
   PlaceData,
   SpeciesDropdownItem,
   Coords,
@@ -115,20 +116,21 @@ const ObservationEditor = ({
   // Files written by ImageManipulator into the cache directory. They are
   // copied somewhere durable only on save (see util/photoFiles.ts) — the other
   // way round, an abandoned edit would leave files nothing ever deletes.
-  const stagedUrisRef = useRef<Map<number, string>>(new Map());
+  const stagedUrisRef = useRef<Map<number, PickedPhoto>>(new Map());
 
-  const handlePickPhotos = useCallback((uris: string[]) => {
+  const handlePickPhotos = useCallback((pickedPhotos: PickedPhoto[]) => {
     const now = new Date().toISOString();
-    const picked = uris.map((uri) => {
+    const picked = pickedPhotos.map((pickedPhoto) => {
       const id = nextStagedId();
-      stagedUrisRef.current.set(id, uri);
+      stagedUrisRef.current.set(id, pickedPhoto);
       return {
         id,
         image: null,
         thumbnail: null,
         sort_order: 0,
         created_at: now,
-        local_uri: uri,
+        local_uri: pickedPhoto.uri,
+        taken_at: pickedPhoto.takenAt,
         _pendingSync: "pending" as const,
       };
     });
@@ -140,7 +142,7 @@ const ObservationEditor = ({
 
     if (stagedUrisRef.current.has(photo.id)) {
       // Never left this screen — drop the cache file right away.
-      const uri = stagedUrisRef.current.get(photo.id);
+      const uri = stagedUrisRef.current.get(photo.id)?.uri;
       stagedUrisRef.current.delete(photo.id);
       deleteLocalPhotos([uri]);
       return;
@@ -153,7 +155,7 @@ const ObservationEditor = ({
   useEffect(
     () => () => {
       // Empty after a successful save — commitPhotos clears the map.
-      deleteLocalPhotos([...stagedUrisRef.current.values()]);
+      deleteLocalPhotos([...stagedUrisRef.current.values()].map((p) => p.uri));
     },
     [],
   );
@@ -174,10 +176,12 @@ const ObservationEditor = ({
       setRemovedPhotos([]);
 
       if (staged.length > 0) {
-        const persisted = await Promise.all(staged.map((uri) => persistPickedPhoto(uri)));
+        const persisted = await Promise.all(
+          staged.map((p) => persistPickedPhoto(p.uri)),
+        );
         observationPhotoRepository.queueUploads(
           observationId,
-          persisted.map((uri) => ({ uri })),
+          persisted.map((uri, index) => ({ uri, takenAt: staged[index].takenAt })),
         );
       }
 

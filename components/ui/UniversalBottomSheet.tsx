@@ -1,11 +1,13 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
   useCallback,
 } from "react";
 import {
+  Linking,
   Text,
   Pressable,
   StyleSheet,
@@ -26,7 +28,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
-import { navigationRef } from "../../services/navigationRef";
+import {
+  hasRouteKey,
+  navigationRef,
+  type RouteTree,
+} from "../../services/navigationRef";
 import { SheetFooterProvider, useSheetFooterHost } from "./SheetFooter";
 import {
   SheetPayload,
@@ -40,20 +46,11 @@ export interface BottomSheetRef {
   dismiss: () => void;
 }
 
-type RouteTree = { routes?: { key?: string; state?: RouteTree }[] };
-
 // How long a present() is given to actually open the sheet before the check in
 // `present` steps in. The opening animation lands around 300ms, so this is
 // twice that: late enough not to fire on a slow frame, early enough that the
 // rescue still reads as a sheet opening rather than as a second tap.
 const OPEN_ANIMATION_GRACE = 600;
-
-// getRootState() returns the root navigator only: the screens of nested ones
-// (drawer → native-stack) live in route.state, so the whole tree is walked.
-const hasRouteKey = (state: RouteTree | undefined, key: string): boolean =>
-  !!state?.routes?.some(
-    (route) => route.key === key || hasRouteKey(route.state, key),
-  );
 
 const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
   const { t } = useTranslation();
@@ -280,6 +277,19 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
 
   useImperativeHandle(ref, () => ({ present, dismiss }), [present, dismiss]);
 
+  // A link that arrives while the app is open (a dibird:// or universal link
+  // followed from outside) is handled by React Navigation, which pushes its
+  // screen on top of the one that opened the sheet. The owner stays in the
+  // stack, so the route watcher in `present` rightly leaves the sheet alone —
+  // and it ends up floating over an unrelated screen (caught 25.12: the diary's
+  // voice checklist sheet over Locations after a deep link). An incoming link
+  // is the user leaving for somewhere else, so it closes whatever is open.
+  // dismiss() is a no-op on a closed sheet, so nothing to check here.
+  useEffect(() => {
+    const subscription = Linking.addEventListener("url", () => dismiss());
+    return () => subscription.remove();
+  }, [dismiss]);
+
   const handleConfirm = useCallback(async () => {
     if (!confirm || isConfirmDisabled) return;
     try {
@@ -293,6 +303,11 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
       setIsLoading(false);
     }
   }, [confirm, isConfirmDisabled, data, dismiss]);
+
+  const handleCancel = useCallback(() => {
+    dismiss();
+    confirm?.onCancel?.();
+  }, [confirm, dismiss]);
 
   return (
     <BottomSheetModal
@@ -483,7 +498,7 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
 
                 <Pressable
                   style={styles.secondaryButton}
-                  onPress={dismiss}
+                  onPress={handleCancel}
                   testID="bottom-sheet-cancel-button"
                 >
                   <Text

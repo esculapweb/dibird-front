@@ -103,10 +103,22 @@ const MapSheetLayout = ({
         {...mapProps}
         bottomInset={coveredHeight}
         centerBottomPadding={coveredHeight}
+        // Edge-to-edge map: in landscape the camera cutout covers a side.
+        leftInset={insets.left}
+        rightInset={insets.right}
       />
       <BottomSheet
         ref={sheetRef}
         index={SHEET_REST_INDEX}
+        // Placed, not slid in: the screen push already animates, so a slide-in
+        // adds nothing. This is not what keeps the sheet on screen after an OS
+        // dialog ("Don't allow" to the location prompt used to leave PlaceEditor
+        // with the map only). That was Reanimated 4.5.1: a style settled less
+        // than a second before the app was paused got evicted on resume without
+        // reaching React, and the next commit put the sheet back below the
+        // screen. Fixed in 4.5.3 — don't go back to Expo's pinned 4.5.1
+        // (RELEASE_CHECKLIST.md §6, Notion #523).
+        animateOnMount={false}
         snapPoints={snapPoints}
         enableDynamicSizing={false}
         onAnimate={handleAnimate}
@@ -118,7 +130,13 @@ const MapSheetLayout = ({
       >
         <BottomSheetScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+          // The sheet spans the full width, so in landscape its content needs
+          // the side insets too, or the cutout covers its edge.
+          contentContainerStyle={{
+            paddingBottom: insets.bottom + 24,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
           onContentSizeChange={
             fitContent ? (_w, h) => setContentHeight(h) : undefined
           }

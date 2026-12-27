@@ -10,11 +10,13 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
 
 import SearchInput from "../ui/SearchInput";
+import { createSearchMatcher } from "../../util/speciesSearch";
 import EmptyState from "../Empty/EmptyState";
 import TaxonRow from "./TaxonRow";
 import SpeciesTile, { PHOTO_GRID_COLUMNS } from "./SpeciesTile";
@@ -104,6 +106,8 @@ const groupByGenus = (descendants: TaxonDescendant[]): GenusSection[] => {
   return sections;
 };
 
+const LIST_PADDING = 8;
+
 const TaxonDescendantsList = ({
   descendants,
   showGroupHeaders = false,
@@ -118,6 +122,7 @@ const TaxonDescendantsList = ({
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<AppStackNavigationProp>();
   const openSpecies = useOpenSpecies();
   const [search, setSearch] = useState("");
@@ -126,23 +131,19 @@ const TaxonDescendantsList = ({
   // subtree), so filtering is local and instant — no debounce needed.
   const sections = useMemo(() => {
     const grouped = sortSections(groupByGenus(descendants), sort);
-    const query = search.trim().toLowerCase();
-    if (!query) return grouped.filter((s) => s.data.length > 0);
+    if (!search.trim()) return grouped.filter((s) => s.data.length > 0);
 
+    // Any of the names — Latin, English, Russian — whatever the UI language
+    // (Notion #497); ё in the query decided over genera and species alike.
+    const matches = createSearchMatcher(
+      search,
+      grouped.flatMap((s) => (s.genus ? [s.genus, ...s.data] : s.data)),
+      (d: TaxonDescendant) => [d.d_name, d.d_name_lang, d.d_name_en, d.d_name_ru],
+    );
     return grouped
       .map((section) => {
-        const genusMatches = section.genus?.d_name
-          .toLowerCase()
-          .includes(query);
-        if (genusMatches) return section;
-        return {
-          ...section,
-          data: section.data.filter(
-            (d) =>
-              d.d_name.toLowerCase().includes(query) ||
-              d.d_name_lang.toLowerCase().includes(query),
-          ),
-        };
+        if (section.genus && matches(section.genus)) return section;
+        return { ...section, data: section.data.filter(matches) };
       })
       .filter((section) => section.data.length > 0);
   }, [descendants, search, sort]);
@@ -201,6 +202,9 @@ const TaxonDescendantsList = ({
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[
         styles.list,
+        // Nothing sits under this list (the group page has no tab bar), so
+        // its end has to clear the home indicator / navigation bar itself.
+        { paddingBottom: LIST_PADDING + insets.bottom },
         sections.length === 0 && { flexGrow: 1 },
       ]}
       ListHeaderComponent={
@@ -304,7 +308,7 @@ export default TaxonDescendantsList;
 
 const stylesFn = (Colors: ThemeColors) =>
   StyleSheet.create({
-    list: { paddingHorizontal: 12, paddingVertical: 8 },
+    list: { paddingHorizontal: 12, paddingVertical: LIST_PADDING },
     // The same cell geometry as ItemsList's grid — see there.
     gridRow: { flexDirection: "row", marginHorizontal: -GRID_GAP / 2 },
     cell: { padding: GRID_GAP / 2 },

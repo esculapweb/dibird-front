@@ -19,6 +19,7 @@ jest.mock("../../../store/language-context", () => ({ useLanguage: jest.fn() }))
 jest.mock("../../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
 jest.mock("../../../services/sync/observationSync", () => ({ runObservationSync: jest.fn() }));
 jest.mock("../../repositories/observationRepository", () => ({
+  toServerId: jest.fn((id: number) => id),
   getObservation: jest.fn(),
   upsertFromServer: jest.fn(),
   makeClientRequestId: jest.fn(() => "client-request-id"),
@@ -34,7 +35,7 @@ jest.mock("../../repositories/diaryRepository", () => ({
 }));
 jest.mock("../../useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
 
-import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import api from "../../../services/api";
 import { useProfile } from "../../../store/profile-context";
@@ -48,6 +49,7 @@ import {
   useCreateObservation,
   useCreateObservations,
   useUpdateObservation,
+  useUpdateObservations,
   useDeleteObservation,
 } from "../useOfflineObservation";
 
@@ -80,6 +82,7 @@ beforeEach(() => {
   (useProfile as jest.Mock).mockReturnValue({ profile: PROFILE });
   (useLanguage as jest.Mock).mockReturnValue({ language: "en" });
   (isConnected as jest.Mock).mockReturnValue(true);
+  (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => id);
   (diaryRepository.resolveDiaryId as jest.Mock).mockImplementation((id: number | null | undefined) => id);
 });
 
@@ -177,8 +180,36 @@ describe("useCreateObservation", () => {
     expect(api.post).toHaveBeenCalledWith("/myapi/observation2/", {
       diary: null,
       client_request_id: "client-request-id",
+      // The device clock at save time; its value is covered by clientTime's own test.
+      client_time: expect.stringMatching(/^\d{2}:\d{2}:00$/),
     });
     expect(observationRepository.createLocal).not.toHaveBeenCalled();
+  });
+
+  // Regression (18.12.2026, docs/API_REQUEST_STORM_PLAN.md §2): adding species
+  // from the checklist every few seconds refetched every cached variant of
+  // every invalidated key — 11 GETs per save — and hit the API's throttle.
+  it("refetches only what is on screen after a series of saves; the rest is just marked stale", async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 50 } });
+    const onScreen = jest.fn().mockResolvedValue({ rows: 1 });
+    const cachedVariant = jest.fn().mockResolvedValue({ rows: 2 });
+    await queryClient.prefetchQuery({ queryKey: ["Checklist", "seen-tab"], queryFn: cachedVariant });
+    await renderHook(
+      () => useQuery({ queryKey: ["Checklist", "all-tab"], queryFn: onScreen }),
+      { wrapper },
+    );
+    await waitFor(() => expect(onScreen).toHaveBeenCalledTimes(1));
+    const { result } = await renderHook(() => useCreateObservation(), { wrapper });
+
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await result.current.mutateAsync({ payload: { diary: null } as never });
+      });
+    }
+
+    await waitFor(() => expect(onScreen).toHaveBeenCalledTimes(4));
+    expect(cachedVariant).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryState(["Checklist", "seen-tab"])?.isInvalidated).toBe(true);
   });
 
   it("falls back to a local draft and triggers sync when the server is unreachable", async () => {
@@ -294,6 +325,21 @@ describe("useUpdateObservation", () => {
     expect(observationRepository.updateLocal).not.toHaveBeenCalled();
   });
 
+  // A screen still holding the temp id after the create synced — the edit must
+  // reach the real observation, not PATCH /observation2/-1/.
+  it("redirects a temp id whose create already synced to the real observation", async () => {
+    (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.patch as jest.Mock).mockResolvedValue({ data: { id: 5 } });
+    const { result } = await renderHook(() => useUpdateObservation(-1), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ payload: { diary: null } as never });
+    });
+
+    expect(api.patch).toHaveBeenCalledWith("/myapi/observation2/5/", expect.anything());
+    expect(observationRepository.updateLocal).not.toHaveBeenCalled();
+  });
+
   it("updates locally and re-triggers sync when the patch fails over the network", async () => {
     (api.patch as jest.Mock).mockRejectedValue(networkError());
     (observationRepository.updateLocal as jest.Mock).mockReturnValue({ id: 5 });
@@ -305,6 +351,76 @@ describe("useUpdateObservation", () => {
 
     expect(observationRepository.updateLocal).toHaveBeenCalledTimes(1);
     expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useUpdateObservations", () => {
+  it("patches each observation in turn when online", async () => {
+    (api.patch as jest.Mock).mockImplementation(async (url: string) => ({
+      data: { id: Number(url.split("/").at(-2)) },
+    }));
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    let updated: { id: number }[] = [];
+    await act(async () => {
+      updated = await result.current.mutateAsync({
+        items: [
+          { id: 5, payload: { diary: null, quantity: 3 } as never },
+          { id: 6, payload: { diary: null, quantity: 4 } as never },
+        ],
+      });
+    });
+
+    expect(api.patch).toHaveBeenNthCalledWith(1, "/myapi/observation2/5/", {
+      diary: null,
+      quantity: 3,
+    });
+    expect(api.patch).toHaveBeenNthCalledWith(2, "/myapi/observation2/6/", {
+      diary: null,
+      quantity: 4,
+    });
+    expect(updated.map((item) => item.id)).toEqual([5, 6]);
+  });
+
+  it("writes each locally and queues it when offline", async () => {
+    (isConnected as jest.Mock).mockReturnValue(false);
+    (observationRepository.updateLocal as jest.Mock).mockImplementation((id: number) => ({ id }));
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        items: [
+          { id: 5, payload: { diary: null } as never },
+          { id: -2, payload: { diary: null } as never },
+        ],
+      });
+    });
+
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(observationRepository.updateLocal).toHaveBeenCalledTimes(2);
+    // Only a real id has a queued update for the sync to send; a draft's
+    // create is amended in place.
+    expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at the first update the server rejects", async () => {
+    (api.patch as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error("server"), { isServerError: true, code: "SERVER" }),
+    );
+    const { result } = await renderHook(() => useUpdateObservations(), { wrapper });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          items: [
+            { id: 5, payload: { diary: null } as never },
+            { id: 6, payload: { diary: null } as never },
+          ],
+        }),
+      ).rejects.toThrow("server");
+    });
+
+    expect(api.patch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -321,6 +437,19 @@ describe("useDeleteObservation", () => {
     expect(observationRepository.removeLocal).toHaveBeenCalledWith(5);
   });
 
+  it("redirects a temp id whose create already synced to the real observation", async () => {
+    (observationRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const { result } = await renderHook(() => useDeleteObservation(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(-1);
+    });
+
+    expect(api.delete).toHaveBeenCalledWith("/myapi/observation2/5/");
+    expect(observationRepository.removeLocal).toHaveBeenCalledWith(5);
+  });
+
   it("deletes locally and re-triggers sync when the server delete fails over the network", async () => {
     (api.delete as jest.Mock).mockRejectedValue(networkError());
     const { result } = await renderHook(() => useDeleteObservation(), { wrapper });
@@ -331,6 +460,33 @@ describe("useDeleteObservation", () => {
 
     expect(observationRepository.deleteLocal).toHaveBeenCalledWith(5);
     expect(runObservationSync).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression (18.12.2026, docs/API_REQUEST_STORM_PLAN.md §1): the detail
+  // screen is still mounted when onSettled invalidates, and the deleted
+  // observation's query used to be refetched right away and after every later
+  // mutation for a day — a 404 each time.
+  it("never refetches a server-deleted observation and drops its query once the screen unmounts", async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { id: 812, notes: "server" } });
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const detail = await renderHook(() => useObservationItem(812), { wrapper });
+    await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
+    const { result } = await renderHook(() => useDeleteObservation(), { wrapper });
+    (api.get as jest.Mock).mockClear();
+
+    await act(async () => {
+      await result.current.mutateAsync(812);
+    });
+    // A later mutation's sweep (refetchType: "all") must not reach it either.
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["Observation"], refetchType: "all" });
+    });
+
+    expect(api.get).not.toHaveBeenCalled();
+    expect(detail.result.current.data).toEqual({ id: 812, notes: "server" });
+
+    await act(async () => detail.unmount());
+    expect(queryClient.getQueryCache().find({ queryKey: ["Observation", 812] })).toBeUndefined();
   });
 
   it("deletes a still-local (never synced) observation without touching the network or sync", async () => {

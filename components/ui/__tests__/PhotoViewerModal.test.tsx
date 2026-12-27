@@ -23,7 +23,7 @@ type MockGesture = {
 // The real Gesture builders hand their callbacks to the native side, which
 // never runs under jest — so record the builders instead and drive the
 // worklets straight from the test. Everything they touch (shared values,
-// runOnJS(setZoomed)) is the component's own real code.
+// scheduleOnRN(setZoomed)) is the component's own real code.
 const mockGestures: MockGesture[] = [];
 
 jest.mock("react-native-gesture-handler", () => {
@@ -55,6 +55,8 @@ jest.mock("react-native-gesture-handler", () => {
       Race: (...gs: unknown[]) => ({ gs }),
     },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+    GestureHandlerRootView: ({ children }: { children: React.ReactNode }) =>
+      children,
   };
 });
 
@@ -65,6 +67,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { Dimensions, FlatList } from "react-native";
 import { getAnimatedStyle } from "react-native-reanimated";
 import PhotoViewerModal, { PhotoViewerItem } from "../PhotoViewerModal";
 
@@ -137,7 +140,7 @@ const transformOf = (index = 0) => {
 
 // Two things land a frame or more after a gesture callback returns: withTiming
 // (used by `reset()` and the double-tap zoom) needs the frame loop to reach its
-// target, and runOnJS(setZoomed) only gets back to the JS thread on the next
+// target, and scheduleOnRN(setZoomed) only gets back to the JS thread on the next
 // tick. That is why the assertions below poll with waitFor rather than reading
 // straight after the act().
 const pinch = (scale: number) =>
@@ -242,6 +245,38 @@ describe("paging", () => {
     });
 
     expect(screen.getByText("1 / 3")).toBeOnTheScreen();
+  });
+
+  // Regression: after a rotation the list kept the offset of the old width
+  // and stopped between two photos, while the counter still named the
+  // current one (iOS landscape sweep, 2026-12-17).
+  it("stays on the same photo when the screen rotates", async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, "scrollToOffset");
+    const portrait = Dimensions.get("window");
+    await renderViewer();
+    await scrollToPage(2);
+    scrollToOffset.mockClear();
+
+    try {
+      await act(async () => {
+        Dimensions.set({
+          window: { ...portrait, width: 874, height: 402 },
+          screen: { ...portrait, width: 874, height: 402 },
+        });
+      });
+
+      expect(pageWidth()).toBe(874);
+      expect(scrollToOffset).toHaveBeenCalledWith({
+        offset: 874 * 2,
+        animated: false,
+      });
+      expect(screen.getByText("3 / 3")).toBeOnTheScreen();
+    } finally {
+      await act(async () => {
+        Dimensions.set({ window: portrait, screen: portrait });
+      });
+      scrollToOffset.mockRestore();
+    }
   });
 });
 
@@ -426,4 +461,75 @@ describe("the actions menu", () => {
 
     expect(onMorePress).toHaveBeenCalledWith(2);
   });
+});
+
+it("passes the current photo to its actions and hides the ones that do not apply", async () => {
+  const onPress = jest.fn();
+  await renderViewer({
+    actions: [
+      { label: "Species", icon: "leaf", onPress, testID: "go-species" },
+      {
+        label: "Observation",
+        icon: "eye",
+        onPress,
+        isVisible: (index) => index === 0,
+        testID: "go-observation",
+      },
+    ],
+  });
+  expect(screen.getByTestId("go-observation")).toBeOnTheScreen();
+
+  await scrollToPage(1);
+  expect(screen.queryByTestId("go-observation")).toBeNull();
+  await fireEvent.press(screen.getByTestId("go-species"));
+  expect(onPress).toHaveBeenCalledWith(1);
+});
+
+it("starts over when the photos are swapped under an open viewer", async () => {
+  const action = {
+    label: (index: number) => `All ${index}`,
+    icon: "images" as const,
+    onPress: jest.fn(),
+    testID: "all",
+  };
+  const { rerender } = await renderViewer({
+    photosKey: "collection",
+    actions: [action],
+  });
+  await scrollToPage(2);
+  expect(screen.getByText("All 2")).toBeOnTheScreen();
+
+  await rerender(
+    <PhotoViewerModal
+      visible
+      photos={PHOTOS.slice(0, 2)}
+      photosKey="11"
+      initialIndex={0}
+      onClose={mockOnClose}
+      actions={[{ ...action, loading: true }]}
+    />,
+  );
+
+  expect(screen.getByText("1 / 2")).toBeOnTheScreen();
+  // Loading: no second press.
+  await fireEvent.press(screen.getByTestId("all"));
+  expect(action.onPress).not.toHaveBeenCalled();
+});
+
+it("does not press a disabled action", async () => {
+  const onPress = jest.fn();
+  await render(
+    <PhotoViewerModal
+      visible
+      photos={PHOTOS}
+      initialIndex={0}
+      onClose={mockOnClose}
+      actions={[
+        { label: "Cover", icon: "star", testID: "fact", disabled: true, onPress },
+      ]}
+    />,
+  );
+
+  await fireEvent.press(screen.getByText("Cover"));
+  expect(onPress).not.toHaveBeenCalled();
 });

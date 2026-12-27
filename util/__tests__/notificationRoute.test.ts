@@ -50,6 +50,26 @@ describe("routeNotification", () => {
     expect(navigate).toHaveBeenCalledWith("Checklist", undefined);
   });
 
+  it.each(["Rating", "PhotoRating"] as const)(
+    "opens %s on the territory and year the place was lost in",
+    (screen) => {
+      route({ screen, territory: 7, year: 2026 });
+
+      expect(navigate).toHaveBeenCalledWith(screen, {
+        filtersOverride: {
+          territory: 7,
+          date: { type: "year", year: 2026 },
+        },
+      });
+    },
+  );
+
+  it("stays put on a rating push without its slice", () => {
+    route({ screen: "Rating" } as unknown as NotificationPayload);
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("opens Settings for a failed data export", () => {
     route({ screen: "Settings" });
 

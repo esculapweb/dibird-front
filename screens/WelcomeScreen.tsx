@@ -19,6 +19,7 @@ import AuthAgreement from "../components/Auth/AuthAgreement";
 import { WelcomeScreenNavigationProp, AuthStackNavigationProp } from "../types";
 import FloatingHeader from "../components/ui/FloatingHeader";
 import { track } from "../services/analytics";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 const WelcomeScreen = () => {
   const { t } = useTranslation();
@@ -48,6 +49,8 @@ const WelcomeScreen = () => {
 
   return (
     <Layout bottom={<Agreement />}>
+      {/* Static screen: interactive on its first frame (OBSERVE_PLAN.md §3). */}
+      <ObserveInteractiveMarker />
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
           <Logo withText={false} style={styles.logoBox} />

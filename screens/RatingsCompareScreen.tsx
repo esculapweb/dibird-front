@@ -28,20 +28,30 @@ const RatingsCompareScreen = () => {
   const { t } = useTranslation();
   const openSpecies = useOpenSpecies();
   const route = useRoute<AppStackRouteProp<"RatingsCompare">>();
-  const { profile1, profile2 } = route.params;
+  const { profile1, profile2, kind } = route.params;
+  // Two photographers (PHOTO_YEAR_PLAN.md): the same screen and endpoints,
+  // narrowed on the server to species with a counted photo.
+  const isPhotos = kind === "photos";
 
   // Once per pair compared.
   useEffect(() => {
-    track("rating_compared");
-  }, [profile1, profile2]);
+    track("rating_compared", { kind: isPhotos ? "photos" : "observations" });
+  }, [profile1, profile2, isPhotos]);
   const [tabMode, setTabMode] = useState<seenMode | compareMode>("all");
   const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
   const [currentSort, setCurrentSort] = useState<string | null>(null);
   const { profile } = useProfile();
 
   const { data: headerData } = useQuery({
-    queryKey: ["ratingCompareHeader", profile1, profile2, currentFilters],
-    queryFn: () => fetchRatingCompareHeader(profile1, profile2, currentFilters),
+    queryKey: [
+      "ratingCompareHeader",
+      profile1,
+      profile2,
+      kind ?? null,
+      currentFilters,
+    ],
+    queryFn: () =>
+      fetchRatingCompareHeader(profile1, profile2, currentFilters, kind),
     enabled: !!profile1 && !!profile2,
     staleTime: StaleTime.FIVE_MINUTES,
   });
@@ -87,8 +97,10 @@ const RatingsCompareScreen = () => {
     message: t("no_observations_yet"),
   };
 
+  // The website has no comparison of photographers: a shared link would open
+  // the comparison by observations and show other numbers.
   const headerRightEnd = useMemo(
-    () => [
+    () => isPhotos ? [] : [
       overflowButton([
         {
           label: t("share"),
@@ -99,7 +111,7 @@ const RatingsCompareScreen = () => {
         },
       ]),
     ],
-    [t, handleShare],
+    [t, handleShare, isPhotos],
   );
 
   const topEl = (
@@ -139,9 +151,14 @@ const RatingsCompareScreen = () => {
       route={route}
       fetchFunction={fetchRatingCompare}
       getItemId={(item) => item.taxon_id}
-      title={t("comparison")}
+      title={isPhotos ? t("photographers_comparison") : t("comparison")}
       errorTitle={t("comparison_unavailable")}
-      extraFilters={{ profile1, profile2, tab: tabMode }}
+      extraFilters={{
+        profile1,
+        profile2,
+        tab: tabMode,
+        ...(isPhotos ? { kind } : {}),
+      }}
       allowedFilters={["territory", "date", "species"]}
       renderItem={renderItem}
       noItems={noItems}

@@ -9,7 +9,8 @@ import { useApiError } from "../../hooks/useApiError";
 import { BottomSheet } from "../../services/bottomSheet";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { MAX_OBSERVATION_PHOTOS } from "../../constants/config";
-import { ObservationPhoto } from "../../types";
+import { ObservationPhoto, PickedPhoto } from "../../types";
+import { exifTakenAt } from "../../util/exifDate";
 
 // Long side of a stored photo. An observation photo is looked at, not printed,
 // and every one of them has to survive in documentDirectory until the network
@@ -18,7 +19,7 @@ const MAX_DIMENSION = 1600;
 
 interface ObservationPhotoPickerProps {
   photos: ObservationPhoto[];
-  onPicked: (uris: string[]) => void;
+  onPicked: (photos: PickedPhoto[]) => void;
   onRemove: (photo: ObservationPhoto) => void;
 }
 
@@ -53,10 +54,13 @@ const ObservationPhotoPicker = ({
       // No `quality` here: it only applies when the picker re-encodes, and
       // every asset is re-encoded below anyway (resize + compress). Asking for
       // it twice cost a JPEG generation and its losses for nothing.
+      // `exif` is a JS option, no native change: the shooting date has to be
+      // read here, before the re-encode below strips EXIF (util/exifDate.ts).
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
         selectionLimit: remaining,
+        exif: true,
       });
 
       // The picker can come back with nothing at all (cancelled, or dismissed
@@ -65,17 +69,18 @@ const ObservationPhotoPicker = ({
         return;
       }
 
-      const uris: string[] = [];
+      const picked: PickedPhoto[] = [];
       for (const asset of result.assets.slice(0, remaining)) {
+        const takenAt = exifTakenAt(asset.exif);
         const manipulated = await ImageManipulator.manipulateAsync(
           asset.uri,
           [{ resize: { width: MAX_DIMENSION } }],
           { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
         );
-        uris.push(manipulated.uri);
+        picked.push({ uri: manipulated.uri, takenAt });
       }
 
-      onPicked(uris);
+      onPicked(picked);
     } catch (e) {
       showErrorToast(e, "ObservationPhotoPicker");
     } finally {

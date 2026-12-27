@@ -111,6 +111,7 @@ interface RowSwitchProps {
   value: boolean;
   onValueChange: (v: boolean) => void;
   disabled?: boolean;
+  testID?: string;
 }
 
 export const RowSwitch = ({
@@ -119,6 +120,7 @@ export const RowSwitch = ({
   value,
   onValueChange,
   disabled = false,
+  testID,
 }: RowSwitchProps) => {
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
@@ -136,6 +138,7 @@ export const RowSwitch = ({
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}
+        testID={testID}
         trackColor={{ true: Colors.main100 }}
         thumbColor={Platform.OS === "android" ? Colors.primary100 : undefined}
       />

@@ -39,6 +39,11 @@ export const INVALIDATION_MAP = {
       ["RatingCompareHeader"],
       ["DashboardStat"],
       ["BirdOfDay"],
+      // Photo year: a photo upload/delete goes through Observation.update
+      // too (invalidatePhotoQueries in services/sync/observationPhotoSync.ts).
+      ["PhotoRating"],
+      ["PhotoCollection"],
+      ["PhotoCollectionMissing"],
     ],
     update: [
       ["Observations"],
@@ -57,6 +62,11 @@ export const INVALIDATION_MAP = {
       ["RatingCompareHeader"],
       ["DashboardStat"],
       ["BirdOfDay"],
+      // Photo year: a photo upload/delete goes through Observation.update
+      // too (invalidatePhotoQueries in services/sync/observationPhotoSync.ts).
+      ["PhotoRating"],
+      ["PhotoCollection"],
+      ["PhotoCollectionMissing"],
     ],
     delete: [
       ["Observations"],
@@ -74,6 +84,11 @@ export const INVALIDATION_MAP = {
       ["RatingCompareHeader"],
       ["DashboardStat"],
       ["BirdOfDay"],
+      // Photo year: a photo upload/delete goes through Observation.update
+      // too (invalidatePhotoQueries in services/sync/observationPhotoSync.ts).
+      ["PhotoRating"],
+      ["PhotoCollection"],
+      ["PhotoCollectionMissing"],
     ],
   },
   Diary: {

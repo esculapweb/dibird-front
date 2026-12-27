@@ -148,13 +148,17 @@ jest.mock("../../components/Observation/ObservationForm", () => {
       openSpeciesSignal?: number;
       setMultiSpecies?: (items: { value: number; label: string }[]) => void;
       photos: { id: number; local_uri?: string }[];
-      onPickPhotos: (uris: string[]) => void;
+      onPickPhotos: (photos: { uri: string; takenAt: string | null }[]) => void;
       onRemovePhoto: (photo: { id: number }) => void;
     }) => (
       <>
         <TouchableOpacity
           testID="pick-photos"
-          onPress={() => onPickPhotos(["file:///cache/a.jpg"])}
+          onPress={() =>
+            onPickPhotos([
+              { uri: "file:///cache/a.jpg", takenAt: "2026-05-10T05:30:00.000Z" },
+            ])
+          }
         >
           <Text>pick photos</Text>
         </TouchableOpacity>
@@ -811,8 +815,9 @@ describe("staged photos", () => {
     });
 
     expect(persistPickedPhoto).toHaveBeenCalledWith("file:///cache/a.jpg");
+    // The shooting date travels with the file into the upload queue.
     expect(observationPhotoRepository.queueUploads).toHaveBeenCalledWith(-5, [
-      { uri: "persisted:file:///cache/a.jpg" },
+      { uri: "persisted:file:///cache/a.jpg", takenAt: "2026-05-10T05:30:00.000Z" },
     ]);
     expect(runObservationPhotoSync).toHaveBeenCalledTimes(1);
   });

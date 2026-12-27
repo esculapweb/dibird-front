@@ -15,6 +15,7 @@ jest.mock("../../../store/language-context", () => ({ useLanguage: jest.fn() }))
 jest.mock("../../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
 jest.mock("../../../services/sync/diarySync", () => ({ runDiarySync: jest.fn() }));
 jest.mock("../../repositories/diaryRepository", () => ({
+  toServerId: jest.fn((id: number) => id),
   getDiary: jest.fn(),
   upsertFromServer: jest.fn(),
   cacheKnownSnapshot: jest.fn(),
@@ -80,6 +81,7 @@ beforeEach(() => {
   (useProfile as jest.Mock).mockReturnValue({ profile: PROFILE });
   (useLanguage as jest.Mock).mockReturnValue({ language: "en" });
   (isConnected as jest.Mock).mockReturnValue(true);
+  (diaryRepository.toServerId as jest.Mock).mockImplementation((id: number) => id);
 });
 
 afterEach(() => {
@@ -207,6 +209,8 @@ describe("useCreateDiary", () => {
     expect(api.post).toHaveBeenCalledWith("/myapi/diary2/", {
       name: "New diary",
       client_request_id: "client-request-id",
+      // The device clock at save time; its value is covered by clientTime's own test.
+      client_time: expect.stringMatching(/^\d{2}:\d{2}:00$/),
     });
     expect(diaryRepository.upsertFromServer).toHaveBeenCalledWith({ id: 5, name: "New diary" });
     expect(diaryRepository.createLocal).not.toHaveBeenCalled();
@@ -310,6 +314,21 @@ describe("useUpdateDiary", () => {
     expect(diaryRepository.updateLocal).not.toHaveBeenCalled();
   });
 
+  // A screen still holding the temp id after the create synced — the edit must
+  // reach the real diary, not PATCH /diary2/-1/.
+  it("redirects a temp id whose create already synced to the real diary", async () => {
+    (diaryRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.patch as jest.Mock).mockResolvedValue({ data: { id: 5 } });
+    const { result } = await renderHook(() => useUpdateDiary(-1), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ payload: { name: "Patched" } as never });
+    });
+
+    expect(api.patch).toHaveBeenCalledWith("/myapi/diary2/5/", expect.anything());
+    expect(diaryRepository.updateLocal).not.toHaveBeenCalled();
+  });
+
   it("updates locally and re-triggers sync when the patch fails over the network, for an already-synced diary", async () => {
     (api.patch as jest.Mock).mockRejectedValue(networkError());
     (diaryRepository.updateLocal as jest.Mock).mockReturnValue({ id: 5, name: "Local edit" });
@@ -380,6 +399,19 @@ describe("useDeleteDiary", () => {
     expect(api.delete).toHaveBeenCalledWith("/myapi/diary2/5/");
     expect(diaryRepository.removeLocal).toHaveBeenCalledWith(5);
     expect(diaryRepository.deleteLocal).not.toHaveBeenCalled();
+  });
+
+  it("redirects a temp id whose create already synced to the real diary", async () => {
+    (diaryRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const { result } = await renderHook(() => useDeleteDiary(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(-1);
+    });
+
+    expect(api.delete).toHaveBeenCalledWith("/myapi/diary2/5/");
+    expect(diaryRepository.removeLocal).toHaveBeenCalledWith(5);
   });
 
   it("deletes locally and re-triggers sync when the server delete fails over the network", async () => {

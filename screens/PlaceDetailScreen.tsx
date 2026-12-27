@@ -1,4 +1,5 @@
 import { useLayoutEffect, useCallback, useMemo, useEffect } from "react";
+import { ObserveInteractiveMarker } from "expo-observe";
 import { View, Text, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
@@ -385,6 +386,9 @@ const PlaceDetailScreen = () => {
           </Text>
         )}
       </View>
+      {/* TTI (OBSERVE_PLAN.md §3): first frame past the skeleton, i.e. with
+          the place from cache or from the network, whichever came first. */}
+      <ObserveInteractiveMarker />
     </MapSheetLayout>
   );
 };

@@ -1,7 +1,6 @@
 jest.mock("expo-local-authentication", () => ({ authenticateAsync: jest.fn() }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }));
 jest.mock("expo-notifications", () => ({ getExpoPushTokenAsync: jest.fn() }));
-jest.mock("expo-constants", () => ({ expoConfig: { extra: { eas: { projectId: "proj-1" } } } }));
 jest.mock("../../services/authService", () => ({ setOnTokenUpdate: jest.fn() }));
 jest.mock("../../util/auth", () => ({ Logout: jest.fn() }));
 jest.mock("../../services/api", () => ({ setOnUnauthorized: jest.fn() }));
@@ -10,6 +9,10 @@ jest.mock("../../services/bio", () => ({ shouldUseBiometrics: jest.fn() }));
 jest.mock("../../util/fetches", () => ({ unregisterPushToken: jest.fn() }));
 jest.mock("../../services/errors", () => ({ logError: jest.fn() }));
 jest.mock("../../services/placeReminders", () => ({ cancelAllPlaceReminders: jest.fn() }));
+jest.mock("../../util/storageHelper", () => ({
+  loadPushToken: jest.fn(),
+  clearPushToken: jest.fn(),
+}));
 
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
@@ -22,6 +25,7 @@ import { shouldUseBiometrics } from "../../services/bio";
 import { unregisterPushToken } from "../../util/fetches";
 import { logError } from "../../services/errors";
 import { cancelAllPlaceReminders } from "../../services/placeReminders";
+import { loadPushToken, clearPushToken } from "../../util/storageHelper";
 import { AuthContextProvider, useAuth, setOnLogout } from "../auth-context";
 
 const mockOnLogoutCallback = jest.fn();
@@ -30,7 +34,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (shouldUseBiometrics as jest.Mock).mockResolvedValue(false);
   (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null);
-  (Notifications.getExpoPushTokenAsync as jest.Mock).mockResolvedValue({ data: "push-tok" });
+  (loadPushToken as jest.Mock).mockResolvedValue("push-tok");
   (Logout as jest.Mock).mockImplementation(async (cb: () => void) => cb());
   setOnLogout(mockOnLogoutCallback);
   jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -127,7 +131,7 @@ describe("setOnUnauthorized wiring", () => {
 });
 
 describe("logout", () => {
-  it("unregisters the push token, then clears auth state via Logout's callback", async () => {
+  it("unregisters the stored push token, then clears auth state via Logout's callback", async () => {
     const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
     await waitFor(() => expect(result.current.isInitializing).toBe(false));
     await act(async () => {
@@ -139,6 +143,7 @@ describe("logout", () => {
     });
 
     expect(unregisterPushToken).toHaveBeenCalledWith("push-tok");
+    expect(clearPushToken).toHaveBeenCalledTimes(1);
     expect(Logout).toHaveBeenCalledWith(expect.any(Function));
     await waitFor(() => expect(result.current.token).toBeNull());
     expect(mockOnLogoutCallback).toHaveBeenCalledTimes(1);
@@ -157,8 +162,35 @@ describe("logout", () => {
     expect(cancelAllPlaceReminders).toHaveBeenCalledTimes(1);
   });
 
-  it("still proceeds to Logout even when unregistering the push token fails", async () => {
-    (Notifications.getExpoPushTokenAsync as jest.Mock).mockRejectedValue(new Error("no push token"));
+  // Regression: logout used to fetch the token via getExpoPushTokenAsync, which
+  // has no timeout — with APNs silent (offline, an iOS simulator) the confirm
+  // button spun forever and the session was never cleared.
+  it("never asks expo-notifications for the token", async () => {
+    const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
+    await waitFor(() => expect(result.current.isInitializing).toBe(false));
+
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it("skips unregistering when no push token was ever registered", async () => {
+    (loadPushToken as jest.Mock).mockResolvedValue(null);
+    const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
+    await waitFor(() => expect(result.current.isInitializing).toBe(false));
+
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(unregisterPushToken).not.toHaveBeenCalled();
+    expect(Logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("still proceeds to Logout (and forgets the token) when unregistering it fails", async () => {
+    (unregisterPushToken as jest.Mock).mockRejectedValue(new Error("timeout"));
     const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
     await waitFor(() => expect(result.current.isInitializing).toBe(false));
 
@@ -167,6 +199,7 @@ describe("logout", () => {
     });
 
     expect(logError).toHaveBeenCalledWith(expect.any(Error), "Unregister push token");
+    expect(clearPushToken).toHaveBeenCalledTimes(1);
     expect(Logout).toHaveBeenCalledTimes(1);
   });
 

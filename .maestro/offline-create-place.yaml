@@ -59,6 +59,11 @@ tags:
     timeout: 10000
 # Capture the server-truth count now — real proof the delete at the end
 # reached the server.
+# Server truth, not the persisted cache — see common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
 - copyTextFrom:
     id: "list-header-badge-count"
 # maestro.copiedText is clipboard-backed — this flow's own UPDATE step

@@ -68,6 +68,11 @@ tags:
     visible:
       id: "list-header-badge-count"
     timeout: 10000
+# Server truth, not the persisted cache — see common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
 - copyTextFrom:
     id: "list-header-badge-count"
 - evalScript: ${output.placeBaselineCount = maestro.copiedText}

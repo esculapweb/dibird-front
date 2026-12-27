@@ -261,6 +261,14 @@ run_maestro() {
   local flow="$1"
   local status=0
 
+  # Backend state a flow needs and neither the API nor Maestro's runScript can
+  # create: `common/<flow>.pre.sh`, if there is one. A seed that failed fails
+  # the flow here, instead of a step later on with a misleading selector error.
+  local pre=".maestro/common/$(basename "$flow" .yaml).pre.sh"
+  if [ -f "$pre" ]; then
+    TARGET="$TARGET" bash "$pre" || return 1
+  fi
+
   if [ "$PLATFORM" = "android" ]; then
     adb -s "$TARGET" logcat -c >/dev/null 2>&1 || true
   fi
@@ -277,10 +285,37 @@ run_maestro() {
     mkdir -p .maestro/.logs
     local log=".maestro/.logs/$(basename "$flow" .yaml).logcat"
     # ReactNativeJS carries the app's own console output; AndroidRuntime and
-    # ExpoModules catch the crashes that never reach it.
+    # ExpoModules catch the crashes that never reach it. The system's own
+    # lines about the app's process and activity (ActivityManager /
+    # ActivityTaskManager: intent START, Start proc, Killing, Force stopping,
+    # Displayed, died) and the low-memory killer answer the question none of
+    # those can: was the app running at all. account-change-password failed on
+    # 2026-12-17 with the launcher on screen and nothing in the log to say
+    # whether the deep link in common/connect.yaml never started the app or
+    # something killed it. Verbose WindowManager transitions are left out.
     adb -s "$TARGET" logcat -d 2>/dev/null \
-      | grep -E "ReactNativeJS|AndroidRuntime|ExpoModules" > "$log" || true
+      | grep -E "ReactNativeJS|AndroidRuntime|ExpoModules|lmkd|(ActivityManager|ActivityTaskManager).*($APP_ID|exp\+dibird)" \
+      > "$log" || true
     echo "App log: $log ($(wc -l < "$log" | tr -d ' ') lines)" >&2
+
+    # A native crash leaves only its stack frames in the filtered log above —
+    # the signal, the abort message and the top of the stack go to tombstoned
+    # under the `DEBUG` / `libc` tags, which the filter drops. On 2026-12-24
+    # list-filters died 3 s after login with nothing but `#06 javaThreadShell`
+    # to show for it, and the cause (a JNI NULL in expo-modules-core) came out
+    # of /data/tombstones by hand. The crash buffer holds exactly that, and the
+    # `logcat -c` above clears it too, so the dump is this flow's alone and
+    # needs no filter. Written only when there was a crash; a stale file from
+    # an earlier run of the same flow is removed so it can't be misread.
+    local crash=".maestro/.logs/$(basename "$flow" .yaml).crash.logcat"
+    rm -f "$crash"
+    adb -s "$TARGET" logcat -b crash -d 2>/dev/null \
+      | grep -v '^--------- beginning of' > "$crash" || true
+    if [ -s "$crash" ]; then
+      echo "Native crash: $crash ($(grep -cE 'Fatal signal|FATAL EXCEPTION' "$crash" | tr -d ' ') crash(es))" >&2
+    else
+      rm -f "$crash"
+    fi
   fi
 
   return $status
@@ -299,6 +334,21 @@ run_maestro() {
 # Only for a whole-directory Android run: a single explicit flow path has
 # nothing to cascade into, and iOS has no airplane-mode toggle to begin with.
 if [ "$PLATFORM" != "android" ] || [ "$TARGET_PATH" != ".maestro" ]; then
+  # A whole-directory run here is one `maestro test` for every flow, so
+  # run_maestro's per-flow hook lookup finds nothing (it looks for
+  # `common/.maestro.pre.sh`) and the seeds were silently skipped:
+  # moderation-report-block then met the previous run's leftovers — A already
+  # reported, so gone from the feed — and failed on its first step
+  # (iOS batch, 2026-12-16). Seed every flow of this platform up front instead.
+  # Safe for the current hooks: each one seeds data no other flow touches.
+  if [ "$TARGET_PATH" = ".maestro" ]; then
+    for flow in $(grep -lE "^[[:space:]]*-[[:space:]]*$PLATFORM[[:space:]]*$" .maestro/*.yaml | sort); do
+      pre=".maestro/common/$(basename "$flow" .yaml).pre.sh"
+      if [ -f "$pre" ]; then
+        TARGET="$TARGET" bash "$pre" || exit 1
+      fi
+    done
+  fi
   exec_status=0
   run_maestro "$TARGET_PATH" || exec_status=$?
   exit $exec_status

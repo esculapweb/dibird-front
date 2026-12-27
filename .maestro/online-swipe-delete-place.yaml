@@ -58,6 +58,11 @@ tags:
     visible:
       id: "list-header-badge-count"
     timeout: 10000
+# Server truth, not the persisted cache — see common/pull-to-refresh.yaml.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
 - copyTextFrom:
     id: "list-header-badge-count"
 - evalScript: ${output.placeBaselineCount = maestro.copiedText}
@@ -119,6 +124,15 @@ tags:
     element:
       text: ".*${output.swipeName}.*"
     direction: DOWN
+    timeout: 15000
+# Local-first create: the card first shows up under its temp negative id and
+# is swapped for the server one once the create syncs. That swap changes the
+# row's key, so the row remounts — and a row swiped open before it snaps shut
+# again, with no buttons left to find. Wait for the sync to finish first; the
+# pending icon is this run's own card's, it is the only unsynced one.
+- extendedWaitUntil:
+    notVisible:
+      id: "place-sync-pending-icon"
     timeout: 15000
 - swipe:
     from:

@@ -160,6 +160,7 @@ const SPECIES: TerritoryCompareSpecies[] = [
   {
     name: "Andean Condor / Vultur gryphus",
     name_lang: "Andean Condor",
+    name_ru: "Андский кондор",
     segment: "andean-condor",
     status: "VU",
     in_object: [false, true],
@@ -335,6 +336,15 @@ it("filters locally by name, on top of the active tab", async () => {
   await render(<TerritoryCompareScreen />);
 
   await fireEvent.changeText(screen.getByTestId("search-input"), "condor");
+
+  expect(rows().map((s) => s.segment)).toEqual(["andean-condor"]);
+});
+
+// Notion #497: the name in another app language is searched too.
+it("matches the name in another app language", async () => {
+  await render(<TerritoryCompareScreen />);
+
+  await fireEvent.changeText(screen.getByTestId("search-input"), "андский");
 
   expect(rows().map((s) => s.segment)).toEqual(["andean-condor"]);
 });

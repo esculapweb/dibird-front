@@ -87,6 +87,24 @@ describe("queueUploads", () => {
     expect(photo._pendingSync).toBe("pending");
   });
 
+  it("keeps the shooting date for the upload and shows it right away", () => {
+    repo.queueUploads(OBSERVATION_ID, [
+      { uri: "file:///a.jpg", takenAt: "2026-05-10T05:30:00.000Z" },
+      { uri: "file:///b.jpg" },
+    ]);
+
+    // By sort order: temp ids are negative, so the table's own order is reversed.
+    const rows = [...photoRows()].sort((a, b) => a.sortOrder - b.sortOrder);
+    expect(rows.map((row) => row.takenAt)).toEqual([
+      "2026-05-10T05:30:00.000Z",
+      null,
+    ]);
+    expect(photosOf(OBSERVATION_ID).map((p) => p.taken_at)).toEqual([
+      "2026-05-10T05:30:00.000Z",
+      null,
+    ]);
+  });
+
   it("continues sort_order instead of restarting it", () => {
     repo.queueUploads(OBSERVATION_ID, [{ uri: "file:///a.jpg" }]);
     repo.queueUploads(OBSERVATION_ID, [
@@ -154,7 +172,9 @@ describe("claimNextMutation", () => {
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(repo.claimNextMutation()).toBeNull();
-    expect(queued()).toHaveLength(0);
+    // Claimed rows stay in the queue until the sync acks them — see
+    // mutationQueue.ts.
+    expect(queued().map((m) => m.status)).toEqual(["inflight", "inflight"]);
   });
 });
 
@@ -180,12 +200,7 @@ describe("requeueFailedMutation", () => {
     const [pending] = photosOf(OBSERVATION_ID);
     const mutation = repo.claimNextMutation()!;
 
-    repo.requeueFailedMutation(
-      mutation.payload as never,
-      mutation.createdAt,
-      mutation.attempts,
-      "Photo limit reached",
-    );
+    repo.requeueFailedMutation(mutation.id, mutation.payload as never, "Photo limit reached");
 
     expect(photoRows()[0].status).toBe("error");
     expect(queued()[0].status).toBe("error");

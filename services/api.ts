@@ -6,8 +6,9 @@ import i18n from "./i18n";
 import { Config } from "../constants/config";
 import { notifyTokenUpdate } from "./authService";
 import { AppError } from "../types";
-import { normalizeApiError, toUIError } from "./errors";
+import { loggedOutError, normalizeApiError, toUIError } from "./errors";
 import { isConnected } from "./sync/networkStatus";
+import { apiRoute, redactApiUrl } from "./apiRoute";
 
 let onUnauthorizedCallback: (() => void) | null = null;
 
@@ -19,6 +20,11 @@ let isRefreshing = false;
 let refreshPromise: Promise<string> | null = null;
 let isLoggingOut = false;
 let cachedAccessToken: string | null = null;
+
+// For the requests logout makes before it clears the session. They are best
+// effort (logout goes on whatever they return), so the default 10 s per request
+// only keeps the user staring at a spinner — offline that added up to 20 s.
+export const LOGOUT_REQUEST_TIMEOUT_MS = 3000;
 
 const api = axios.create({
   baseURL: Config.baseUrl,
@@ -108,13 +114,27 @@ export const createTranslatedError = (error: AxiosError): AppError => {
 
 const reportToSentry = (error: AxiosError): void => {
   const status = error.response?.status ?? 0;
-  const url = error.config?.url ?? "unknown";
+  // Ids stay (they help to find the record), credentials don't — see
+  // redactApiUrl. Everything below that reaches Sentry uses this `url`.
+  const url = redactApiUrl(error.config?.url ?? "unknown");
   const method = (error.config?.method ?? "GET").toUpperCase();
+  const route = apiRoute(error.config?.url);
+
+  // One Sentry issue per endpoint and outcome, not per call site — see
+  // services/apiRoute.ts. The same values go into tags so an issue list can be
+  // filtered by endpoint/status (they used to be set for 5xx only).
+  // A failure with no response is the opposite, though: a timeout or a lost
+  // connection says nothing about the endpoint — it is whatever the app was
+  // fetching when the network went bad, and a split by route turned one bad
+  // connection into an issue per endpoint (~20 for a month of such warnings).
+  // Those group by outcome alone; the route is still in the tags.
+  const grouping = (outcome: string, byRoute = true) => ({
+    fingerprint: byRoute ? ["api", method, route, outcome] : ["api", outcome],
+    tags: { api_url: route, http_method: method, http_status: status },
+  });
 
   if (status >= 500) {
-    Sentry.captureException(error, {
-      tags: { api_url: url, http_method: method, http_status: status },
-    });
+    Sentry.captureException(error, grouping(String(status)));
     return;
   }
 
@@ -137,13 +157,12 @@ const reportToSentry = (error: AxiosError): void => {
     }
 
     const isTimeout = error.code === "ECONNABORTED";
-    Sentry.captureMessage(
-      `API ${method} ${url} → ${isTimeout ? "timeout" : "network error"}`,
-      {
-        level: "warning",
-        extra: { url, method, errorCode: error.code },
-      },
-    );
+    const outcome = isTimeout ? "timeout" : "network error";
+    Sentry.captureMessage(`API ${method} ${url} → ${outcome}`, {
+      level: "warning",
+      ...grouping(outcome, false),
+      extra: { url, method, errorCode: error.code },
+    });
     return;
   }
 
@@ -156,6 +175,7 @@ const reportToSentry = (error: AxiosError): void => {
   if (status in warnStatuses) {
     Sentry.captureMessage(`API ${method} ${url} → ${status}`, {
       level: "warning",
+      ...grouping(String(status)),
       extra: {
         status,
         url,
@@ -215,9 +235,7 @@ api.interceptors.response.use(
 
     if (is401) {
       if (isLoggingOut) {
-        return Promise.reject(
-          Object.assign(new Error("Logged out"), { code: "LOGGED_OUT" }),
-        );
+        return Promise.reject(loggedOutError());
       }
       originalRequest._retry = true;
 
@@ -269,7 +287,12 @@ api.interceptors.response.use(
               });
             }
           }
-          return new Promise(() => {});
+          // Rejects rather than hanging forever, as it once did: a promise
+          // that never settles kept every awaiting caller stuck for the rest
+          // of the session — the sync passes' inFlight lock included, which
+          // froze their whole queue. Callers recognize it via
+          // isLoggedOutError (no toast, mutation left pending).
+          return Promise.reject(loggedOutError());
         }
         reportToSentry(refreshError);
         return Promise.reject(createTranslatedError(refreshError));

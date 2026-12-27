@@ -21,8 +21,14 @@ jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, opts?: Record<string, unknown>) => (opts ? `${key}:${JSON.stringify(opts)}` : key) }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
+// Mutable so a test can put the screen in landscape, next to a side cutout.
+let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+let mockCompactHeight = false;
+jest.mock("../../hooks/useIsCompactHeight", () => ({
+  useIsCompactHeight: () => mockCompactHeight,
+}));
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("../../components/ui/Layout", () => {
   const { View } = require("react-native");
@@ -520,6 +526,17 @@ it("doesn't crash on a stale-shaped cached translations entry (plain name array 
   expect(screen.getByText("RU")).toBeOnTheScreen();
 });
 
+it("keeps the add-observation FAB clear of the side safe area in landscape", async () => {
+  mockInsets = { top: 0, bottom: 21, left: 62, right: 62 };
+  try {
+    mockQueries({ detail: detailResult({ data: baseDetail }) });
+    await render(<SpeciesDetailScreen />);
+    expect(screen.getByTestId("add-observation-fab")).toHaveStyle({ right: 82 });
+  } finally {
+    mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+  }
+});
+
 it("opens the observation editor prefilled with this species when the add-observation FAB is tapped", async () => {
   mockQueries({ detail: detailResult({ data: baseDetail }) });
   await render(<SpeciesDetailScreen />);
@@ -890,6 +907,20 @@ describe("photo gallery", () => {
 
     await act(async () => props.onClose());
     expect(mockPhotoViewerProps.mock.calls.at(-1)[0].visible).toBe(false);
+  });
+
+  it("shrinks the photos in phone landscape so the tab content fits on screen", async () => {
+    mockQueries({ detail: detailResult({ data: { ...baseDetail, photos: PHOTOS } }) });
+    await render(<SpeciesDetailScreen />);
+    expect(screen.getByTestId("species-photo-0")).toHaveStyle({ height: 150 });
+
+    mockCompactHeight = true;
+    try {
+      await render(<SpeciesDetailScreen />);
+      expect(screen.getByTestId("species-photo-0")).toHaveStyle({ height: 100 });
+    } finally {
+      mockCompactHeight = false;
+    }
   });
 });
 

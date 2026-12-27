@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useIsFocused, useNavigation, useRoute } from "@react-navigation/native";
 
 import FloatingNavbar from "../components/Main/FloatingNavbar";
 import Stats from "../components/Main/Stats";
@@ -15,6 +15,7 @@ import NewSpecies from "../components/Main/NewSpecies";
 import QuickActions from "../components/Main/QuickActions";
 import Sections from "../components/Main/Sections";
 import CatalogCard from "../components/Main/CatalogCard";
+import PhotoYearCard from "../components/Main/PhotoYearCard";
 import WelcomeCard from "../components/Main/WelcomeCard";
 import WidgetError from "../components/Main/WidgetError";
 import FilterSheetContent from "../components/Filters/FilterSheetContent";
@@ -22,6 +23,7 @@ import { useSyncedFilters } from "../hooks/useSyncedFilters";
 import { useDropdownQuery } from "../hooks/useDropdownQuery";
 import { fetchMyCountries, fetchMyDashboardStat } from "../util/fetches";
 import { StaleTime } from "../constants/staleTime";
+import { whileFocused } from "../util/whileFocused";
 import Layout from "../components/ui/Layout";
 import { useLanguage } from "../store/language-context";
 import {
@@ -33,6 +35,7 @@ import { BottomSheet } from "../services/bottomSheet";
 import { lifelistBucket, setUserProps } from "../services/analytics";
 import { useTheme } from "../store/theme-context";
 import { useProfileReviewPrompt } from "../hooks/useProfileReviewPrompt";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 // Offline, react-query pauses refetches and never settles their promise, so
 // the wait for a refresh has to be capped or the spinner spins forever.
@@ -40,6 +43,8 @@ const REFRESH_TIMEOUT = 15000;
 
 const MainScreen = () => {
   const { language } = useLanguage();
+  // The widgets' queries follow this screen's focus — see util/whileFocused.
+  const isFocused = useIsFocused();
   useProfileReviewPrompt();
   const { Colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -111,6 +116,7 @@ const MainScreen = () => {
     queryFn: () => fetchMyDashboardStat(filters),
     enabled: filtersLoaded,
     staleTime: StaleTime.TEN_MINUTES,
+    ...whileFocused(isFocused),
   });
 
   // Nothing logged yet: every content widget below hides itself, so without
@@ -201,7 +207,7 @@ const MainScreen = () => {
 
         {isNewUser && <WelcomeCard />}
 
-        <Sparkline filters={filters} chartType="bar" />
+        <Sparkline filters={filters} chartType="bar" isFocused={isFocused} />
 
         <ChecklistHero
           data={dataStats}
@@ -210,20 +216,33 @@ const MainScreen = () => {
           isLoading={isLoadingDataStat}
         />
 
+        {/* Photo year sits high on purpose: a new feature, and the next
+            thing after the user's own counts (see PhotoYearCard). */}
+        <PhotoYearCard />
+
         {/* Above the "rare nearby" list rather than below it: the card explains
             that no notification will arrive about these very birds. */}
         <AlertsCard />
 
         <RareNearby filters={filters} />
 
-        <BirdOfTheDay filters={filters} />
+        <BirdOfTheDay filters={filters} isFocused={isFocused} />
 
         <CatalogCard />
 
-        <NewSpecies filters={filters} filtersLoaded={filtersLoaded} />
+        <NewSpecies
+          filters={filters}
+          filtersLoaded={filtersLoaded}
+          isFocused={isFocused}
+        />
 
         <Sections />
       </ScrollView>
+
+      {/* TTI (OBSERVE_PLAN.md §3): the first frame with the dashboard counts,
+          which on a warm cache is the restored react-query data, not the
+          network. The other widgets load on their own and are not waited for. */}
+      {dataStats && <ObserveInteractiveMarker />}
     </Layout>
   );
 };

@@ -227,12 +227,10 @@ describe("response interceptor: 401 handling", () => {
     setOnUnauthorized(onUnauthorized);
     const cfg = config({ _tokenUsed: "shared-token" });
 
-    // The 401 branch's own promise never settles (`return new Promise(() =>
-    // {})`, by design — see api.ts) once it decides to force a logout, so
-    // it's deliberately not awaited here; just let the internal
-    // clearTokens()/onUnauthorizedCallback() chain run to completion.
-    void responseError(error401(cfg));
-    await flush();
+    // Rejects with LOGGED_OUT once the forced logout has run — it used to
+    // never settle, which froze every awaiting caller (the sync queues'
+    // inFlight locks included) for the rest of the session.
+    await expect(responseError(error401(cfg))).rejects.toMatchObject({ code: "LOGGED_OUT" });
 
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("access");
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("refresh");
@@ -249,11 +247,15 @@ describe("response interceptor: 401 handling", () => {
     const cfg1 = config({ url: "/myapi/a/", _tokenUsed: "shared-token" });
     const cfg2 = config({ url: "/myapi/b/", _tokenUsed: "shared-token" });
 
-    void responseError(error401(cfg1));
-    void responseError(error401(cfg2));
-    await flush();
+    const results = await Promise.allSettled([
+      responseError(error401(cfg1)),
+      responseError(error401(cfg2)),
+    ]);
 
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    results.forEach((r) =>
+      expect(r).toMatchObject({ status: "rejected", reason: { code: "LOGGED_OUT" } }),
+    );
   });
 
   it("does not enter the refresh branch for the refresh/logout endpoints themselves", async () => {
@@ -313,5 +315,69 @@ describe("response interceptor: Sentry reporting", () => {
 
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
     expect(addBreadcrumb).not.toHaveBeenCalled();
+  });
+
+  // Regression: every API warning comes from one captureMessage line, so
+  // Sentry's stack-based grouping put all endpoints and statuses into one
+  // issue (REACT-NATIVE-B). See services/apiRoute.ts.
+  describe("grouping", () => {
+    const withStatus = (status: number, url: string, method = "get"): AxiosError =>
+      ({
+        isAxiosError: true,
+        message: `Request failed with status code ${status}`,
+        response: { status, data: {} },
+        config: { url, method },
+      }) as unknown as AxiosError;
+
+    it("groups a 4xx warning by method, route and status, with matching tags", async () => {
+      await expect(responseError(withStatus(404, "/ru/myapi/observation2/812992/"))).rejects.toBeInstanceOf(Error);
+
+      expect(captureMessage).toHaveBeenCalledWith(
+        "API GET /ru/myapi/observation2/812992/ → 404",
+        expect.objectContaining({
+          fingerprint: ["api", "GET", "/myapi/observation2/:id/", "404"],
+          tags: { api_url: "/myapi/observation2/:id/", http_method: "GET", http_status: 404 },
+        }),
+      );
+    });
+
+    it("splits the same route by status, and the same status by route", async () => {
+      await expect(responseError(withStatus(429, "/myapi/stat2/"))).rejects.toBeInstanceOf(Error);
+      await expect(responseError(withStatus(429, "/myapi/checklist2/"))).rejects.toBeInstanceOf(Error);
+      await expect(responseError(withStatus(404, "/myapi/stat2/"))).rejects.toBeInstanceOf(Error);
+
+      const fingerprints = captureMessage.mock.calls.map((c) => c[1].fingerprint);
+      expect(new Set(fingerprints.map((f: string[]) => f.join("|"))).size).toBe(3);
+    });
+
+    // A bad connection is not a property of an endpoint: split by route, one
+    // flaky network became an issue per screen's request.
+    it("groups a no-response failure by kind only, keeping the route as a tag", async () => {
+      (isConnected as jest.Mock).mockReturnValue(true);
+      await expect(responseError(noResponseError())).rejects.toBeInstanceOf(Error);
+
+      const [, context] = captureMessage.mock.calls[0];
+      expect(context.fingerprint).toEqual(["api", "network error"]);
+      expect(context.tags).toEqual({ api_url: "/myapi/stat2/", http_method: "GET", http_status: 0 });
+    });
+
+    it("never puts the push token into the event", async () => {
+      await expect(
+        responseError(withStatus(404, "/myapi/push-token/ExponentPushToken%5Bsecret%5D/", "delete")),
+      ).rejects.toBeInstanceOf(Error);
+
+      const [message, context] = captureMessage.mock.calls[0];
+      expect(JSON.stringify([message, context])).not.toContain("secret");
+      expect(message).toBe("API DELETE /myapi/push-token/:token/ → 404");
+    });
+
+    it("groups a 5xx exception the same way", async () => {
+      await expect(responseError(withStatus(502, "/myapi/diary2/7/", "patch"))).rejects.toBeInstanceOf(Error);
+
+      expect(Sentry.captureException).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ fingerprint: ["api", "PATCH", "/myapi/diary2/:id/", "502"] }),
+      );
+    });
   });
 });

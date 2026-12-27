@@ -1,4 +1,5 @@
 import {
+  isValidElement,
   useEffect,
   useCallback,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
   Pressable,
   View,
   ListRenderItem,
+  Text,
   FlatListProps,
 } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -25,6 +27,7 @@ import SortSheetContent from "../components/Sort/SortSheetContent";
 import IconsHeader from "../components/ui/IconsHeader";
 import FilterChips from "../components/Filters/FilterChips";
 import { useList } from "../hooks/useList";
+import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
 import ItemsList from "../components/ui/ItemsList";
 import HeaderTitleWithBadge from "../components/ui/HeaderTitleWithBadge";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
@@ -43,6 +46,7 @@ import {
   IconType,
   IconButtonConfig,
   EmptyStateProps,
+  ItemSection,
   FetchFunction,
   Coords,
   StatPaginatedResponse,
@@ -64,6 +68,17 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   headerRightBeginning?: IconButtonConfig[];
   headerRightEnd?: IconButtonConfig[];
   fabIcon?: IconType;
+  // A second round button stacked above the add button (the diary's voice
+  // checklist microphone). Takes the add button's place when there is none.
+  secondaryFab?: {
+    icon: IconType;
+    // Turns the round button into a pill with this text next to the icon,
+    // for an action an icon alone would not explain.
+    label?: string;
+    onPress: () => void;
+    accessibilityLabel: string;
+    testID?: string;
+  };
   getItemId?: (item: T) => string | number;
   onFiltersChange?: (val: Filters | null) => Promise<void>;
   onSortChange?: (val: string | null) => Promise<void>;
@@ -71,6 +86,23 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   locationAvailable?: boolean;
   onLocationUnavailable?: () => void;
   allowSort?: boolean;
+  // Sort options and saved sort under another name than the route's — see
+  // useSyncedFilters.
+  sortKey?: string;
+  // For a list that arrives whole: narrows, searches and sorts it on the
+  // device. Sort and search then stay out of the request and of the query key,
+  // so changing them is instant and works offline. Memoise it — a new function
+  // re-arranges the list.
+  arrangeItems?: (items: T[], sort: string | null, search: string) => T[];
+  // Splits the list into titled groups (ItemsList's getSection), which usually
+  // only makes sense under some of the sorts. Both this and what it returns
+  // should be stable functions.
+  sectionsForSort?: (
+    sort: string | null,
+  ) => ((item: T) => ItemSection | null) | undefined;
+  // Keep `noItems` for an empty list narrowed by filters too, instead of the
+  // generic "nothing found". A search with no matches still gets the latter.
+  noItemsWhenFiltered?: boolean;
   staleTime?: number;
   onOpenFilterModal?: (fn: () => void) => void;
   showHeaderBadge?: boolean;
@@ -103,6 +135,15 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   numColumns?: number;
 }
 
+// FlatList accepts both an element and a component as its header. Next to the
+// controls the header becomes a plain child, where a component is not a valid
+// one ("Functions are not valid as a React child") and renders nothing — the
+// diary passes a component and lost its card in phone landscape.
+const renderListHeader = (
+  ListHeader: FlatListProps<unknown>["ListHeaderComponent"],
+): ReactNode =>
+  !ListHeader || isValidElement(ListHeader) ? ListHeader : <ListHeader />;
+
 const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   route,
   fetchFunction,
@@ -119,6 +160,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   headerRightBeginning,
   headerRightEnd,
   fabIcon,
+  secondaryFab,
   getItemId,
   onFiltersChange,
   onSortChange,
@@ -126,6 +168,10 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   locationAvailable = true,
   onLocationUnavailable,
   allowSort = true,
+  sortKey,
+  arrangeItems,
+  sectionsForSort,
+  noItemsWhenFiltered = false,
   staleTime,
   onOpenFilterModal,
   showHeaderBadge = true,
@@ -142,7 +188,12 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const styles = stylesFn(Colors, fabBottomOffset + insets.bottom);
+  const isCompactHeight = useIsCompactHeight();
+  const styles = stylesFn(
+    Colors,
+    fabBottomOffset + insets.bottom,
+    FAB_EDGE_OFFSET + insets.right,
+  );
   const resolvedGetItemId = (item: T): string | number =>
     getItemId
       ? getItemId(item)
@@ -172,6 +223,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     route,
     navigation,
     screenName,
+    sortKey,
     allowSort,
     allowedFilters,
   });
@@ -196,8 +248,8 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     screenName,
     fetchFunction: fetchDataWrapper,
     filters,
-    sort,
-    search: debouncedSearch,
+    sort: arrangeItems ? null : sort,
+    search: arrangeItems ? "" : debouncedSearch,
     tabsMode,
     extraFilters,
     locationCoords,
@@ -221,13 +273,23 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   const items = useMemo(() => {
     const rawItems = data?.pages.flatMap((page) => page.results) ?? [];
     const objects = new Set();
-    return rawItems.filter((item) => {
+    const uniqueItems = rawItems.filter((item) => {
       const id = resolvedGetItemId(item);
       if (objects.has(id)) return false;
       objects.add(id);
       return true;
     });
-  }, [data?.pages]);
+    return arrangeItems
+      ? arrangeItems(uniqueItems, sort, debouncedSearch)
+      : uniqueItems;
+    // sort/search only matter to arrangeItems; for every other list they
+    // arrive together with new pages anyway.
+  }, [
+    data?.pages,
+    arrangeItems,
+    arrangeItems && sort,
+    arrangeItems && debouncedSearch,
+  ]);
 
   // The pull-to-refresh spinner has to follow the pull, not the query.
   // `isRefetching` is true for *any* background fetch: a page of infinite
@@ -253,7 +315,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
   const emptyType =
     !isLoading && isEmpty
-      ? isSearchActive || hasActiveFilters
+      ? isSearchActive || (hasActiveFilters && !noItemsWhenFiltered)
         ? "filtered"
         : "initial"
       : undefined;
@@ -306,7 +368,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
       title: t("sort_by"),
       renderContent: (dismiss: () => void) => (
         <SortSheetContent
-          screen={screenName}
+          screen={sortKey ?? screenName}
           options={sortOptions}
           sort={sort}
           setSort={setSort}
@@ -376,16 +438,19 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     handleSortPress,
   ]);
 
+  // Keyed by what the header shows rather than by `data`: the title and the
+  // badge can change with no new data (a tab switch over a list that is
+  // already loaded), and used to keep the previous value then.
+  const headerTitle = title ?? t(route.name);
+  const headerBadge = badgeCount();
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => (
-        <HeaderTitleWithBadge
-          title={title ?? t(route.name)}
-          badgeCount={badgeCount()}
-        />
+        <HeaderTitleWithBadge title={headerTitle} badgeCount={headerBadge} />
       ),
     });
-  }, [navigation, data]);
+  }, [navigation, headerTitle, headerBadge]);
 
   // isError also fires when a load-more (page > 1) fetch fails while earlier
   // pages already loaded successfully — react-query keeps `data` populated
@@ -417,6 +482,35 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     <ListSkeleton numColumns={numColumns} />
   );
 
+  const chips = hasActiveFilters && (
+    <FilterChips
+      filters={filters}
+      onRemove={removeFilter}
+      onEdit={handleFilterEdit}
+      extraFilters={extraFilters}
+      hints={filterHints}
+      allowed={allowedFilters}
+    />
+  );
+  const controlsInList = isCompactHeight && !isInitialLoading && !renderContent;
+  const controls = isCompactHeight ? (
+    (topEl || chips) && (
+      <View style={styles.controlsRow} testID="list-controls-row">
+        {chips && <View style={styles.controlsChips}>{chips}</View>}
+        {topEl && <View style={styles.controlsTop}>{topEl}</View>}
+      </View>
+    )
+  ) : (
+    <>
+      {/* topEl sits outside the list, so it misses the padding ItemsList's
+          contentContainerStyle gives everything inside it — without this the
+          view switch is pressed flat against the navigation header, unlike the
+          same switch in the checklist's list header. */}
+      {topEl && <View style={styles.topEl}>{topEl}</View>}
+      {chips}
+    </>
+  );
+
   return (
     <Layout
       bottom={
@@ -434,25 +528,38 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
               />
             </Pressable>
           )}
+          {secondaryFab && (
+            <Pressable
+              style={[
+                styles.fab,
+                secondaryFab.label && styles.fabExtended,
+                onAdd && styles.fabStacked,
+              ]}
+              onPress={secondaryFab.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={secondaryFab.accessibilityLabel}
+              testID={secondaryFab.testID}
+            >
+              <Ionicons
+                name={secondaryFab.icon}
+                size={secondaryFab.label ? 22 : 26}
+                color={Colors.textOpposite}
+              />
+              {secondaryFab.label && (
+                <Text style={styles.fabLabel}>{secondaryFab.label}</Text>
+              )}
+            </Pressable>
+          )}
           {bottomEl}
         </>
       }
     >
-      {/* topEl sits outside the list, so it misses the padding ItemsList's
-          contentContainerStyle gives everything inside it — without this the
-          view switch is pressed flat against the navigation header, unlike the
-          same switch in the checklist's list header. */}
-      {topEl && <View style={styles.topEl}>{topEl}</View>}
-      {hasActiveFilters && (
-        <FilterChips
-          filters={filters}
-          onRemove={removeFilter}
-          onEdit={handleFilterEdit}
-          extraFilters={extraFilters}
-          hints={filterHints}
-          allowed={allowedFilters}
-        />
-      )}
+      {/* In portrait the controls stay pinned above the list. In phone
+          landscape they would leave the list a strip about one row tall, so
+          there they share one row and scroll away with the list — though only
+          once it is a list: the skeleton and a custom body (the map) keep them
+          pinned, so they don't jump while the first page loads. */}
+      {!controlsInList && controls}
       {isInitialLoading ? (
         loadingContent
       ) : renderContent ? (
@@ -463,6 +570,8 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
       ) : (
         <ItemsList
           data={items}
+          // A tab bar under the list (bottomEl) already clears the inset.
+          bottomInset={!bottomEl}
           onEndReached={handleLoadMore}
           isLoadingMore={isFetchingNextPage}
           emptyType={emptyType}
@@ -470,10 +579,20 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           noItems={noItems}
-          listHeader={listHeader}
+          listHeader={
+            controlsInList ? (
+              <>
+                {controls}
+                {renderListHeader(listHeader)}
+              </>
+            ) : (
+              listHeader
+            )
+          }
           onRefresh={handlePullRefresh}
           isRefreshing={isPullRefreshing}
           numColumns={numColumns}
+          getSection={sectionsForSort?.(sort)}
         />
       )}
     </Layout>
@@ -482,14 +601,26 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
 export default ListScreen;
 
-const stylesFn = (Colors: ThemeColors, fabBottomOffset: number) =>
+// In landscape the side safe area (notch / camera cutout) is ~60pt wide, so a
+// bare 20pt offset left the FAB inside it, against the rounded screen corner.
+const FAB_EDGE_OFFSET = 20;
+
+const stylesFn = (
+  Colors: ThemeColors,
+  fabBottomOffset: number,
+  fabRightOffset: number,
+) =>
   StyleSheet.create({
     topEl: { paddingTop: 8 },
+    controlsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    // The chips scroll sideways on their own, so they give way to topEl.
+    controlsChips: { flexShrink: 1 },
+    controlsTop: { flex: 1, paddingTop: 8 },
     blockSkeleton: { flex: 1 },
     fab: {
       position: "absolute",
       bottom: fabBottomOffset,
-      right: 20,
+      right: fabRightOffset,
       width: 56,
       height: 56,
       borderRadius: 28,
@@ -501,5 +632,20 @@ const stylesFn = (Colors: ThemeColors, fabBottomOffset: number) =>
       shadowRadius: 6,
       shadowOffset: { width: 0, height: 3 },
       elevation: 6,
+    },
+    // Above the add button: its 56pt height plus a 16pt gap.
+    fabStacked: {
+      bottom: fabBottomOffset + 72,
+    },
+    fabExtended: {
+      width: "auto",
+      flexDirection: "row",
+      gap: 8,
+      paddingHorizontal: 20,
+    },
+    fabLabel: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: Colors.textOpposite,
     },
   });

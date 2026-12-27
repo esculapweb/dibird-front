@@ -241,6 +241,47 @@ describe("deleteLocal", () => {
   });
 });
 
+// Same redirect as placeRepository.toServerId — see its test.
+describe("a temp id whose create already synced (alias)", () => {
+  const syncDraft = () => {
+    const created = diaryRepository.createLocal(diaryPayload(), {}, PROFILE, "req-1");
+    const claimed = diaryRepository.claimNextMutation()!;
+    diaryRepository.replaceLocalWithServer(created.id, { ...created, id: 999 } as never);
+    diaryRepository.completeMutation(claimed.id);
+    return created.id;
+  };
+
+  it("toServerId maps it to the real id, and leaves other ids alone", () => {
+    const tempId = syncDraft();
+    const draft = diaryRepository.createLocal(diaryPayload(), {}, PROFILE, "req-2");
+
+    expect(diaryRepository.toServerId(tempId)).toBe(999);
+    expect(diaryRepository.toServerId(draft.id)).toBe(draft.id);
+    expect(diaryRepository.toServerId(-42)).toBe(-42);
+    expect(diaryRepository.toServerId(777)).toBe(777);
+  });
+
+  it("updateLocal queues the update against the real id", () => {
+    const tempId = syncDraft();
+
+    const item = diaryRepository.updateLocal(tempId, diaryPayload(), null, {}, PROFILE);
+
+    expect(item.id).toBe(999);
+    expect(pendingCreateMutations()).toHaveLength(1);
+    expect(pendingCreateMutations()[0].payload).toMatchObject({ op: "update", localId: 999 });
+    expect(rawDiaryRow(999)?.op).toBe("update");
+  });
+
+  it("deleteLocal queues the delete against the real id", () => {
+    const tempId = syncDraft();
+
+    diaryRepository.deleteLocal(tempId);
+
+    expect(pendingCreateMutations()[0].payload).toEqual({ op: "delete", localId: 999 });
+    expect(rawDiaryRow(999)?.op).toBe("delete");
+  });
+});
+
 describe("replaceLocalWithServer", () => {
   it("writes both an aliased row at the old temp id and a new row at the server id", () => {
     const created = diaryRepository.createLocal(
@@ -334,13 +375,7 @@ describe("resolveDiaryId", () => {
     );
     const claimed = diaryRepository.claimNextMutation()!;
 
-    diaryRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    diaryRepository.requeueFailedMutation(claimed.id, created.id, "boom");
 
     expect(diaryRepository.resolveDiaryId(created.id)).toBeUndefined();
   });
@@ -388,19 +423,15 @@ describe("mutation-queue lifecycle", () => {
     diaryRepository.createLocal(diaryPayload(), {}, PROFILE, "req-1");
     const claimed = diaryRepository.claimNextMutation()!;
 
-    diaryRepository.requeuePendingMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      3,
-    );
+    diaryRepository.requeuePendingMutation(claimed.id);
 
     const [requeued] = pendingCreateMutations();
     expect(requeued.status).toBe("pending");
     expect(requeued.createdAt).toBe(claimed.createdAt);
-    expect(requeued.attempts).toBe(3);
+    expect(requeued.attempts).toBe(claimed.attempts);
   });
 
-  it("requeueFailedMutation flips the entity row to error and re-inserts the queue row with bumped attempts", () => {
+  it("requeueFailedMutation flips the entity row to error and keeps the queue row with bumped attempts", () => {
     const created = diaryRepository.createLocal(
       diaryPayload(),
       {},
@@ -409,17 +440,12 @@ describe("mutation-queue lifecycle", () => {
     );
     const claimed = diaryRepository.claimNextMutation()!;
 
-    diaryRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      1,
-      created.id,
-      "boom",
-    );
+    diaryRepository.requeueFailedMutation(claimed.id, created.id, "boom");
 
     const [requeued] = pendingCreateMutations();
+    expect(pendingCreateMutations()).toHaveLength(1);
     expect(requeued.status).toBe("error");
-    expect(requeued.attempts).toBe(2);
+    expect(requeued.attempts).toBe(claimed.attempts + 1);
     expect(requeued.lastError).toBe("boom");
 
     const row = rawDiaryRow(created.id);
@@ -435,13 +461,7 @@ describe("mutation-queue lifecycle", () => {
       "req-1",
     );
     const claimed = diaryRepository.claimNextMutation()!;
-    diaryRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    diaryRepository.requeueFailedMutation(claimed.id, created.id, "boom");
 
     expect(diaryRepository.getFailedMutations()).toHaveLength(1);
     expect(diaryRepository.getFailedMutationFor(created.id)).not.toBeNull();
@@ -456,13 +476,7 @@ describe("mutation-queue lifecycle", () => {
       "req-1",
     );
     const claimed = diaryRepository.claimNextMutation()!;
-    diaryRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    diaryRepository.requeueFailedMutation(claimed.id, created.id, "boom");
     const [failed] = diaryRepository.getFailedMutations();
 
     diaryRepository.retryMutation(failed.id, created.id);
@@ -825,13 +839,7 @@ describe("getOverlay for a delete that failed to sync", () => {
     diaryRepository.cacheKnownSnapshot({ ...created, id: 900 });
     diaryRepository.deleteLocal(900);
     const claimed = diaryRepository.claimNextMutation()!;
-    diaryRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      claimed.attempts,
-      900,
-      "server said no",
-    );
+    diaryRepository.requeueFailedMutation(claimed.id, 900, "server said no");
 
     const { deletedIds, patchesById } = diaryRepository.getOverlay();
 

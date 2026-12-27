@@ -27,6 +27,7 @@ import ObservationPhotoPicker from "./ObservationPhotoPicker";
 import {
   ObservationFormData,
   ObservationPhoto,
+  PickedPhoto,
   PlaceDropdownItem,
   SpeciesDropdownItem,
   Errors,
@@ -57,7 +58,7 @@ interface ObservationFormProps {
   onEditDiary: () => void;
   existingSpecies: Set<number | string>;
   photos: ObservationPhoto[];
-  onPickPhotos: (uris: string[]) => void;
+  onPickPhotos: (photos: PickedPhoto[]) => void;
   onRemovePhoto: (photo: ObservationPhoto) => void;
   // Raised by the editor for a just-created diary: its first observation
   // starts with picking species, so the list opens by itself.

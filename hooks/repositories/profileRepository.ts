@@ -28,6 +28,7 @@ export const rowToProfile = (row: ProfileRow): Profile => ({
   avatar_thumbnail: row.avatarThumbnail ?? "",
   private: row.private,
   private_diary: row.privateDiary,
+  rating_push: row.ratingPush,
   registration_ip: row.registrationIp ?? "",
   timezone: row.timezone ?? "",
   territory: row.territory ?? null,
@@ -46,6 +47,8 @@ const toRow = (data: Profile, status: ProfileInsert["status"]): ProfileInsert =>
   avatarThumbnail: data.avatar_thumbnail,
   private: data.private,
   privateDiary: data.private_diary,
+  // A server that predates the field sends nothing: keep the default.
+  ratingPush: data.rating_push ?? true,
   registrationIp: data.registration_ip,
   timezone: data.timezone,
   territory: data.territory ?? null,
@@ -82,6 +85,7 @@ export const applyLocalPatch = (patch: Partial<ProfileFormData>) => {
     if (patch.timezone !== undefined) fields.timezone = patch.timezone;
     if (patch.private !== undefined) fields.private = patch.private;
     if (patch.private_diary !== undefined) fields.privateDiary = patch.private_diary;
+    if (patch.rating_push !== undefined) fields.ratingPush = patch.rating_push;
 
     tx.update(profileTable)
       .set({ ...fields, status: "pending", updatedAt: Date.now() })

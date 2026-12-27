@@ -7,6 +7,7 @@ import ModalWrapper from "./ModalWrapper";
 import DefaultOptionRow from "./DefaultOptionRow";
 import SearchInput from "./SearchInput";
 import { sortOptionsList } from "../../util/sortOptionsList";
+import { createSearchMatcher } from "../../util/speciesSearch";
 import RadioGroup from "./RadioGroup";
 import FlatButtonBottom from "./FlatButtonBottom";
 import ViewSwitch from "./ViewSwitch";
@@ -14,7 +15,13 @@ import PlacesMap from "../Map/PlacesMap";
 import { useIsOnline } from "../../hooks/useIsOnline";
 import { MapViewMode } from "../../hooks/useMapViewMode";
 import { dropdownItemsToFeatureCollection } from "../../util/placeMapFeatures";
-import { QueryType, DropdownItem, PlaceDropdownItem, Coords } from "../../types";
+import {
+  QueryType,
+  DropdownItem,
+  PlaceDropdownItem,
+  SpeciesDropdownItem,
+  Coords,
+} from "../../types";
 
 const ItemHeight = 52;
 
@@ -122,15 +129,18 @@ const SelectListModal = ({
         .map((o) => o.value)
     : [];
 
-  const normalizeYo = (str: string) => str.toLowerCase().replace(/ё/g, "е");
-
+  // Species are found by any of their names — Latin, English, Russian —
+  // whatever the UI language is (Notion #497); other lists by their label.
+  // ё in the query is honoured — see createSearchMatcher.
   const filteredOptions = useMemo(() => {
     if (!options || !search) return options ?? [];
-    const normalizedSearch = normalizeYo(search);
-    return options.filter((o) =>
-      normalizeYo(o.label).includes(normalizedSearch),
-    );
-  }, [options, search]);
+    const matcher = createSearchMatcher(search, options, (o) => {
+      if (type !== "SpeciesDropdown") return [o.label];
+      const species = o as SpeciesDropdownItem;
+      return [species.label, species.name, species.name_en, species.name_ru];
+    });
+    return options.filter(matcher);
+  }, [options, search, type]);
 
   useEffect(() => {
     setSortOrder(sort ?? null);

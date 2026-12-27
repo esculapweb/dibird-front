@@ -130,7 +130,7 @@ const ROWS: ChecklistItem[] = [
   species(11, "Lesser Rhea", "Rhea pennata"),
   group("order", 3, "Condors order"),
   group("family", 4, "Condors family"),
-  species(12, "Andean Condor", "Vultur gryphus"),
+  { ...species(12, "Andean Condor", "Vultur gryphus"), name_ru: "Андский кондор" },
 ];
 
 const queryResult = (overrides: Record<string, unknown> = {}) => ({
@@ -202,6 +202,19 @@ it("filters locally and drops the headers left with nothing under them", async (
   await render(<TerritoryChecklist idAvibase={52} onGroupPress={mockOnGroupPress} />);
 
   await fireEvent.changeText(screen.getByTestId("search-input"), "condor");
+
+  expect(rows().map((r) => r.name_lang)).toEqual([
+    "Condors order",
+    "Condors family",
+    "Andean Condor",
+  ]);
+});
+
+// Notion #497: the name in another app language is searched too.
+it("matches the name in another app language", async () => {
+  await render(<TerritoryChecklist idAvibase={52} onGroupPress={mockOnGroupPress} />);
+
+  await fireEvent.changeText(screen.getByTestId("search-input"), "андский");
 
   expect(rows().map((r) => r.name_lang)).toEqual([
     "Condors order",

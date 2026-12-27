@@ -211,6 +211,9 @@ export interface Profile {
   avatar_thumbnail: string;
   private: boolean;
   private_diary: boolean;
+  // The daily "you were overtaken" push for the rating and the photo year.
+  // Optional: a server that predates it does not send it.
+  rating_push?: boolean;
   user: number | null;
   registration_ip: string;
   timezone: string;
@@ -324,6 +327,8 @@ export interface Filters {
   // (a record made by a person in the app), "ebird" is the import.
   source?: ObservationSource | null;
   tab?: seenMode | compareMode | null;
+  // RatingsCompare of two photographers — see fetchRatingCompareHeader.
+  kind?: RatingKind | null;
   territory?: number | null;
   user_id?: number | null;
   year?: number | null;
@@ -396,7 +401,12 @@ export interface DropdownItem {
 }
 
 export interface SpeciesDropdownItem extends DropdownItem {
+  // Latin.
   name?: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   thumb?: string;
   seen?: boolean;
   segment?: string;
@@ -419,6 +429,10 @@ export interface SpeciesItem {
   sp_name: string;
   sp_latin: string;
   sp_name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  sp_name_en?: string | null;
+  sp_name_ru?: string | null;
   sp_thumb: string | null;
   segment: string;
   seen: boolean;
@@ -441,6 +455,10 @@ export interface SpeciesItem {
 export interface ChecklistItem {
   latin: string;
   name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   segment: string;
   seen: boolean;
   species_id?: number;
@@ -508,6 +526,10 @@ export interface TaxonDescendant {
   thumb: string | null;
   d_name: string;
   d_name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  d_name_en?: string | null;
+  d_name_ru?: string | null;
   d_segment: string;
   // IUCN category code ("LC", "VU", …) — the status table is keyed by code.
   d_status: string | null;
@@ -771,6 +793,10 @@ export interface TerritoryDetail {
 export interface TerritoryCompareSpecies {
   name: string;
   name_lang: string;
+  // The name in each app language, for search in any of them (Notion #497).
+  // Absent from responses cached before the backend started sending it.
+  name_en?: string | null;
+  name_ru?: string | null;
   segment: string;
   status: string | null;
   // Raw stored path (the row comes from a .values() queryset) — resolve it
@@ -822,6 +848,7 @@ export interface ProfileFormData {
   timezone?: string;
   private: boolean;
   private_diary: boolean;
+  rating_push?: boolean;
 }
 
 export interface EditorFormData {
@@ -904,8 +931,28 @@ export interface ObservationPhoto {
   // while offline, exactly like profileTable.pendingAvatarUri does for the
   // avatar. Never sent to the server.
   local_uri?: string;
+  // EXIF shooting date (ISO), when the photo had one — see util/exifDate.ts.
+  taken_at?: string | null;
+  // Photo year: whether this photo earns its species a point, and if not, why.
+  // Sent to the owner only (null for everyone else and for a photo that is
+  // still local). See PHOTO_YEAR_PLAN.md.
+  rating_status?: PhotoRatingStatus | null;
   _pendingSync?: "pending" | "error";
   _syncError?: string | null;
+}
+
+export type PhotoRatingStatus =
+  | "counted"
+  | "date_mismatch"
+  | "duplicate"
+  | "disputed"
+  | "hidden";
+
+// A photo straight out of the picker: the re-encoded file plus the shooting
+// date read from EXIF before the re-encode stripped it.
+export interface PickedPhoto {
+  uri: string;
+  takenAt: string | null;
 }
 
 /**
@@ -928,6 +975,9 @@ export const REPORT_REASONS = [
   "hate",
   "spam",
   "irrelevant",
+  // Photos only: disputes the identification, never hides the photo — it
+  // only loses its photo-year point (PHOTO_YEAR_PLAN.md).
+  "wrong_species",
   "other",
 ] as const;
 
@@ -979,6 +1029,19 @@ export interface ObservationItem extends ObservationBaseItem {
 
 export interface DiaryObservationItem extends ObservationBaseItem {
   species_data: SpeciesData;
+}
+
+// One of the caller's observations in a diary, as the voice checklist needs it
+// to add a spoken count to it (GET diary-observation2/species-observations/,
+// Notion #291). An update sends the whole diary payload, as the editor does,
+// so time, notes and location privacy come along.
+export interface DiarySpeciesObservation {
+  id: number;
+  species: number;
+  quantity: number | null;
+  time: string | null;
+  notes: string | null;
+  location_private: boolean;
 }
 
 interface DiaryBase {
@@ -1087,6 +1150,94 @@ export interface RatingItem {
   territory_code: string | null;
   territory_name: string | null;
   last_update: string;
+}
+
+// Photo year (PHOTO_YEAR_PLAN.md). The species shape of these rows is the
+// server's compact one (see _species_data_by_id in the backend).
+export interface PhotoSpeciesData {
+  id: number;
+  name_lang?: string;
+  name_latin?: string;
+  segment?: string;
+  thumb?: string | null;
+  status?: string | null;
+  // Position in the IOC taxonomy, for the taxonomic sort. Missing in a
+  // response cached before the server started sending it.
+  ioc_id?: number | null;
+  // Heads the group under the taxonomic sort. Optional for the same reason.
+  family?: {
+    id: number;
+    name_lang: string | null;
+    name_latin: string;
+  } | null;
+}
+
+export interface PhotoCollectionItem {
+  species_data: PhotoSpeciesData;
+  observation_id: number | null;
+  // null when `hidden`: someone else's photo from a private observation.
+  photo: { id: number; image: string; thumbnail: string | null } | null;
+  hidden: boolean;
+  photos_count: number;
+  // Of the frame on the tile.
+  date: string | null;
+  // Of the species' earliest frame: what the grid is sorted by, so that a
+  // newly chosen cover does not move the tile. Absent from cached responses
+  // older than the choice itself.
+  first_date?: string | null;
+}
+
+export interface PhotoCollectionResponse {
+  count: number;
+  // Place in the photo rating for the same filters; null when the profile is
+  // not in it.
+  rank: number | null;
+  results: PhotoCollectionItem[];
+}
+
+// One of the owner's counted photos of a species, earliest first. The one on
+// the species' tile is told by its photo id.
+export interface PhotoFrame {
+  photo: NonNullable<PhotoCollectionItem["photo"]>;
+  observation_id: number;
+  date: string | null;
+}
+
+export interface PhotoFramesResponse {
+  count: number;
+  results: PhotoFrame[];
+}
+
+export interface PhotoMissingItem {
+  species_data: PhotoSpeciesData;
+  observations_count: number;
+  last_seen: string | null;
+}
+
+export interface PhotoMissingResponse {
+  count: number;
+  results: PhotoMissingItem[];
+}
+
+// The group a list item belongs to — see ItemsList's getSection.
+export interface ItemSection {
+  key: string;
+  title: string;
+}
+
+export type PhotoCollectionTab = "photographed" | "missing";
+
+// Both halves of the collection in one list; the tab picks which is shown.
+export type PhotoCollectionRow =
+  | ({ kind: "photographed" } & PhotoCollectionItem)
+  | ({ kind: "missing" } & PhotoMissingItem);
+
+export interface PhotoCollectionPage
+  extends PaginatedResponse<PhotoCollectionRow> {
+  rank: number | null;
+  photographed_count: number;
+  // null on someone else's collection, which has no such list.
+  missing_count: number | null;
 }
 
 export interface RatingCompareItem {
@@ -1266,6 +1417,10 @@ export interface ContactMessage {
   message: string;
 }
 
+// The species rating counted by seen species or by photographed ones (the
+// photo year, PHOTO_YEAR_PLAN.md).
+export type RatingKind = "observations" | "photos";
+
 export interface ScreenWithFilters {
   filtersOverride?: Filters;
   o?: string;
@@ -1346,9 +1501,15 @@ export type AppStackParamList = CatalogParamList & {
     returnMode?: string;
   };
   Rating: ScreenWithFilters | undefined;
+  PhotoRating: ScreenWithFilters | undefined;
+  // `profileId` omitted = the viewer's own collection.
+  PhotoCollection: ScreenWithFilters & { profileId?: number };
   RatingsCompare: ScreenWithFilters & {
     profile1: number;
     profile2: number;
+    // "photos" — two photographers: a species counts only with a counted
+    // photo, the photo year's rule. Omitted — the ordinary comparison.
+    kind?: RatingKind;
   };
   UserStat: ScreenWithFilters & { profileId: number };
   Notifications: undefined;
@@ -1459,6 +1620,8 @@ export type ScreenWithFiltersOnly =
   | "Diaries"
   | "DiaryDetail"
   | "Rating"
+  | "PhotoRating"
+  | "PhotoCollection"
   | "RatingsCompare"
   | "UserStat"
   | "Community";
@@ -1529,6 +1692,9 @@ export type NotificationPayload = (
   // A local "want to visit" reminder (services/placeReminders.ts) — never
   // comes from the backend, so it carries no `id` to mark read.
   | { screen: "PlaceDetail"; placeId: number }
+  // "You were overtaken" (myapi/services/rating_push.py): the rating of the
+  // home territory in that year, whatever the shared filters are set to.
+  | { screen: "Rating" | "PhotoRating"; territory: number; year: number }
 ) & { id?: number };
 
 /**

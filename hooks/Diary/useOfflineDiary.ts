@@ -7,7 +7,12 @@ import { useMutationWithTranslation } from "../useMutationWithTranslation";
 import { useProfile } from "../../store/profile-context";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
-import { cachedRead } from "../../services/cacheFallback";
+import { cachedQueryRead } from "../../services/cacheFallback";
+import {
+  dataOfDeleted,
+  forgetDeletedEntity,
+  isDeletedOnServer,
+} from "../../services/deletedEntities";
 import { runDiarySync } from "../../services/sync/diarySync";
 import * as diaryRepository from "../repositories/diaryRepository";
 import { ownerFromProfile } from "../repositories/shared";
@@ -20,6 +25,7 @@ import {
   PlaceDropdownItem,
 } from "../../types";
 import { track } from "../../services/analytics";
+import { clientTime } from "../../util/timeHelpers";
 
 const DIARY_URL = "/myapi/diary2/";
 
@@ -53,6 +59,7 @@ export const useDiaryItem = (
   initialItem?: DiaryListItem | null,
 ) => {
   const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
   const { profile } = useProfile();
   const { language } = useLanguage();
 
@@ -96,14 +103,20 @@ export const useDiaryItem = (
     // useObservationItem / useItem.
     queryKey: ["Diary", id, language],
     // Deliberately untyped (matches the generic useItem this replaces).
-    queryFn: () => {
+    queryFn: ({ queryKey }) => {
+      // See services/deletedEntities.ts — same as useObservationItem.
+      if (isDeletedOnServer("Diary", id)) {
+        return Promise.resolve(dataOfDeleted(queryClient, queryKey));
+      }
       if (id! < 0) {
         const local = diaryRepository.getDiary(id!);
         if (!local) throw new Error("Diary not found locally");
         return Promise.resolve(local);
       }
 
-      return cachedRead(
+      return cachedQueryRead(
+        queryClient,
+        queryKey,
         "useOfflineDiary",
         () => diaryRepository.getDiary(id!) ?? null,
         async () => {
@@ -147,6 +160,7 @@ export const useCreateDiary = () => {
           const res = await api.post(DIARY_URL, {
             ...payload,
             client_request_id: clientRequestId,
+            client_time: clientTime(),
           });
           diaryRepository.upsertFromServer(res.data);
           return res.data;
@@ -173,10 +187,13 @@ export const useUpdateDiary = (id: number | null | undefined) => {
   return useMutationWithTranslation<DiaryItem, AppError, MutateVars>({
     mutationFn: async ({ payload, placeData }) => {
       if (id == null) throw new Error("Missing diary id");
+      // A temp id whose create has synced meanwhile — target the real diary.
+      // See diaryRepository.toServerId.
+      const targetId = diaryRepository.toServerId(id);
 
-      if (id > 0 && isConnected()) {
+      if (targetId > 0 && isConnected()) {
         try {
-          const res = await api.patch(`${DIARY_URL}${id}/`, payload);
+          const res = await api.patch(`${DIARY_URL}${targetId}/`, payload);
           diaryRepository.upsertFromServer(res.data);
           return res.data;
         } catch (e) {
@@ -188,11 +205,11 @@ export const useUpdateDiary = (id: number | null | undefined) => {
       const currentItem =
         queryClient.getQueryData<diaryRepository.DiaryRecord>([
           "Diary",
-          id,
+          targetId,
           language,
         ]) ?? null;
-      const item = diaryRepository.updateLocal(id, payload, currentItem, { placeData }, profile);
-      if (id > 0) runDiarySync();
+      const item = diaryRepository.updateLocal(targetId, payload, currentItem, { placeData }, profile);
+      if (targetId > 0) runDiarySync();
       return item;
     },
     onSettled: () => invalidateDiaryCaches(queryClient),
@@ -203,11 +220,16 @@ export const useDeleteDiary = () => {
   const queryClient = useQueryClient();
 
   return useMutationWithTranslation<void, AppError, number>({
-    mutationFn: async (id: number) => {
+    mutationFn: async (rawId: number) => {
+      // Same temp-id redirect as useUpdateDiary.
+      const id = diaryRepository.toServerId(rawId);
+
       if (id > 0 && isConnected()) {
         try {
           await api.delete(`${DIARY_URL}${id}/`);
           diaryRepository.removeLocal(id);
+          // Before onSettled's invalidation, which would otherwise refetch it.
+          forgetDeletedEntity(queryClient, "Diary", id);
           return;
         } catch (e) {
           const err = e as AppError;

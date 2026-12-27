@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useApiError } from "./useApiError";
 import api from "../services/api";
@@ -10,7 +10,7 @@ import {
   getCachedListResponse,
 } from "./repositories/listCacheRepository";
 import { communityItemCacheTable } from "../services/db/schema";
-import { cachedRead } from "../services/cacheFallback";
+import { cachedQueryRead } from "../services/cacheFallback";
 
 const MAX_ENTRIES = 3000;
 
@@ -30,6 +30,7 @@ export const useItem = (
 ) => {
   const { showErrorToast } = useApiError();
   const { language } = useLanguage();
+  const queryClient = useQueryClient();
 
   // No per-entity local mirror table for these types (unlike Observation/
   // Diary/Place, which have their own offline-first hooks) — just a
@@ -47,8 +48,10 @@ export const useItem = (
 
   const query = useQuery({
     queryKey: [type, id, language, params ?? null],
-    queryFn: () =>
-      cachedRead(
+    queryFn: ({ queryKey }) =>
+      cachedQueryRead(
+        queryClient,
+        queryKey,
         `useItem:${type}`,
         () => getCachedListResponse(communityItemCacheTable, cacheKey) ?? null,
         async () => {

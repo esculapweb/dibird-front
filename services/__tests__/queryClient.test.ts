@@ -17,6 +17,18 @@ it("never retries a server error", () => {
   expect(retry(0, appError({ isServerError: true }))).toBe(false);
 });
 
+it.each([404, 410])("never retries a %i: the entity is gone", (status) => {
+  expect(retry(0, appError({ status }))).toBe(false);
+});
+
+it("never retries a 429: retrying feeds the burst that hit the throttle", () => {
+  expect(retry(0, appError({ status: 429 }))).toBe(false);
+});
+
+it("still retries once for other client errors", () => {
+  expect(retry(0, appError({ status: 400 }))).toBe(true);
+});
+
 it("retries once for any other error", () => {
   expect(retry(0, appError())).toBe(true);
 });

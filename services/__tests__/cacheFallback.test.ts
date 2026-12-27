@@ -1,6 +1,7 @@
 jest.mock("../sync/networkStatus", () => ({ isConnected: jest.fn() }));
 
 import * as Sentry from "@sentry/react-native";
+import { QueryClient } from "@tanstack/react-query";
 
 import { isConnected } from "../sync/networkStatus";
 import {
@@ -8,6 +9,7 @@ import {
   serveFromCache,
   assertNotGone,
   cachedRead,
+  cachedQueryRead,
 } from "../cacheFallback";
 import { AppError } from "../../types";
 
@@ -72,6 +74,36 @@ describe("serveFromCache", () => {
       fallback_reason: "server",
       http_status: "500",
     });
+  });
+
+  // Regression: all of these come from one captureMessage line, so Sentry's
+  // stack-based grouping put every source and reason into one issue
+  // (REACT-NATIVE-T).
+  it("groups by source, reason and status", () => {
+    serveFromCache([1], err({ status: 429 }), "fetchMyActivity");
+    serveFromCache([1], err({ status: 429 }), "fetchSpecies");
+    serveFromCache([1], err({ status: 500 }), "fetchSpecies");
+
+    const fingerprints = captureMessage.mock.calls.map((c) => c[1].fingerprint);
+    expect(fingerprints).toEqual([
+      ["cache-fallback", "fetchMyActivity", "client", "429"],
+      ["cache-fallback", "fetchSpecies", "client", "429"],
+      ["cache-fallback", "fetchSpecies", "server", "500"],
+    ]);
+  });
+
+  // A bad connection is not a property of the reader: split by source, one
+  // flaky network became an issue per fetcher.
+  it("groups a no-response fallback by reason only, keeping the source as a tag", () => {
+    serveFromCache([1], err({ isTimeout: true }), "fetchUnreadCount");
+    serveFromCache([1], err({ isTimeout: true }), "fetchMyActivity");
+
+    const contexts = captureMessage.mock.calls.map((c) => c[1]);
+    expect(contexts.map((c) => c.fingerprint)).toEqual([
+      ["cache-fallback", "unreachable"],
+      ["cache-fallback", "unreachable"],
+    ]);
+    expect(contexts.map((c) => c.tags.source)).toEqual(["fetchUnreadCount", "fetchMyActivity"]);
   });
 
   it("flags a 4xx and a no-response-while-online read too", () => {
@@ -154,5 +186,59 @@ describe("assertNotGone", () => {
     expect(() => assertNotGone(err({ status: 500 }))).not.toThrow();
     expect(() => assertNotGone(err({ status: 403 }))).not.toThrow();
     expect(() => assertNotGone(err({ isTimeout: true }))).not.toThrow();
+  });
+});
+
+describe("cachedQueryRead", () => {
+  const key = ["Observation", 1, "en"];
+  const DAY = 1000 * 60 * 60 * 24;
+
+  // Runs the read through a real query, the way the detail hooks do, so the
+  // check covers the fetch's own success dispatch (which resets isInvalidated)
+  // and not just the helper in isolation.
+  const run = async (readCache: () => string | null, request: () => Promise<string>) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const data = await client.fetchQuery({
+      queryKey: key,
+      queryFn: ({ queryKey }) =>
+        cachedQueryRead(client, queryKey, "test", readCache, request),
+      staleTime: DAY,
+    });
+    // The mark is set on the next macrotask, after the success dispatch.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { data, state: client.getQueryState(key)! };
+  };
+
+  it("keeps a server answer fresh", async () => {
+    const { data, state } = await run(() => "cached", () => Promise.resolve("live"));
+    expect(data).toBe("live");
+    expect(state.isInvalidated).toBe(false);
+  });
+
+  it("marks an offline read of the local copy stale, so the next mount refetches", async () => {
+    // The local copy may be in the previous language: holding it as fresh for
+    // a day kept the old names on screen even after coming back online.
+    connected.mockReturnValue(false);
+    const request = jest.fn(() => Promise.resolve("live"));
+    const { data, state } = await run(() => "cached", request);
+    expect(data).toBe("cached");
+    expect(request).not.toHaveBeenCalled();
+    expect(state.isInvalidated).toBe(true);
+  });
+
+  it("marks a fallback after a failed request stale", async () => {
+    const { data, state } = await run(
+      () => "cached",
+      () => Promise.reject(err({ isTimeout: true })),
+    );
+    expect(data).toBe("cached");
+    expect(state.isInvalidated).toBe(true);
+  });
+
+  it("goes to the network when offline with nothing cached, and keeps that answer fresh", async () => {
+    connected.mockReturnValue(false);
+    const { data, state } = await run(() => null, () => Promise.resolve("live"));
+    expect(data).toBe("live");
+    expect(state.isInvalidated).toBe(false);
   });
 });

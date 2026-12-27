@@ -62,6 +62,56 @@ const APP_LINK_PATHS = [
   "/genus/",
 ];
 
+// Purpose strings for voice input of species (Notion #291, expo-speech-recognition).
+// One constant for every plugin that writes NSMicrophoneUsageDescription:
+// expo-image-picker and expo-audio each write their own value (or, with
+// `false`, delete the key and block RECORD_AUDIO), and the last plugin to run
+// wins. The Russian copy is in LOCALES below.
+const MICROPHONE_USAGE =
+  "DiBird uses the microphone so you can dictate the names of the birds you see when your hands are busy, for example to add species to a checklist. It listens to your speech, not to birdsong.";
+const SPEECH_RECOGNITION_USAGE =
+  "DiBird uses speech recognition to turn the bird names you say into species in your observations and checklists.";
+const FACE_ID_USAGE = "Used to sign in to DiBird using Face ID.";
+const LOCATION_USAGE =
+  "DiBird uses your location to send you push alerts when rare birds are spotted nearby (your approximate coordinates are stored on our servers), to sort birdwatching spots by distance, and to display them on the map.";
+const PHOTO_LIBRARY_USAGE =
+  "DiBird uses your photo library so you can attach photos to your birdwatching observations and select a profile picture. For example, you can add a photo of the bird you saw, or choose an image from your gallery to set or update your avatar.";
+
+// iOS permission prompts per language: Expo writes them to
+// <lang>.lproj/InfoPlist.strings and adds the files to the Xcode project. The
+// own plugin that used to do this only wrote the files, so they never reached
+// the app: Russian iPhones showed English prompts and the App Store listed
+// English as the only language (Notion #526).
+//
+// A localized string wins over Info.plist, so a purpose string changed above
+// has to be changed in Russian too. English reuses the constants; it is listed
+// because the App Store takes the app's languages from the .lproj folders.
+// No ASCII double quotes inside: Expo does not escape them.
+const LOCALES = {
+  en: {
+    ios: {
+      NSFaceIDUsageDescription: FACE_ID_USAGE,
+      NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+      NSMicrophoneUsageDescription: MICROPHONE_USAGE,
+      NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
+      NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USAGE,
+    },
+  },
+  ru: {
+    ios: {
+      NSFaceIDUsageDescription: "Нужно для входа в DiBird по Face ID.",
+      NSLocationWhenInUseUsageDescription:
+        "DiBird использует геолокацию, чтобы присылать уведомления о редких птицах поблизости (ваши примерные координаты хранятся на наших серверах), сортировать места наблюдений по расстоянию и показывать их на карте.",
+      NSMicrophoneUsageDescription:
+        "DiBird использует микрофон, чтобы вы могли надиктовывать названия увиденных птиц, когда руки заняты, — например, добавлять виды в чек-лист. Приложение слушает вашу речь, а не пение птиц.",
+      NSPhotoLibraryUsageDescription:
+        "DiBird использует медиатеку, чтобы вы могли прикреплять фото к наблюдениям и выбирать фото профиля. Например, можно добавить снимок увиденной птицы или выбрать изображение из галереи для аватара.",
+      NSSpeechRecognitionUsageDescription:
+        "DiBird использует распознавание речи, чтобы превращать произнесённые вами названия птиц в виды в наблюдениях и чек-листах.",
+    },
+  },
+};
+
 // linking.ts strips the locale prefix before matching, so every path also has
 // a Russian twin on the site.
 const LOCALIZED_APP_LINK_PATHS = APP_LINK_PATHS.flatMap((path) => [
@@ -74,11 +124,15 @@ export default {
     name: variant.name,
     slug: "dibird",
     owner: "esculapweb",
-    version: "26.08.0",
-    orientation: "portrait",
+    version: "26.12.0",
+    // Explicit "default" instead of omitting the key: without it the Android
+    // config plugin leaves android:screenOrientation untouched, so a stale
+    // "portrait" from an earlier prebuild would survive `prebuild --no-clean`.
+    orientation: "default",
     scheme: "dibird",
     userInterfaceStyle: "automatic",
     icon: variant.icon,
+    locales: LOCALES,
     updates: {
       fallbackToCacheTimeout: 0,
       url: "https://u.expo.dev/37f32021-5695-4c3a-a023-a5e8c07346ce",
@@ -93,14 +147,50 @@ export default {
         "aps-environment": env === "development" ? "development" : "production",
       },
       infoPlist: {
-        NSFaceIDUsageDescription: "Used to sign in to DiBird using Face ID.",
-        NSLocationWhenInUseUsageDescription:
-          "DiBird uses your location to send you push alerts when rare birds are spotted nearby (your approximate coordinates are stored on our servers), to sort birdwatching spots by distance, and to display them on the map.",
-        NSPhotoLibraryUsageDescription:
-          "DiBird uses your photo library so you can attach photos to your birdwatching observations and select a profile picture. For example, you can add a photo of the bird you saw, or choose an image from your gallery to set or update your avatar.",
+        NSFaceIDUsageDescription: FACE_ID_USAGE,
+        NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+        NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
         ITSAppUsesNonExemptEncryption: false,
         LSApplicationQueriesSchemes: ["mailto"],
         UIBackgroundModes: ["fetch", "remote-notification"],
+      },
+      // Merged by prebuild into the app's PrivacyInfo.xcprivacy, on top of the
+      // template's required-reason APIs. Pods declare what they collect on
+      // their own (Sentry, expo-observe: crash, performance, diagnostics); this
+      // list is what the app's own code sends — to our backend, to Firebase
+      // Analytics (which gets our user ID via setAnalyticsUserId, hence
+      // "linked") and the country Expo derives from Observe's dispatch IP, which
+      // Expo's store-privacy-declarations page says to add here (OBSERVE_PLAN.md
+      // §5). It must match the App Privacy questionnaire item for item — the
+      // table is in STORE_RELEASE_STEPS.md §1 (Notion #502).
+      //
+      // One entry per type: mergePrivacyInfo unions the purposes of duplicate
+      // entries but keeps Linked from the first, so Coarse Location is a single
+      // linked entry (alert area of the account + IP country for analytics).
+      // Places store coordinates with 4 decimals (~11 m) — Apple's threshold
+      // for precise location is 3; alert settings round to 2 (~1 km).
+      // Audio is absent on purpose: dictation runs with
+      // requiresOnDeviceRecognition and no sound leaves the phone
+      // (hooks/useSpeechInput.ts).
+      privacyManifests: {
+        NSPrivacyCollectedDataTypes: [
+          ["EmailAddress", ["AppFunctionality"]],
+          ["Name", ["AppFunctionality"]],
+          ["UserID", ["AppFunctionality", "Analytics"]],
+          ["DeviceID", ["AppFunctionality", "Analytics"]],
+          ["PreciseLocation", ["AppFunctionality"]],
+          ["CoarseLocation", ["AppFunctionality", "Analytics"]],
+          ["PhotosorVideos", ["AppFunctionality"]],
+          ["OtherUserContent", ["AppFunctionality"]],
+          ["ProductInteraction", ["Analytics"]],
+        ].map(([type, purposes]) => ({
+          NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: purposes.map(
+            (purpose) => `NSPrivacyCollectedDataTypePurpose${purpose}`,
+          ),
+        })),
       },
     },
     android: {
@@ -133,14 +223,14 @@ export default {
       [
         "expo-build-properties",
         {
+          ios: { enableSceneSupport: true },
           android: {
             enableMinifyInReleaseBuilds: true,
             enableShrinkResourcesInReleaseBuilds: true,
-            // Expo 56 defaults to 35; Play stops accepting updates below 36
-            // from the end of August 2026. Raised ahead of time — needs a run
-            // on Android 16 (permissions, notifications, file picker).
-            compileSdkVersion: 36,
-            targetSdkVersion: 36,
+            // compileSdk/targetSdk are not pinned: since SDK 57 (RN 0.86) the
+            // default is 36, which Play requires for updates from the end of
+            // August 2026. Expo's root project plugin reads it from RN's
+            // version catalog (react-native/gradle/libs.versions.toml).
           },
         },
       ],
@@ -175,6 +265,21 @@ export default {
           url: "https://sentry.io/",
           project: "react-native",
           organization: "dibirdcom",
+          // Without the Gradle plugin only the legacy sentry.gradle runs (JS
+          // source maps), so R8-obfuscated Android stack traces stayed
+          // unreadable in Sentry (PLAY_INSIGHTS_PLAN.md, "out of scope" #1).
+          // The plugin uploads the ProGuard mapping of minified (release)
+          // variants; needs SENTRY_AUTH_TOKEN, which every EAS environment has.
+          experimental_android: {
+            enableAndroidGradlePlugin: true,
+            autoUploadProguardMapping: true,
+            includeProguardMapping: true,
+            // Native symbols are out of scope here and would also be uploaded
+            // for every debug (dev client) build.
+            uploadNativeSymbols: false,
+            autoUploadNativeSymbols: false,
+            includeNativeSources: false,
+          },
         },
       ],
       [
@@ -185,21 +290,26 @@ export default {
           sounds: [],
         },
       ],
-      "./plugins/withLocationStrings",
       "./plugins/withModularHeaders",
       "./plugins/withDevMenuDefaults",
+      "./plugins/withAndroidR8Optimization",
       "@react-native-firebase/app",
       [
         // The plugin is applied by autolinking even without this entry — it is
         // here only to switch the extras off. The picker takes photos from the
         // gallery only (components/Profile/Avatar.tsx, launchImageLibraryAsync),
-        // yet by default it drags in RECORD_AUDIO and CAMERA (for video capture)
-        // plus their default purpose strings in Info.plist. `false` does not
-        // merely skip the permission, it blocks it — including from other
-        // plugins, so RECORD_AUDIO will not come back via expo-audio.
+        // yet by default it drags in CAMERA (for video capture) plus its default
+        // purpose string in Info.plist. `false` does not merely skip the
+        // permission, it blocks it — including from other plugins.
+        //
+        // The microphone is no longer `false`: that would delete
+        // NSMicrophoneUsageDescription and block RECORD_AUDIO that voice input
+        // (expo-speech-recognition) needs. A string instead of omitting the key
+        // keeps the plugin's boilerplate "Allow DiBird to access your
+        // microphone" out of Info.plist.
         "expo-image-picker",
         {
-          microphonePermission: false,
+          microphonePermission: MICROPHONE_USAGE,
           cameraPermission: false,
         },
       ],
@@ -207,13 +317,12 @@ export default {
         "expo-audio",
         {
           // Recordings are only played back
-          // (components/Taxonomy/TaxonSoundRow.tsx), nothing is recorded. With
-          // the default options the plugin puts RECORD_AUDIO into the manifest
-          // and NSMicrophoneUsageDescription into Info.plist with its own
-          // boilerplate "Allow DiBird to access your microphone": a permission
-          // the app does not use, and a purpose string that explains nothing to
-          // the reviewer.
-          microphonePermission: false,
+          // (components/Taxonomy/TaxonSoundRow.tsx), nothing is recorded here.
+          // The microphone string is still passed: `false` would delete the
+          // key voice input relies on, and omitting it would put the plugin's
+          // boilerplate in its place. RECORD_AUDIO comes from
+          // expo-speech-recognition, so this plugin doesn't add it.
+          microphonePermission: MICROPHONE_USAGE,
           recordAudioAndroid: false,
           // There is no background playback. Otherwise the plugin adds
           // FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK with its own
@@ -227,6 +336,17 @@ export default {
       "expo-image",
       "expo-sharing",
       "expo-sqlite",
+      "expo-asset",
+      [
+        // Voice input of species (Notion #291). On-device recognition: iOS
+        // SFSpeechRecognizer, Android SpeechRecognizer. Adds RECORD_AUDIO and
+        // a <queries> entry for the Google app's recognition service.
+        "expo-speech-recognition",
+        {
+          microphonePermission: MICROPHONE_USAGE,
+          speechRecognitionPermission: SPEECH_RECOGNITION_USAGE,
+        },
+      ],
     ],
     extra: {
       eas: {

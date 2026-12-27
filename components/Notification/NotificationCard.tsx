@@ -23,7 +23,9 @@ interface Props {
 const NotificationCard = ({ item, onPress }: Props) => {
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
-  const meta = META[item.type];
+  // The type comes from the backend, which can add one before this build knows
+  // it: without the fallback the whole notification list crashed on such a row.
+  const meta = META[item.type] ?? META.system;
 
   return (
     <TouchableOpacity
@@ -60,7 +62,9 @@ const NotificationCard = ({ item, onPress }: Props) => {
         <Text style={styles.time}>{formatDateTime(item.created_at)}</Text>
       </View>
 
-      {!item.is_read && <View style={styles.dot} />}
+      {!item.is_read && (
+        <View style={styles.dot} testID="notification-unread-dot" />
+      )}
     </TouchableOpacity>
   );
 };

@@ -8,6 +8,7 @@ type NetInfoMock = {
     isInternetReachable: boolean | null;
   }) => void;
   __resetNetInfoMock: () => void;
+  default: { fetch: jest.Mock };
 };
 
 let networkStatus: typeof import("../networkStatus");
@@ -40,6 +41,50 @@ describe("isConnected", () => {
 
   it("treats isInternetReachable === null (unknown) as connected, matching isStateConnected's !== false check", () => {
     netinfoMock.__emitNetInfoState({ isConnected: true, isInternetReachable: null });
+    expect(networkStatus.isConnected()).toBe(true);
+  });
+});
+
+describe("waitForNetworkState", () => {
+  // Notion #492: before the first NetInfo event isConnected() is an optimistic
+  // true, so a cold start offline used to send queued mutations anyway.
+  it("replaces the optimistic default with a real reading", async () => {
+    netinfoMock.default.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false });
+
+    await networkStatus.waitForNetworkState();
+
+    expect(networkStatus.isConnected()).toBe(false);
+  });
+
+  it("does not let a stale fetch result overwrite a newer event", async () => {
+    let resolveFetch!: (state: { isConnected: boolean; isInternetReachable: boolean }) => void;
+    netinfoMock.default.fetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const pending = networkStatus.waitForNetworkState();
+    netinfoMock.__emitNetInfoState({ isConnected: false, isInternetReachable: false });
+    resolveFetch({ isConnected: true, isInternetReachable: true });
+    await pending;
+
+    expect(networkStatus.isConnected()).toBe(false);
+  });
+
+  it("skips the fetch once an event has already been seen", async () => {
+    netinfoMock.__emitNetInfoState({ isConnected: true, isInternetReachable: true });
+
+    await networkStatus.waitForNetworkState();
+
+    expect(netinfoMock.default.fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the optimistic default when the fetch fails", async () => {
+    netinfoMock.default.fetch.mockRejectedValueOnce(new Error("no netinfo"));
+
+    await expect(networkStatus.waitForNetworkState()).resolves.toBeUndefined();
+
     expect(networkStatus.isConnected()).toBe(true);
   });
 });

@@ -23,12 +23,17 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
   route,
   navigation,
   screenName,
+  sortKey = screenName,
   allowSort = true,
   allowedFilters,
 }: {
   route: RouteProp<ScreenWithFiltersParamList, RouteName>;
   navigation: AppStackNavigationProp;
   screenName: RouteName;
+  // Which sortOptionsList entry (and saved preference) applies, when it is not
+  // simply the screen's own — a screen whose tabs sort by different things
+  // passes one per tab and may change it while mounted.
+  sortKey?: string;
   allowSort?: boolean;
   allowedFilters: AllowedFilterKey[];
 }) => {
@@ -53,7 +58,7 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
   const [filtersLoaded, setFiltersLoaded] = useState(false);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search);
-  const sortOptions = sortOptionsList(screenName) as {
+  const sortOptions = sortOptionsList(sortKey) as {
     label: string;
     value: string;
   }[];
@@ -173,7 +178,7 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
       return;
     }
 
-    const storedSort = (await loadSort(screenName)) as string | null;
+    const storedSort = (await loadSort(sortKey)) as string | null;
     const resolved = normalizeValue(
       storedSort,
       sortOptions.map((i) => i.value),
@@ -270,6 +275,16 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
     };
     initFilters();
   }, [filtersReady, params]);
+
+  // The initial sort is loaded by initFilters above; this is only for a
+  // sortKey that changes on a mounted screen (a tab switch).
+  const loadedSortKeyRef = useRef(sortKey);
+  useEffect(() => {
+    if (loadedSortKeyRef.current === sortKey) return;
+    loadedSortKeyRef.current = sortKey;
+    userChangedSortRef.current = false;
+    loadAndApplySort();
+  }, [sortKey]);
 
   useFocusEffect(
     useCallback(() => {

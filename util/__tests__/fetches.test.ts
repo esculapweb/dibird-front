@@ -8,6 +8,7 @@ jest.mock("../../services/api", () => ({
   put: jest.fn(),
   patch: jest.fn(),
   delete: jest.fn(),
+  LOGOUT_REQUEST_TIMEOUT_MS: 3000,
 }));
 jest.mock("../../services/i18n", () => ({ __esModule: true, default: { language: "en" } }));
 jest.mock("../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
@@ -1156,7 +1157,11 @@ describe("push token registration", () => {
   it("unregisterPushToken URL-encodes the token", async () => {
     (api.delete as jest.Mock).mockResolvedValue({});
     await fetches.unregisterPushToken("tok/with slash");
-    expect(api.delete).toHaveBeenCalledWith(`/myapi/push-token/${encodeURIComponent("tok/with slash")}/`);
+    expect(api.delete).toHaveBeenCalledWith(
+      `/myapi/push-token/${encodeURIComponent("tok/with slash")}/`,
+      // Logout awaits it; the default 10 s would keep the user on a spinner.
+      { timeout: 3000 },
+    );
   });
 });
 
@@ -1551,6 +1556,30 @@ describe("observation photos", () => {
       timeout: 60000,
     });
     expect(result).toEqual({ id: 70 });
+  });
+
+  it("uploadObservationPhoto sends the shooting date when there is one", async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 71 } });
+    const append = jest.spyOn(FormData.prototype, "append").mockImplementation(() => {});
+
+    await fetches.uploadObservationPhoto(5, "file:///p.jpg", 0, "req-2", "2026-05-10T05:30:00.000Z");
+
+    const fields = Object.fromEntries(append.mock.calls);
+    append.mockRestore();
+    expect(fields.taken_at).toBe("2026-05-10T05:30:00.000Z");
+  });
+
+  it("uploadObservationPhoto leaves out an unknown shooting date", async () => {
+    // The server reads "missing" as "counts, nothing to check"; an empty
+    // string would be a validation error instead.
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 72 } });
+    const append = jest.spyOn(FormData.prototype, "append").mockImplementation(() => {});
+
+    await fetches.uploadObservationPhoto(5, "file:///p.jpg", 0, "req-3", null);
+
+    const fields = Object.fromEntries(append.mock.calls);
+    append.mockRestore();
+    expect(fields).not.toHaveProperty("taken_at");
   });
 
   it("deleteObservationPhoto deletes by photo id", async () => {

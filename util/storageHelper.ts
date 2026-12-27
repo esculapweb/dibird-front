@@ -81,6 +81,39 @@ export const getLastLoggedInUserId = async (): Promise<number | null> => {
   }
 };
 
+// The Expo push token this install last registered with the backend. Logout
+// unregisters exactly this one instead of asking expo-notifications again:
+// getExpoPushTokenAsync waits on APNs/FCM and on Expo's servers with no timeout
+// of its own, and awaited at logout it left the confirm button spinning forever
+// when either was silent (offline, or an iOS simulator whose APNs never
+// answers) — the session was never cleared. Removed by logout itself.
+const PUSH_TOKEN_KEY = "expo_push_token";
+
+export const savePushToken = async (token: string): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${PUSH_TOKEN_KEY}`, e);
+  }
+};
+
+export const loadPushToken = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${PUSH_TOKEN_KEY}`, e);
+    return null;
+  }
+};
+
+export const clearPushToken = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to clear ${PUSH_TOKEN_KEY}`, e);
+  }
+};
+
 export const setLastLoggedInUserId = async (userId: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(LAST_USER_KEY, String(userId));
@@ -104,6 +137,28 @@ export const markFirstObservationTracked = async (): Promise<boolean> => {
   } catch (e) {
     if (__DEV__) console.warn(`Failed to save ${FIRST_OBSERVATION_KEY}`, e);
     return false;
+  }
+};
+
+// The species dictation intro (Notion #291) is shown once: it tells the
+// microphone apart from identifying birds by their song, which comes later.
+// A failed read shows it again — harmless, unlike skipping it.
+const VOICE_INTRO_KEY = "voice_dictation_intro_seen";
+
+export const hasSeenVoiceIntro = async (): Promise<boolean> => {
+  try {
+    return !!(await AsyncStorage.getItem(VOICE_INTRO_KEY));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to read ${VOICE_INTRO_KEY}`, e);
+    return false;
+  }
+};
+
+export const markVoiceIntroSeen = async (): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(VOICE_INTRO_KEY, "true");
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${VOICE_INTRO_KEY}`, e);
   }
 };
 
@@ -226,6 +281,103 @@ export const saveReportedRelease = (
   slot: ReportedReleaseSlot,
   release: ReportedRelease,
 ): Promise<void> => saveItem(APP_UPDATE_KEY, slot, release);
+
+/**
+ * The store-review gate (services/reviewPrompt.ts, GROWTH_PLAN.md phase 5).
+ * Like the keys above, all three are outside Logout()'s multiRemove: they
+ * describe this installation, not the account — a re-login must neither reset
+ * the 120-day pause nor make a regular look like a first-day user again.
+ */
+const LAUNCH_COUNT_KEY = "launch_count";
+const OBSERVATIONS_CREATED_KEY = "observations_created_count";
+const REVIEW_PROMPT_AT_KEY = "review_prompt_at";
+
+const loadCounter = async (key: string): Promise<number> => {
+  const raw = await AsyncStorage.getItem(key);
+  const value = raw ? Number(raw) : 0;
+  return Number.isFinite(value) ? value : 0;
+};
+
+const addToCounter = async (key: string, delta: number): Promise<number> => {
+  try {
+    const next = (await loadCounter(key)) + delta;
+    await AsyncStorage.setItem(key, String(next));
+    return next;
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${key}`, e);
+    // 0 keeps every gate built on the counter closed: an unreadable disk is
+    // no reason to ask anyone for anything.
+    return 0;
+  }
+};
+
+/** Counts cold starts; returns the new total. */
+export const incrementLaunchCount = (): Promise<number> =>
+  addToCounter(LAUNCH_COUNT_KEY, 1);
+
+export const loadLaunchCount = async (): Promise<number> => {
+  try {
+    return await loadCounter(LAUNCH_COUNT_KEY);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${LAUNCH_COUNT_KEY}`, e);
+    return 0;
+  }
+};
+
+/**
+ * Observations created on this installation since the counter appeared —
+ * not the lifelist: a veteran upgrading the app starts from zero, which only
+ * postpones their prompt by three records.
+ */
+export const addObservationsCreated = (count: number): Promise<number> =>
+  addToCounter(OBSERVATIONS_CREATED_KEY, count);
+
+export const loadReviewPromptAt = async (): Promise<number | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(REVIEW_PROMPT_AT_KEY);
+    const value = raw ? Number(raw) : NaN;
+    return Number.isFinite(value) ? value : null;
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${REVIEW_PROMPT_AT_KEY}`, e);
+    // Unknown counts as "just asked": the cost of a repeated prompt is higher
+    // than of a missed one.
+    return Date.now();
+  }
+};
+
+export const saveReviewPromptAt = async (timestamp: number): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(REVIEW_PROMPT_AT_KEY, String(timestamp));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${REVIEW_PROMPT_AT_KEY}`, e);
+  }
+};
+
+/**
+ * The Play install referrer is read once per installation
+ * (services/installReferrer.ts): it never changes after the install, and a
+ * second event would count the same install twice. Outside Logout()'s
+ * multiRemove for that very reason.
+ */
+const INSTALL_REFERRER_KEY = "install_referrer_reported";
+
+export const isInstallReferrerReported = async (): Promise<boolean> => {
+  try {
+    return !!(await AsyncStorage.getItem(INSTALL_REFERRER_KEY));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${INSTALL_REFERRER_KEY}`, e);
+    // Unreadable disk: skip this launch rather than risk a duplicate.
+    return true;
+  }
+};
+
+export const markInstallReferrerReported = async (): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(INSTALL_REFERRER_KEY, "true");
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${INSTALL_REFERRER_KEY}`, e);
+  }
+};
 
 export const initGlobalFilters = async (profileTerritory: number | null): Promise<void> => {
   const alreadyInited = await AsyncStorage.getItem("filters_inited");

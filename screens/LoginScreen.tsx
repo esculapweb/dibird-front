@@ -5,6 +5,7 @@ import { useAuth } from "../store/auth-context";
 import AuthContent from "../components/Auth/AuthContent";
 import { Login } from "../util/auth";
 import { AuthStackRouteProp } from "../types";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 const LoginScreen = () => {
   const [loading, setLoading] = useState(false);
@@ -35,13 +36,17 @@ const LoginScreen = () => {
   };
 
   return (
-    <AuthContent
-      onAuthenticate={LoginHandler}
-      loading={loading}
-      emailConfirmed={emailConfirmed}
-      prefillEmail={prefillEmail}
-      isLogin
-    />
+    <>
+      {/* Static form: interactive on its first frame (OBSERVE_PLAN.md §3). */}
+      <ObserveInteractiveMarker />
+      <AuthContent
+        onAuthenticate={LoginHandler}
+        loading={loading}
+        emailConfirmed={emailConfirmed}
+        prefillEmail={prefillEmail}
+        isLogin
+      />
+    </>
   );
 };
 

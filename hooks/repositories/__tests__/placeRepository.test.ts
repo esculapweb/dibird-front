@@ -164,13 +164,7 @@ describe("updateLocal", () => {
   it("amends a create that already failed once (status error), not just ones still pending", () => {
     const created = placeRepository.createLocal(placePayload(), "req-1");
     const claimed = placeRepository.claimNextMutation()!;
-    placeRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "Place with this name already exists",
-    );
+    placeRepository.requeueFailedMutation(claimed.id, created.id, "Place with this name already exists");
     expect(rawRow(created.id)?.status).toBe("error");
 
     placeRepository.updateLocal(created.id, { name: "Renamed Place" }, created);
@@ -247,13 +241,7 @@ describe("resolvePlaceId", () => {
     const created = placeRepository.createLocal(placePayload(), "req-1");
     const claimed = placeRepository.claimNextMutation()!;
 
-    placeRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    placeRepository.requeueFailedMutation(claimed.id, created.id, "boom");
 
     expect(placeRepository.resolvePlaceId(created.id)).toBeUndefined();
   });
@@ -276,13 +264,7 @@ describe("mutation-queue lifecycle", () => {
     const created = placeRepository.createLocal(placePayload(), "req-1");
     const claimed = placeRepository.claimNextMutation()!;
 
-    placeRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      0,
-      created.id,
-      "boom",
-    );
+    placeRepository.requeueFailedMutation(claimed.id, created.id, "boom");
     expect(rawRow(created.id)?.status).toBe("error");
 
     const [failed] = placeRepository.getFailedMutations();
@@ -310,13 +292,7 @@ describe("mutation-queue lifecycle", () => {
     placeRepository.updateLocal(555, { favourite: true }, null);
     const [mutation] = mutations();
 
-    placeRepository.requeueFailedMutation(
-      mutation.payload as never,
-      mutation.createdAt,
-      0,
-      555,
-      "boom",
-    );
+    placeRepository.requeueFailedMutation(mutation.id, 555, "boom");
     placeRepository.discardMutation(
       placeRepository.getFailedMutationFor(555)!.id,
       555,
@@ -469,18 +445,129 @@ describe("requeuePendingMutation", () => {
   it("puts a claimed mutation back with its ordering and attempts intact", () => {
     placeRepository.createLocal(placePayload(), "req-1");
     const claimed = placeRepository.claimNextMutation()!;
-    expect(mutations()).toHaveLength(0);
+    expect(mutations()[0].status).toBe("inflight");
 
-    placeRepository.requeuePendingMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      3,
-    );
+    placeRepository.requeuePendingMutation(claimed.id);
 
+    expect(mutations()).toHaveLength(1);
     const [requeued] = mutations();
     expect(requeued.status).toBe("pending");
-    expect(requeued.attempts).toBe(3);
+    expect(requeued.attempts).toBe(claimed.attempts);
     expect(requeued.createdAt).toBe(claimed.createdAt);
+  });
+});
+
+// Notion #492: a place created offline stayed unsynced for good after a few
+// offline launches. The claim used to delete the queue row before the request
+// was even sent, so a process that died while the request was in flight (an
+// offline cold start sends it anyway — isConnected() reads true until NetInfo's
+// first event) took the only copy of the create with it.
+describe("claimed mutation lifecycle (inflight)", () => {
+  it("survives a pass that never finished: recovery hands the same create out again", () => {
+    const created = placeRepository.createLocal(placePayload(), "req-1");
+    const claimed = placeRepository.claimNextMutation()!;
+    expect(placeRepository.claimNextMutation()).toBeNull();
+
+    // The process dies here — no requeue, no ack. Next launch:
+    placeRepository.recoverInflightMutations();
+
+    const reclaimed = placeRepository.claimNextMutation()!;
+    expect(reclaimed.id).toBe(claimed.id);
+    expect(reclaimed.payload).toMatchObject({
+      op: "create",
+      localId: created.id,
+      clientRequestId: "req-1",
+    });
+  });
+
+  it("completeMutation removes the claimed row", () => {
+    placeRepository.createLocal(placePayload(), "req-1");
+    const claimed = placeRepository.claimNextMutation()!;
+
+    placeRepository.completeMutation(claimed.id);
+
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it("does not resurrect a draft deleted while its create was in flight", () => {
+    const created = placeRepository.createLocal(placePayload(), "req-1");
+    const claimed = placeRepository.claimNextMutation()!;
+
+    placeRepository.deleteLocal(created.id);
+    placeRepository.requeuePendingMutation(claimed.id);
+
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it("keeps a rename made while the create was in flight when the request fails", () => {
+    const created = placeRepository.createLocal(placePayload(), "req-1");
+    const claimed = placeRepository.claimNextMutation()!;
+
+    placeRepository.updateLocal(created.id, { name: "Renamed Place" }, created);
+    placeRepository.requeuePendingMutation(claimed.id);
+
+    expect(mutations()).toHaveLength(1);
+    expect(mutations()[0].payload).toMatchObject({
+      data: expect.objectContaining({ name: "Renamed Place" }),
+    });
+  });
+
+  it("recovery leaves pending and failed rows of other entities alone", () => {
+    placeRepository.createLocal(placePayload(), "req-1");
+    observationRepository.createLocal(observationPayload(), {}, PROFILE, "req-2");
+    observationRepository.claimNextMutation();
+
+    placeRepository.recoverInflightMutations();
+
+    const statusOf = (entity: string) =>
+      db
+        .select()
+        .from(mutationQueueTable)
+        .where(eq(mutationQueueTable.entity, entity))
+        .all()
+        .map((m) => m.status);
+    expect(statusOf("place")).toEqual(["pending"]);
+    expect(statusOf("observation")).toEqual(["inflight"]);
+  });
+});
+
+describe("a temp id whose create already synced (alias)", () => {
+  const syncDraft = () => {
+    const created = placeRepository.createLocal(placePayload(), "req-1");
+    const claimed = placeRepository.claimNextMutation()!;
+    placeRepository.replaceLocalWithServer(created.id, serverPlace({ id: 555 }));
+    placeRepository.completeMutation(claimed.id);
+    return created.id;
+  };
+
+  it("toServerId maps it to the real id, and leaves other ids alone", () => {
+    const tempId = syncDraft();
+    const draft = placeRepository.createLocal(placePayload({ name: "Other" }), "req-2");
+
+    expect(placeRepository.toServerId(tempId)).toBe(555);
+    expect(placeRepository.toServerId(draft.id)).toBe(draft.id);
+    expect(placeRepository.toServerId(-42)).toBe(-42);
+    expect(placeRepository.toServerId(777)).toBe(777);
+  });
+
+  it("updateLocal queues the update against the real id", () => {
+    const tempId = syncDraft();
+
+    const item = placeRepository.updateLocal(tempId, { favourite: true }, null);
+
+    expect(item.id).toBe(555);
+    expect(mutations()).toHaveLength(1);
+    expect(mutations()[0].payload).toEqual({ op: "update", localId: 555, data: { favourite: true } });
+    expect(rawRow(555)?.op).toBe("update");
+  });
+
+  it("deleteLocal queues the delete against the real id", () => {
+    const tempId = syncDraft();
+
+    placeRepository.deleteLocal(tempId);
+
+    expect(mutations()[0].payload).toEqual({ op: "delete", localId: 555 });
+    expect(rawRow(555)?.op).toBe("delete");
   });
 });
 
@@ -489,13 +576,7 @@ describe("getOverlay for a delete that failed to sync", () => {
     placeRepository.upsertFromServer(serverPlace({ id: 555 }));
     placeRepository.deleteLocal(555);
     const claimed = placeRepository.claimNextMutation()!;
-    placeRepository.requeueFailedMutation(
-      claimed.payload as never,
-      claimed.createdAt,
-      claimed.attempts,
-      555,
-      "server said no",
-    );
+    placeRepository.requeueFailedMutation(claimed.id, 555, "server said no");
 
     const { deletedIds, patchesById } = placeRepository.getOverlay();
 

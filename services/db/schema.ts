@@ -11,6 +11,10 @@ export const profileTable = sqliteTable("profile", {
   avatarThumbnail: text("avatar_thumbnail"),
   private: integer("private", { mode: "boolean" }).notNull(),
   privateDiary: integer("private_diary", { mode: "boolean" }).notNull(),
+  // The daily "you were overtaken" push (PHOTO_YEAR_PLAN.md). On by default,
+  // like on the server, so a row written before the column existed reads the
+  // same as a fresh account.
+  ratingPush: integer("rating_push", { mode: "boolean" }).notNull().default(true),
   registrationIp: text("registration_ip"),
   timezone: text("timezone"),
   territory: integer("territory"),
@@ -34,7 +38,10 @@ export const mutationQueueTable = sqliteTable("mutation_queue", {
   createdAt: integer("created_at").notNull(),
   attempts: integer("attempts").notNull().default(0),
   lastError: text("last_error"),
-  status: text("status", { enum: ["pending", "error"] })
+  // "inflight" = claimed by a running sync pass — see
+  // hooks/repositories/mutationQueue.ts. A TS-only enum: SQLite stores plain
+  // text, so adding a value needs no migration.
+  status: text("status", { enum: ["pending", "inflight", "error"] })
     .notNull()
     .default("pending"),
 });
@@ -148,9 +155,11 @@ export const territoryDetailCacheTable = cacheTable("territory_detail_cache");
 // is_read flag would otherwise stay stale forever once marked read locally
 // until that exact page is re-fetched from the server.
 // id: a real notification id for an explicitly marked-read item, or the
-// sentinel -1 for "mark all read" — its readAt is then a "read before this
-// timestamp" cutoff compared against each item's created_at, so notifications
-// that arrive after a mark-all correctly stay unread.
+// sentinel -1 for "mark all read" — its readAt is then a "read at or before
+// this timestamp" cutoff compared against each item's created_at, so
+// notifications that arrive after a mark-all correctly stay unread. For the
+// sentinel, readAt is the server created_at of the newest cached notification,
+// not the device clock (#490, see markAllReadLocal).
 export const notificationReadOverlayTable = sqliteTable(
   "notification_read_overlay",
   {
@@ -195,6 +204,9 @@ export const observationPhotoTable = sqliteTable(
     localUri: text("local_uri"),
     sortOrder: integer("sort_order").notNull().default(0),
     clientRequestId: text("client_request_id"),
+    // EXIF shooting date (ISO) of a pending upload — sent along as
+    // `taken_at` for the photo-year rating (util/exifDate.ts).
+    takenAt: text("taken_at"),
     op: text("op", { enum: ["upload", "delete"] }).notNull(),
     status: text("status", { enum: ["pending", "error"] })
       .notNull()

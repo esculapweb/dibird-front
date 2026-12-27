@@ -2,6 +2,7 @@ import { View, Text, FlatList, StyleSheet, Pressable } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Layout from "../components/ui/Layout";
 import { ListSkeleton } from "../components/ui/Skeleton";
@@ -69,6 +70,7 @@ const BlockedUsersScreen = () => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
   const { unblock } = useModeration();
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
@@ -101,6 +103,9 @@ const BlockedUsersScreen = () => {
     <Layout style={{ padding: 12 }}>
       <FlatList
         data={data ?? []}
+        // Nothing sits under the list: its end clears the home indicator /
+        // navigation bar itself.
+        contentContainerStyle={{ paddingBottom: insets.bottom }}
         keyExtractor={(item) => String(item.blocked)}
         refreshing={isRefetching}
         onRefresh={refetch}

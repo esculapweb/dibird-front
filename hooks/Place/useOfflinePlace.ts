@@ -6,7 +6,12 @@ import { useApiError } from "../useApiError";
 import { useMutationWithTranslation } from "../useMutationWithTranslation";
 import { useLanguage } from "../../store/language-context";
 import { isConnected } from "../../services/sync/networkStatus";
-import { cachedRead } from "../../services/cacheFallback";
+import { cachedQueryRead } from "../../services/cacheFallback";
+import {
+  dataOfDeleted,
+  forgetDeletedEntity,
+  isDeletedOnServer,
+} from "../../services/deletedEntities";
 import { runPlaceSync } from "../../services/sync/placeSync";
 import { schedulePlaceReminder, cancelPlaceReminder } from "../../services/placeReminders";
 import * as placeRepository from "../repositories/placeRepository";
@@ -42,6 +47,7 @@ export const usePlaceItem = (
   initialItem?: PlaceItem | null,
 ) => {
   const { showErrorToast } = useApiError();
+  const queryClient = useQueryClient();
   const { language } = useLanguage();
 
   const query = useQuery({
@@ -50,14 +56,20 @@ export const usePlaceItem = (
     // language reads back the stale previous-language copy (staleTime is a
     // day). Mirrors useObservationItem / useItem / useDiaryItem.
     queryKey: ["Place", id, language, params ?? null],
-    queryFn: () => {
+    queryFn: ({ queryKey }) => {
+      // See services/deletedEntities.ts — same as useObservationItem.
+      if (isDeletedOnServer("Place", id)) {
+        return Promise.resolve(dataOfDeleted<PlaceItem>(queryClient, queryKey));
+      }
       if (id! < 0) {
         const local = placeRepository.getPlace(id!);
         if (!local) throw new Error("Place not found locally");
         return Promise.resolve(placeRepository.withPendingObservationCount(local));
       }
 
-      return cachedRead(
+      return cachedQueryRead(
+        queryClient,
+        queryKey,
         "useOfflinePlace",
         () => {
           // Offline (or any request failure) fallback: the local snapshot may
@@ -162,10 +174,13 @@ export const useUpdatePlace = (id: number | null | undefined) => {
   return useMutationWithTranslation<PlaceItem, AppError, Partial<PlaceFormData>>({
     mutationFn: async (payload) => {
       if (id == null) throw new Error("Missing place id");
+      // A temp id whose create has synced meanwhile — target the real place.
+      // See placeRepository.toServerId.
+      const targetId = placeRepository.toServerId(id);
 
-      if (id > 0 && isConnected()) {
+      if (targetId > 0 && isConnected()) {
         try {
-          const res = await api.patch(`${PLACE_URL}${id}/`, payload);
+          const res = await api.patch(`${PLACE_URL}${targetId}/`, payload);
           placeRepository.upsertFromServer(res.data);
           return res.data;
         } catch (e) {
@@ -179,9 +194,9 @@ export const useUpdatePlace = (id: number | null | undefined) => {
       // wouldn't reliably match — read the authoritative local snapshot
       // instead (placeRepository.updateLocal already falls back to it when
       // no currentItem is passed, this just skips the redundant RQ lookup).
-      const currentItem = placeRepository.getPlace(id);
-      const item = placeRepository.updateLocal(id, payload, currentItem);
-      if (id > 0) runPlaceSync();
+      const currentItem = placeRepository.getPlace(targetId);
+      const item = placeRepository.updateLocal(targetId, payload, currentItem);
+      if (targetId > 0) runPlaceSync();
       return item;
     },
     // Both paths above, online and queued, end here — so a reminder set
@@ -195,11 +210,16 @@ export const useDeletePlace = () => {
   const queryClient = useQueryClient();
 
   return useMutationWithTranslation<void, AppError, number>({
-    mutationFn: async (id: number) => {
+    mutationFn: async (rawId: number) => {
+      // Same temp-id redirect as useUpdatePlace.
+      const id = placeRepository.toServerId(rawId);
+
       if (id > 0 && isConnected()) {
         try {
           await api.delete(`${PLACE_URL}${id}/`);
           placeRepository.removeLocal(id);
+          // Before onSettled's invalidation, which would otherwise refetch it.
+          forgetDeletedEntity(queryClient, "Place", id);
           return;
         } catch (e) {
           const err = e as AppError;
@@ -210,7 +230,8 @@ export const useDeletePlace = () => {
       placeRepository.deleteLocal(id);
       if (id > 0) runPlaceSync();
     },
-    onSuccess: (_data, id) => cancelPlaceReminder(id),
+    // The reminder moved to the real id when the create synced (placeSync).
+    onSuccess: (_data, id) => cancelPlaceReminder(placeRepository.toServerId(id)),
     onSettled: () => invalidatePlaceCaches(queryClient),
   });
 };

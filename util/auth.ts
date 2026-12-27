@@ -3,7 +3,12 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import * as Sentry from "@sentry/react-native";
 
-import api, { saveTokens, clearTokens, getRefreshToken } from "../services/api";
+import api, {
+  saveTokens,
+  clearTokens,
+  getRefreshToken,
+  LOGOUT_REQUEST_TIMEOUT_MS,
+} from "../services/api";
 import { track } from "../services/analytics";
 import { markOnboardingPending, markProfileReviewPending } from "./storageHelper";
 import { Config } from "../constants/config";
@@ -127,7 +132,11 @@ export const Logout = async (onLogoutCallback: () => void) => {
 
     if (refresh) {
       try {
-        await api.post("/api-auth/logout/", { refresh });
+        await api.post(
+          "/api-auth/logout/",
+          { refresh },
+          { timeout: LOGOUT_REQUEST_TIMEOUT_MS },
+        );
       } catch (e) {
         const err = e as AppError;
         if (err.response?.status !== 401) logError(err, "Logout request");
@@ -288,6 +297,17 @@ export const LoginWithGoogle = async () => {
     return access;
   } catch (e) {
     const error = e as AppError;
+
+    // A timeout, a lost connection or a 5xx of the backend call is the
+    // interceptor's to report (services/api.ts), which it already did — or
+    // deliberately skipped while offline. Capturing it here too put every such
+    // failure into Sentry twice, the second copy as a separate issue titled with
+    // the localized toast text ("Сервер долго отвечает", REACT-NATIVE-H). What
+    // remains — Google SDK errors, missing tokens, a refused 400/401 — has no
+    // other report.
+    if (error.isTimeout || error.isNetworkError || error.isServerError) {
+      throw error;
+    }
 
     Sentry.captureException(error, {
       tags: {

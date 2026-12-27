@@ -8,7 +8,17 @@ import { Config } from "../../constants/config";
 import { BottomSheet } from "../../services/bottomSheet";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import PhotoViewerModal from "../ui/PhotoViewerModal";
-import { ObservationPhoto } from "../../types";
+import { ObservationPhoto, PhotoRatingStatus } from "../../types";
+
+// Photo year: the owner sees why a photo does not count (PHOTO_YEAR_PLAN.md)
+// instead of silently losing the point. `rating_status` comes to the owner
+// only, so a stranger's strip never shows these. "hidden" is left out — a
+// hidden photo is not served at all.
+const UNCOUNTED_LABEL_KEY: Partial<Record<PhotoRatingStatus, string>> = {
+  date_mismatch: "photo_status_date_mismatch",
+  duplicate: "photo_status_duplicate",
+  disputed: "photo_status_disputed",
+};
 
 // Editing tiles stay small: that row also carries the add tile and a remove
 // button on every photo, and the form has little vertical room to spare. The
@@ -83,6 +93,9 @@ const ObservationPhotos = ({
     >
       {photos.map((photo, index) => {
         const uri = tileUri(photo);
+        const uncountedKey = photo.rating_status
+          ? UNCOUNTED_LABEL_KEY[photo.rating_status]
+          : undefined;
 
         return (
           <Pressable
@@ -113,6 +126,19 @@ const ObservationPhotos = ({
                   size={12}
                   color={Colors.textMain}
                 />
+              </View>
+            )}
+
+            {uncountedKey && (
+              <View
+                testID={`observation-photo-uncounted-${index}`}
+                // Clear of the remove button in the top-right corner.
+                style={[styles.uncounted, onRemove && { right: 28 }]}
+              >
+                <Ionicons name="camera-outline" size={10} color="#fff" />
+                <Text style={styles.uncountedText} numberOfLines={2}>
+                  {t(uncountedKey)}
+                </Text>
               </View>
             )}
 
@@ -277,6 +303,25 @@ const stylesFn = (Colors: ThemeColors) =>
       justifyContent: "center",
       alignItems: "center",
     },
+    uncounted: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+      // Same dark scrim in both themes as the remove button below: the label
+      // sits on an arbitrary photo.
+      backgroundColor: "rgba(0,0,0,0.55)",
+    },
+    uncountedText: {
+      flex: 1,
+      fontSize: 9,
+      color: "#fff",
+    },
     remove: {
       position: "absolute",
       right: 4,
@@ -307,3 +352,7 @@ const stylesFn = (Colors: ThemeColors) =>
       paddingHorizontal: 4,
     },
   });
+
+// t("photo_status_date_mismatch")
+// t("photo_status_duplicate")
+// t("photo_status_disputed")

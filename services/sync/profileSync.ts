@@ -1,4 +1,5 @@
 import { fetchMyProfile, updateMyProfile } from "../../util/fetches";
+import { isLoggedOutError } from "../errors";
 import { AppError, ProfileFormData } from "../../types";
 import {
   failMutation,
@@ -29,7 +30,7 @@ export const pushPending = async () => {
       resolveMutation(mutation.id);
     } catch (e) {
       const error = e as AppError;
-      if (error.isNetworkError || error.isTimeout) return;
+      if (error.isNetworkError || error.isTimeout || isLoggedOutError(error)) return;
       failMutation(mutation.id, error.message);
       throw error;
     }
@@ -41,7 +42,7 @@ export const runProfileSync = async () => {
     await pushPending();
   } catch (e) {
     const error = e as AppError;
-    if (error.isNetworkError || error.isTimeout) return;
+    if (error.isNetworkError || error.isTimeout || isLoggedOutError(error)) return;
     throw error;
   }
 

@@ -16,6 +16,20 @@ export const API_ERROR = {
 
 export type ApiErrorCode = (typeof API_ERROR)[keyof typeof API_ERROR];
 
+// The rejection every request gets once the refresh token is refused and the
+// forced logout has started (services/api.ts). It is not a failure of the
+// request itself: there is nothing to toast — the user is being sent to the
+// login screen — and a queued offline mutation must stay pending for the next
+// session instead of being marked failed. Deliberately outside API_ERROR: it
+// has no UI policy of its own.
+export const LOGGED_OUT = "LOGGED_OUT" as const;
+
+export const loggedOutError = (): Error & { code: typeof LOGGED_OUT } =>
+  Object.assign(new Error("Logged out"), { code: LOGGED_OUT });
+
+export const isLoggedOutError = (e: unknown): boolean =>
+  (e as { code?: unknown } | null | undefined)?.code === LOGGED_OUT;
+
 export const normalizeApiError = (error: AxiosError): AppError => {
   const status = error.response?.status;
 
@@ -114,7 +128,22 @@ export const toUIError = (
   };
 };
 
+// Whether this process has shown an error toast. The store-review prompt
+// (services/reviewPrompt.ts) stays away from a session where something went
+// wrong: right after an error "Enjoying DiBird?" invites exactly the rating we
+// are trying to keep out of the store. Module state on purpose — a session here
+// is the process, and a cold start clears it.
+let errorShownThisSession = false;
+
+export const hasShownErrorThisSession = (): boolean => errorShownThisSession;
+
+/** Tests only: module state outlives a single test. */
+export const resetErrorShownThisSession = (): void => {
+  errorShownThisSession = false;
+};
+
 export const showError = (e: unknown, extractor?: ErrorExtractor): void => {
+  errorShownThisSession = true;
   const error = e as AppError;
   const { title, message } = toUIError(error, extractor);
   Toast.show({ type: "error", text1: title, text2: message || undefined });

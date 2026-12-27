@@ -207,6 +207,7 @@ const TaxonGroupDetailScreen = () => {
       {rank === 2 ? (
         <TaxonChildrenList
         speciesSource="taxon_group"
+          bottomInset
           rank={3}
           parent={{ segment, rank }}
           sort={sort}

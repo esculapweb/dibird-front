@@ -1,4 +1,5 @@
 import { getAlertSettings, updateAlertSettings } from "../alertSettings";
+import { isLoggedOutError } from "../errors";
 import { AppError } from "../../types";
 import {
   AlertSettingsMutationPayload,
@@ -34,7 +35,7 @@ export const pushPending = async () => {
       resolveMutation(mutation.id);
     } catch (e) {
       const error = e as AppError;
-      if (error.isNetworkError || error.isTimeout) return;
+      if (error.isNetworkError || error.isTimeout || isLoggedOutError(error)) return;
       failMutation(mutation.id, error.message);
       throw error;
     }
@@ -46,7 +47,7 @@ export const runAlertSettingsSync = async () => {
     await pushPending();
   } catch (e) {
     const error = e as AppError;
-    if (error.isNetworkError || error.isTimeout) return;
+    if (error.isNetworkError || error.isTimeout || isLoggedOutError(error)) return;
     throw error;
   }
 

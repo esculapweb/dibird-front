@@ -17,6 +17,7 @@ jest.mock("../../../services/placeReminders", () => ({
 }));
 jest.mock("../../repositories/placeRepository", () => ({
   getPlace: jest.fn(),
+  toServerId: jest.fn((id: number) => id),
   upsertFromServer: jest.fn(),
   makeClientRequestId: jest.fn(() => "client-request-id"),
   createLocal: jest.fn(),
@@ -64,6 +65,7 @@ beforeEach(() => {
   });
   (useLanguage as jest.Mock).mockReturnValue({ language: "en" });
   (isConnected as jest.Mock).mockReturnValue(true);
+  (placeRepository.toServerId as jest.Mock).mockImplementation((id: number) => id);
 });
 
 afterEach(() => {
@@ -293,6 +295,21 @@ describe("useUpdatePlace", () => {
     expect(api.patch).not.toHaveBeenCalled();
     expect(runPlaceSync).not.toHaveBeenCalled();
   });
+
+  // The screen still holds the temp id until its params graduate on the next
+  // refetch — the edit must reach the real place, not PATCH /place2/-1/.
+  it("redirects a temp id whose create already synced to the real place", async () => {
+    (placeRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.patch as jest.Mock).mockResolvedValue({ data: { id: 5, favourite: true } });
+    const { result } = await renderHook(() => useUpdatePlace(-1), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ favourite: true } as never);
+    });
+
+    expect(api.patch).toHaveBeenCalledWith("/myapi/place2/5/", { favourite: true });
+    expect(placeRepository.updateLocal).not.toHaveBeenCalled();
+  });
 });
 
 describe("useUpdatePlace reminders", () => {
@@ -385,5 +402,18 @@ describe("useDeletePlace", () => {
     expect(api.delete).not.toHaveBeenCalled();
     expect(placeRepository.deleteLocal).toHaveBeenCalledWith(5);
     expect(runPlaceSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("redirects a temp id whose create already synced to the real place", async () => {
+    (placeRepository.toServerId as jest.Mock).mockImplementation((id: number) => (id === -1 ? 5 : id));
+    (api.delete as jest.Mock).mockResolvedValue({});
+    const { result } = await renderHook(() => useDeletePlace(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(-1);
+    });
+
+    expect(api.delete).toHaveBeenCalledWith("/myapi/place2/5/");
+    expect(cancelPlaceReminder).toHaveBeenCalledWith(5);
   });
 });

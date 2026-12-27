@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import Toast from "react-native-toast-message";
 
-import { logError, showError } from "../services/errors";
+import { isLoggedOutError, logError, showError } from "../services/errors";
 import { track } from "../services/analytics";
 import { navigationRef } from "../services/navigationRef";
 import { AppError, ErrorExtractor } from "../types";
@@ -17,6 +17,8 @@ export const useApiError = () => {
   const showErrorToast = useCallback(
     (error: unknown, tag?: string, extractor?: ErrorExtractor): void => {
       if (!error || profileError || profileLoading) return;
+      // The forced logout is already on its way to the login screen.
+      if (isLoggedOutError(error)) return;
       logError(error, tag);
       showError(error, extractor);
       // #90. The normalized code only, never the message (it can carry

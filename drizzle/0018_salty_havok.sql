@@ -1,0 +1,1 @@
+ALTER TABLE `profile` ADD `rating_push` integer DEFAULT true NOT NULL;

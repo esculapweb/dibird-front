@@ -51,12 +51,21 @@ for (const head of exact) {
 
 // Maestro substitutes ${APP_ID} and friends from --env before matching, so an
 // id built out of a variable cannot be resolved here. Skipped, not failed.
-const isKnown = (id) =>
+const isKnownSingle = (id) =>
   id.includes("${") ||
   NATIVE_IDS.has(id) ||
   exactSet.has(id) ||
   prefixes.some((prefix) => id.startsWith(prefix)) ||
   composed.some((head) => id.startsWith(head));
+
+// `id` is a regex in Maestro, so "a|b" waits for whichever shows up first
+// (common/fresh-diary-species-list.yaml). Every alternative must resolve on
+// its own — checked whole, a typo in the second one would hide behind a
+// prefix match of the first.
+const isKnown = (id) =>
+  id.includes("${") ||
+  NATIVE_IDS.has(id) ||
+  id.split("|").every(isKnownSingle);
 
 const unknown = collectFlowIds().filter(({ id }) => !isKnown(id));
 

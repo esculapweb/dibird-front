@@ -56,6 +56,7 @@ export type SpeciesEntryPoint =
   | "stat"
   | "user_stat"
   | "rating_compare"
+  | "photo_collection"
   | "bird_of_the_day"
   | "rare_nearby"
   | "new_species"
@@ -200,9 +201,29 @@ type EventParams = {
   /** Apply in the filter sheet; the count of filters set after applying. */
   filters_applied: { filters_count: number };
   rating_viewed: undefined;
-  rating_compared: undefined;
+  photo_rating_viewed: undefined;
+  /** `own` — the viewer's own collection rather than someone else's. */
+  photo_collection_viewed: { own: boolean };
+  /** `kind` — by observations or by photos (two photographers). */
+  rating_compared: { kind: "observations" | "photos" };
   /** The user switched a list to the map — not a restored map mode. */
   map_opened: { screen: string };
+  /**
+   * The Play install referrer (Android only), once per installation. The web
+   * promo blocks put `utm_source=dibird_web`, `utm_medium=<block>` and
+   * `utm_content=<page path>` into the Play link (GROWTH_PLAN.md 4.2, step 4);
+   * a store-organic install reads `google-play`/`organic`, a sideload `none`.
+   * Values are cut to Firebase's 100-character parameter limit.
+   */
+  install_referrer: { source: string; medium: string; content: string };
+  /** The "Enjoying DiBird?" pre-prompt was shown (services/reviewPrompt.ts). */
+  review_prompt_shown: undefined;
+  /**
+   * A button in the pre-prompt; a swipe sends nothing. `yes` hands over to the
+   * system review dialog, whose outcome the OS never reports — so this is the
+   * last thing about it that can be counted.
+   */
+  review_prompt_answered: { answer: "yes" | "no" };
   /**
    * An error toast reached the user. `error_code` is the normalized code
    * (services/errors.ts), never the message: messages can carry server text.

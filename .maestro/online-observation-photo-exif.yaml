@@ -1,0 +1,164 @@
+# Photo year (PHOTO_YEAR_PLAN.md, Notion #75): of two photos attached to an
+# observation dated today, the one shot in 2019 does not count — and its author
+# is told why — while the one shot yesterday does (the server allows ±3 days).
+# One observation for both cases: a second run of the same steps would cost
+# another full bootstrap.
+#
+# The whole chain is client + server, and only a device has all of it: the
+# real picker hands over the file with its EXIF (expo-image-picker `exif:
+# true`), util/exifDate.ts reads DateTimeOriginal *before* the re-encode
+# strips it, the date travels as the multipart `taken_at`, the server compares
+# it with the observation's date (more than 3 days apart → date_mismatch), and
+# the strip on the detail screen labels the tile. Unit tests cover each link
+# with hand-made EXIF dictionaries; this is the one place the dictionary comes
+# from a real picker on a real OS.
+#
+# Android only: it goes through the system photo picker
+# (com.google.android.photopicker), like offline-observation-photo.yaml. iOS
+# shapes `asset.exif` differently ({Exif} sub-dictionary) and stays a manual
+# check until a flow drives PHPicker there.
+#
+# common/online-observation-photo-exif.pre.sh puts both JPEGs into the
+# gallery (see its header for how the recent one is made), so run this
+# through `npm run e2e:android`, not bare `maestro test`.
+# Server checks — common/new-observation-photo.js; the created observation is
+# deleted from onFlowComplete, on failure too.
+#
+# appId is the single Android package for every build variant.
+appId: com.dibird.app
+tags:
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/new-observation-photo.js
+      env:
+        ACTION: "cleanup"
+---
+- runScript:
+    file: common/new-observation-photo.js
+    env:
+      ACTION: "read"
+
+# No clearState: session reuse — see offline-create-observation.yaml.
+- launchApp
+- runFlow: common/android-bootstrap.yaml
+
+# ---- A new observation, dated today, with the 2019 photo ----
+- tapOn:
+    id: "quick-action-observation"
+- tapOn:
+    id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 6000
+- tapOn:
+    id: "option-row-0"
+
+# The section is collapsed until it is opened, and sits below the fold.
+- scrollUntilVisible:
+    element:
+      text: "PHOTOS"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "PHOTOS"
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-add"
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: "observation-photo-add"
+
+# The picker labels tiles by shooting date ("Photo taken on Dec 20, 2026…"; the
+# order of day and month depends on the locale, so both are accepted). The
+# recent JPEG is dated yesterday — see the pre-hook for why not today.
+- evalScript: ${(function () { var d = new Date(Date.now() - 86400000); var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]; output.recentLabel = m + " " + d.getDate() + "|" + d.getDate() + " " + m; })()}
+
+# ---- Photo 1: the tile its date label says is from 2019 ----
+- extendedWaitUntil:
+    visible: "Photo taken on .*"
+    timeout: 15000
+# A first-run banner above the grid; it only appears on some runs.
+- tapOn:
+    text: "Dismiss"
+    optional: true
+# Sorted newest first, so the 2019 picture is at the bottom of the grid.
+- scrollUntilVisible:
+    element: "Photo taken on .*2019.*"
+    direction: DOWN
+    timeout: 15000
+- tapOn: "Photo taken on .*2019.*"
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "observation-photo-tile-0"
+    timeout: 15000
+
+# ---- Photo 2: the one shot yesterday ----
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-add"
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: "observation-photo-add"
+- extendedWaitUntil:
+    visible: "Photo taken on .*"
+    timeout: 15000
+- tapOn:
+    text: "Dismiss"
+    optional: true
+# A non-digit on both sides of the day, so "Dec 2" cannot match "Dec 20" and
+# "2 Dec" cannot match "12 Dec".
+- scrollUntilVisible:
+    element: "Photo taken on (.*\\D)?(${output.recentLabel})\\D.*"
+    direction: DOWN
+    timeout: 15000
+- tapOn: "Photo taken on (.*\\D)?(${output.recentLabel})\\D.*"
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "observation-photo-tile-1"
+    timeout: 15000
+
+- tapOn:
+    id: "observation-save-button"
+- runFlow:
+    when:
+      visible: "Reload"
+    commands:
+      - back
+      - tapOn:
+          id: "observation-save-button"
+
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 8000
+
+# ---- The author sees why the photo does not count ----
+# The status comes from the server, so the label appears only once the photo
+# queue has uploaded and the observation has been refetched.
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-tile-0"
+    direction: DOWN
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: "observation-photo-uncounted-0"
+    timeout: 30000
+- assertVisible: ".*Not counted: shot on another date.*"
+# Both statuses arrive in one response, so once the first label is drawn the
+# second photo's absence of one is meaningful. Index 1 relies on the server
+# keeping the order the photos were added in; the script below tells them
+# apart by date instead.
+- assertNotVisible:
+    id: "observation-photo-uncounted-1"
+
+# ---- And the server agrees: 2019 → date_mismatch, yesterday → counted ----
+- runScript:
+    file: common/new-observation-photo.js
+    env:
+      ACTION: "exif"

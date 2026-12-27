@@ -8,8 +8,6 @@ import {
 } from "react";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
-import * as Notifications from "expo-notifications";
-import Constants from "expo-constants";
 
 import { setOnTokenUpdate } from "../services/authService";
 import { Logout } from "../util/auth";
@@ -19,6 +17,7 @@ import { shouldUseBiometrics } from "../services/bio";
 import { unregisterPushToken } from "../util/fetches";
 import { logError } from "../services/errors";
 import { cancelAllPlaceReminders } from "../services/placeReminders";
+import { loadPushToken, clearPushToken } from "../util/storageHelper";
 
 interface AuthContextType {
   token: string | null;
@@ -46,13 +45,21 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      const token = await Notifications.getExpoPushTokenAsync({
-        projectId: Constants.expoConfig?.extra?.eas?.projectId,
-      });
-      await unregisterPushToken(token.data);
-    } catch (e) {
-      logError(e, "Unregister push token");
+    // The token registration stored, not a fresh getExpoPushTokenAsync: that
+    // waits on APNs/FCM with no timeout and could hang logout for good (see
+    // PUSH_TOKEN_KEY in util/storageHelper). No stored token means nothing was
+    // registered, so there is nothing to unregister either.
+    const pushToken = await loadPushToken();
+    if (pushToken) {
+      try {
+        await unregisterPushToken(pushToken);
+      } catch (e) {
+        logError(e, "Unregister push token");
+      } finally {
+        // Cleared even on failure: once the session is gone it can no longer
+        // be unregistered anyway, and the next login registers its own.
+        await clearPushToken();
+      }
     }
 
     await cancelAllPlaceReminders();
