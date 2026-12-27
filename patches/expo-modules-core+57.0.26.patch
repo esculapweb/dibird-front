@@ -1,0 +1,22 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/cpp/JNIUtils.cpp b/node_modules/expo-modules-core/android/src/main/cpp/JNIUtils.cpp
+index 3493767..02eac2c 100644
+--- a/node_modules/expo-modules-core/android/src/main/cpp/JNIUtils.cpp
++++ b/node_modules/expo-modules-core/android/src/main/cpp/JNIUtils.cpp
+@@ -17,7 +17,16 @@ jsi::Value convertSharedObject(
+ ) {
+   int id = sharedObject->getId();
+   if (id != 0) {
+-    return jsi::Value(rt, *jsiContext->getSharedObject(id)->cthis()->get());
++    auto jsObject = jsiContext->getSharedObject(id);
++    if (jsObject == nullptr) {
++      // A weak JavaScript counterpart may already be gone. Dereferencing the null
++      // JNI object aborts the process before JavaScript can handle the failure.
++      throw jsi::JSError(
++        rt,
++        "Cannot return shared object: its JavaScript instance is no longer available."
++      );
++    }
++    return jsi::Value(rt, *jsObject->cthis()->get());
+   }
+ 
+   auto jsClass = jsiContext->getJavascriptClass(sharedObject->getClass());

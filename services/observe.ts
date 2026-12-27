@@ -1,4 +1,4 @@
-import { Observe } from "expo-observe";
+import { AppMetrics, Observe } from "expo-observe";
 
 /**
  * Route params never exported to EAS Observe. The React Navigation integration
@@ -10,6 +10,24 @@ import { Observe } from "expo-observe";
  * does not leak through the path either.
  */
 const FILTERED_ROUTE_PARAMS = ["uid", "token", "key", "email", "prefillEmail"];
+
+/**
+ * Keeps the JS side of Observe's main session alive for the whole app run.
+ * The navigation integration calls `AppMetrics.getMainSession()` on every
+ * screen change, and expo-modules-core holds the returned object only weakly.
+ * Once the GC has collected it, there is a short window in which the next call
+ * dereferences null and aborts the process on Android (Notion #514, Sentry
+ * REACT-NATIVE-19, expo/expo#51305). While this reference exists there is
+ * nothing to collect.
+ *
+ * Exported on purpose, although only the test reads it: a write-only local
+ * could be optimized away, a property of the module's exports cannot.
+ * `patches/expo-modules-core+*.patch` is the native half of this fix. Drop both
+ * once the SDK includes expo/expo#55262.
+ */
+export let pinnedMainSession: ReturnType<
+  typeof AppMetrics.getMainSession
+> | null = null;
 
 /**
  * Must run at module scope, before the first screen mounts: the integration
@@ -28,6 +46,7 @@ const FILTERED_ROUTE_PARAMS = ["uid", "token", "key", "email", "prefillEmail"];
  * data type into "linked" in both App Privacy and Data safety.
  */
 export function initObserve() {
+  pinnedMainSession = AppMetrics.getMainSession();
   Observe.configure({
     environment: process.env.EXPO_PUBLIC_ENV ?? "production",
     integrations: {

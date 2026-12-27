@@ -216,7 +216,12 @@ const Avatar = () => {
         )}
       </Pressable>
       {!avatar && !loading && (
-        <Text style={styles.hintText}>↑ {t("tap_to_add_photo")}</Text>
+        <View style={styles.hintRow}>
+          {/* An icon, not a "↑" in the text: some Android system fonts draw
+              arrow characters as garbage. */}
+          <Ionicons name="arrow-up" size={12} color={Colors.main100} />
+          <Text style={styles.hintText}>{t("tap_to_add_photo")}</Text>
+        </View>
       )}
       <Text style={styles.smallText}>{fullName}</Text>
     </>
@@ -277,8 +282,15 @@ const stylesFn = (Colors: ThemeColors) =>
       fontSize: 12,
       color: Colors.textMain,
     },
-    hintText: {
+    hintRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 3,
       marginTop: 4,
+    },
+    hintText: {
+      flexShrink: 1,
       textAlign: "center",
       fontSize: 11,
       color: Colors.main100,
