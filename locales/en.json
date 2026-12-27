@@ -821,7 +821,7 @@
   "speech_failed_hint": "Try again",
   "speech_no_speech": "Nothing heard",
   "speech_no_speech_hint": "Hold the phone closer and say the species names again",
-  "speech_offline_model": "Dictation isn't available offline",
+  "speech_offline_model": "No offline speech recognition",
   "speech_offline_model_hint": "Download offline speech recognition for this language in the phone settings",
   "speech_permission_denied": "Microphone is off",
   "speech_permission_denied_hint": "To dictate species names, allow DiBird to use the microphone and speech recognition in the system settings",

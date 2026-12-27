@@ -48,13 +48,27 @@ export const recognitionLocale = (language: string | undefined): string =>
 // hidden there (VOICE_INPUT_PLAN.md, log 2026-12-23).
 export const MIN_ANDROID_API_FOR_DICTATION = 33;
 
+// Dev builds only: lets dictation be tried on a phone below Android 13, through
+// the regular system recognizer and over the network (start() drops the
+// on-device requirement), so speech does leave the device. __DEV__ keeps it out of every release and OTA bundle; the flag lives
+// in .env.development.local, so it is off unless asked for.
+const isOldAndroidDictationForced = (): boolean =>
+  __DEV__ &&
+  Platform.OS === "android" &&
+  Number(Platform.Version) < MIN_ANDROID_API_FOR_DICTATION &&
+  process.env.EXPO_PUBLIC_FORCE_ANDROID_DICTATION === "1";
+
 // Static per device, so read once. Whether the language model is installed is
 // only known when recognition starts (an error then) — checking installed
 // locales up front is a phase 0 question, Android-only and per service.
-export const isSpeechInputAvailable = (): boolean =>
-  !(Platform.OS === "android" && Number(Platform.Version) < MIN_ANDROID_API_FOR_DICTATION) &&
-  ExpoSpeechRecognitionModule.isRecognitionAvailable() &&
-  ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+export const isSpeechInputAvailable = (): boolean => {
+  if (isOldAndroidDictationForced()) return ExpoSpeechRecognitionModule.isRecognitionAvailable();
+  return (
+    !(Platform.OS === "android" && Number(Platform.Version) < MIN_ANDROID_API_FOR_DICTATION) &&
+    ExpoSpeechRecognitionModule.isRecognitionAvailable() &&
+    ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()
+  );
+};
 
 type SpeechErrorKind = "no_speech" | "offline_model" | "failed";
 
@@ -187,7 +201,8 @@ export const useSpeechInput = () => {
           // Not supported on Android 12 and below: there the session ends after
           // the first pause, and the user taps again.
           continuous: true,
-          requiresOnDeviceRecognition: true,
+          // Always true for users; see isOldAndroidDictationForced.
+          requiresOnDeviceRecognition: !isOldAndroidDictationForced(),
           // Commas and full stops become fragment boundaries for the matcher.
           addsPunctuation: true,
           contextualStrings,

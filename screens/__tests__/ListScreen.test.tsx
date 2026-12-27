@@ -256,6 +256,19 @@ describe("phone landscape", () => {
     expect(screen.getAllByText("view-switch")).toHaveLength(1);
   });
 
+  // FlatList takes both forms of ListHeaderComponent. A component dropped in as
+  // a child renders nothing: the diary lost its whole card in landscape.
+  it.each([
+    ["an element", <Text key="header">list-header</Text>],
+    ["a component", () => <Text>list-header</Text>],
+  ])("keeps a list header given as %s", async (_, listHeader) => {
+    mockCompactHeight = true;
+    await render(<ListScreen {...defaultProps()} listHeader={listHeader} />);
+    expect(
+      within(screen.getByTestId("items-list")).getByText("list-header"),
+    ).toBeOnTheScreen();
+  });
+
   it("keeps the controls pinned while the first page loads, so they don't jump", async () => {
     mockCompactHeight = true;
     mockListQuery({ data: undefined, isLoading: true });

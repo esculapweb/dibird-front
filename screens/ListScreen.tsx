@@ -1,4 +1,5 @@
 import {
+  isValidElement,
   useEffect,
   useCallback,
   useLayoutEffect,
@@ -133,6 +134,15 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   // Lays the items out as a grid — see ItemsList.
   numColumns?: number;
 }
+
+// FlatList accepts both an element and a component as its header. Next to the
+// controls the header becomes a plain child, where a component is not a valid
+// one ("Functions are not valid as a React child") and renders nothing — the
+// diary passes a component and lost its card in phone landscape.
+const renderListHeader = (
+  ListHeader: FlatListProps<unknown>["ListHeaderComponent"],
+): ReactNode =>
+  !ListHeader || isValidElement(ListHeader) ? ListHeader : <ListHeader />;
 
 const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   route,
@@ -573,7 +583,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
             controlsInList ? (
               <>
                 {controls}
-                {listHeader}
+                {renderListHeader(listHeader)}
               </>
             ) : (
               listHeader

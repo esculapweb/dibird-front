@@ -123,6 +123,32 @@ describe("useSpeechInput", () => {
       expect(await renderOn("android", MIN_ANDROID_API_FOR_DICTATION)).toBe(true);
     });
 
+    describe("with the dev flag for old Android", () => {
+      const startOn = async (version: number) => {
+        await renderOn("android", version);
+        const { result } = await renderHook(() => useSpeechInput());
+        await act(async () => {
+          await result.current.start();
+        });
+        return native.start.mock.calls.at(-1)?.[0].requiresOnDeviceRecognition;
+      };
+
+      beforeEach(() => {
+        process.env.EXPO_PUBLIC_FORCE_ANDROID_DICTATION = "1";
+      });
+      afterEach(() => {
+        delete process.env.EXPO_PUBLIC_FORCE_ANDROID_DICTATION;
+      });
+
+      it("allows network recognition below Android 13", async () => {
+        expect(await startOn(MIN_ANDROID_API_FOR_DICTATION - 1)).toBe(false);
+      });
+
+      it("still requires on-device recognition from Android 13", async () => {
+        expect(await startOn(MIN_ANDROID_API_FOR_DICTATION)).toBe(true);
+      });
+    });
+
     it("does not apply the API check on iOS", async () => {
       expect(await renderOn("ios", "17.0")).toBe(true);
     });

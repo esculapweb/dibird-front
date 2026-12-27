@@ -65,3 +65,12 @@ it("on iOS, leaves the keyboard to the library so the offset is not applied twic
   expect(Keyboard.addListener).not.toHaveBeenCalled();
   expect(containerBottom()).toBe(0);
 });
+
+it("is elevated above the global bottom sheet, which Android would otherwise draw over it", async () => {
+  await render(<KeyboardAwareToast />);
+  const { elevation } = StyleSheet.flatten(
+    screen.getByTestId("toast-container").props.style,
+  );
+  // 10 is the sheet's own elevation in UniversalBottomSheet.
+  expect(elevation).toBeGreaterThan(10);
+});

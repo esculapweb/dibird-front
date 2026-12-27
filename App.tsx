@@ -208,9 +208,15 @@ const Root = () => {
   return (
     <>
       <StatusBar style={theme === "dark" ? "light" : "dark"} />
-      <Navigation />
+      <BottomSheetModalProvider>
+        <Navigation />
+        <GlobalBottomSheet />
+      </BottomSheetModalProvider>
+      {/* After the provider, not inside it: the provider draws the sheet in a
+          portal above all of its children, so a toast in there stays hidden
+          until the sheet closes — and a sheet that reports an error while open
+          (the voice checklist) looks like it silently did nothing. */}
       <KeyboardAwareToast />
-      <GlobalBottomSheet />
     </>
   );
 };
@@ -225,9 +231,7 @@ const AppContent = () => {
       <AuthConsumerWrapper>
         <FiltersProvider>
           <LocationProvider>
-            <BottomSheetModalProvider>
-              <Root />
-            </BottomSheetModalProvider>
+            <Root />
           </LocationProvider>
         </FiltersProvider>
       </AuthConsumerWrapper>
