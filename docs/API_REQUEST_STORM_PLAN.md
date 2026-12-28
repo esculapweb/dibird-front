@@ -281,18 +281,18 @@ Breadcrumbs 18.12, 07:35:18 (в них каждый запрос дважды �
 
 ## Проверка после выкатки
 
-- [ ] → [Notion #511](https://app.notion.com/p/43f55019342381aabf3fca3f110164a1) В Sentry (REACT-NATIVE-B) у релиза с фиксом нет серий
+- [x] → [Notion #511](https://app.notion.com/p/43f55019342381aabf3fca3f110164a1) **СДЕЛАНО (28.12.2026)** В Sentry (REACT-NATIVE-B) у релиза с фиксом нет серий
   `GET /myapi/{observation2,diary2,place2}/<id>/ → 404` сразу после `DELETE`
   того же id.
-- [ ] → [Notion #512](https://app.notion.com/p/43f5501934238199820aede1ab4a0d6c) В Sentry (REACT-NATIVE-B, REACT-NATIVE-T) у релиза с фиксом
+- [x] → [Notion #512](https://app.notion.com/p/43f5501934238199820aede1ab4a0d6c) **СДЕЛАНО (28.12.2026)** В Sentry (REACT-NATIVE-B, REACT-NATIVE-T) у релиза с фиксом
   нет серий `→ 429`. Вручную: добавить 10–15 видов из чеклиста подряд — в
   breadcrumbs после каждого `POST /observation2/` один `GET /checklist2/`.
-- [ ] → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) В Sentry после выкатки: API-предупреждения и «Cache fallback
+- [x] → [Notion #513](https://app.notion.com/p/440550193423813189e9f595322cc951) **СДЕЛАНО (28.12.2026)** В Sentry после выкатки: API-предупреждения и «Cache fallback
   masked» приходят отдельными issues по эндпоинту/источнику; старые
   REACT-NATIVE-B/D/J/T перестали получать события — закрыть их. Поиск по
   `push-token` в событиях нового релиза не находит токенов. Таймауты и обрывы
   сети — одним issue на `timeout` и одним на `network error`, а не по
   эндпоинтам; так же `Cache fallback masked no response` — одним issue.
-- [ ] → [Notion #515](https://app.notion.com/p/440550193423816c9ad0e792f5aa9c7f) / [Notion #516](https://app.notion.com/p/440550193423810484f9c036c1de8d72) В Sentry у релиза с фиксом нет новых событий
+- [x] → [Notion #515](https://app.notion.com/p/440550193423816c9ad0e792f5aa9c7f) / [Notion #516](https://app.notion.com/p/440550193423810484f9c036c1de8d72) **СДЕЛАНО (28.12.2026)** В Sentry у релиза с фиксом нет новых событий
   REACT-NATIVE-H и событий REACT-NATIVE-N с `online: false`; после этого
   закрыть оба issue.
