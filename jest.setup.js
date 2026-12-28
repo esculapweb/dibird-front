@@ -1,5 +1,13 @@
 import "react-native-gesture-handler/jestSetup";
 
+// Gesture Handler 3 asks worklets for the UI runtime right after import, and
+// there is none under jest: the plain worklets implementation throws from a
+// setImmediate and takes the whole suite down.
+jest.mock(
+  "react-native-gesture-handler/lib/module/handlers/gestures/installUIRuntimeBindings",
+  () => ({ installUIRuntimeBindings: jest.fn() }),
+);
+
 jest.mock("@react-native-firebase/analytics", () => ({
   getAnalytics: jest.fn(() => ({})),
   setAnalyticsCollectionEnabled: jest.fn(async () => {}),
@@ -44,7 +52,6 @@ jest.mock("expo-observe", () => {
   const ObserveRoot = ({ children }) => children;
   ObserveRoot.wrap = (Component) => Component;
   return {
-    AppMetrics: { getMainSession: jest.fn(() => ({ id: "main-session" })) },
     Observe: {
       configure: jest.fn(),
       markInteractive: jest.fn(),

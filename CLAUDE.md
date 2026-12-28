@@ -57,7 +57,7 @@
 
 Полный список зависимостей — в `package.json`; ниже только ключевые архитектурные выборы. Для задачи бери библиотеку из этого списка, не добавляй конкурирующую (напр. не тащить redux/zustand поверх react-query, formik, moment, другой HTTP-клиент вместо axios).
 
-- **Платформа**: Expo ~57 (React Native 0.86, React 19.2), режим prebuild / CNG, `expo-dev-client`; OTA-обновления через `expo-updates` + EAS. Язык — TypeScript (strict). Локальные нативные модули — в `modules/` (`speech-language-model`, только iOS); патчи зависимостей — `patch-package` (`patches/`, применяются в `postinstall`).
+- **Платформа**: Expo ~58 (React Native 0.88, React 19.3), режим prebuild / CNG, `expo-dev-client`; OTA-обновления через `expo-updates` + EAS. Язык — TypeScript (strict). Локальные нативные модули — в `modules/` (`speech-language-model`, только iOS); патчи зависимостей — `patch-package` (`patches/`, применяются в `postinstall`).
 - **Папки `android`/`ios` НЕ закоммичены** (обе в `.gitignore`) — они генерируются `expo prebuild` из `app.config.js` при сборке. Правки нативной конфигурации (permissions, intent-filters, entitlements, Info.plist) вноси только в `app.config.js` или в config-плагин в `plugins/`: изменения прямо в `android/`/`ios/` никуда не доедут и будут затёрты следующим prebuild.
 - **Навигация**: React Navigation — `native-stack` + `drawer`.
 - **Серверные данные**: TanStack React Query; кэш персистится в AsyncStorage (`query-persist-client-core` + `query-async-storage-persister`). HTTP — `axios`.

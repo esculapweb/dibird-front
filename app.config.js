@@ -124,7 +124,7 @@ export default {
     name: variant.name,
     slug: "dibird",
     owner: "esculapweb",
-    version: "26.12.0",
+    version: "27.01.0",
     // Explicit "default" instead of omitting the key: without it the Android
     // config plugin leaves android:screenOrientation untouched, so a stale
     // "portrait" from an earlier prebuild would survive `prebuild --no-clean`.
@@ -223,14 +223,13 @@ export default {
       [
         "expo-build-properties",
         {
-          ios: { enableSceneSupport: true },
           android: {
             enableMinifyInReleaseBuilds: true,
             enableShrinkResourcesInReleaseBuilds: true,
-            // compileSdk/targetSdk are not pinned: since SDK 57 (RN 0.86) the
-            // default is 36, which Play requires for updates from the end of
-            // August 2026. Expo's root project plugin reads it from RN's
-            // version catalog (react-native/gradle/libs.versions.toml).
+            // compileSdk/targetSdk are not pinned: the defaults (37/36 since
+            // SDK 58) satisfy Play, which requires target 36 for updates from
+            // the end of August 2026. Expo's root project plugin reads them
+            // from RN's version catalog (react-native/gradle/libs.versions.toml).
           },
         },
       ],
@@ -246,7 +245,12 @@ export default {
           imageWidth: 150,
         },
       ],
-      "expo-location",
+      [
+        // We never ask for temporary full accuracy; by default the plugin puts
+        // its boilerplate purpose string into Info.plist (since SDK 58).
+        "expo-location",
+        { locationFullAccuracyPermission: false },
+      ],
       "expo-secure-store",
       "expo-localization",
       "expo-apple-authentication",
@@ -292,8 +296,8 @@ export default {
       ],
       "./plugins/withModularHeaders",
       "./plugins/withDevMenuDefaults",
-      "./plugins/withAndroidR8Optimization",
       "@react-native-firebase/app",
+      "./plugins/withFirebaseConfigure",
       [
         // The plugin is applied by autolinking even without this entry — it is
         // here only to switch the extras off. The picker takes photos from the

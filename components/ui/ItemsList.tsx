@@ -182,7 +182,7 @@ const ItemsList = <T,>({
     ListEmptyComponent:
       data.length === 0 && emptyProps ? (
         <EmptyState key="empty-state" {...(emptyProps as EmptyStateProps)} />
-      ) : null,
+      ) : undefined,
     ListFooterComponent: isLoadingMore ? (
       <ActivityIndicator
         key="footer-loader"
@@ -190,7 +190,7 @@ const ItemsList = <T,>({
         color={Colors.textMain}
         style={{ marginVertical: 10 }}
       />
-    ) : null,
+    ) : undefined,
     refreshControl: onRefresh ? (
       <RefreshControl
         refreshing={!!isRefreshing}

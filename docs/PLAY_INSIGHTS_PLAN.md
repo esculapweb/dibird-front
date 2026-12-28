@@ -56,6 +56,9 @@ includes `-dontoptimize`, which should be avoided»*
 
 ## Часть 1. Включить оптимизацию R8 → [Notion #470](https://app.notion.com/p/40e5501934238119a786d1cf47996f6b)
 
+**Плагин снят 28.12.2026** при переходе на Expo SDK 58 (часть 4.3): шаблон prebuild
+уже содержит `proguard-android-optimize.txt`. Ниже — как было на SDK 57.
+
 **СДЕЛАНО (16.11.2026):** `plugins/withAndroidR8Optimization.js` подключён в
 `app.config.js`. Проверено prebuild'ом в копии проекта на SDK 57 (шаблон всё ещё
 `proguard-android.txt`, AGP 8.12): в `app/build.gradle` стоит
@@ -238,6 +241,54 @@ R8 в full mode. Осталась только версия AGP — 8.12.0.
   AGP 9 включается сам. Сборку плагин не сломает: нужную строку он пропускает.
 - После сборки проверить `androidGradlePluginVersion` в AAB (команда — в
   «Verification») и повторить smoke-прогон из §1.3.
+
+### 4.3 Переход на Expo SDK 58 — журнал
+
+**Код готов (28.12.2026)**, в `staging`. Стало: Expo 58.1.5, RN 0.88.2, React 19.3.0,
+AGP 9.2.1, Gradle 9.4.1, Kotlin 2.2.0, compileSdk 37 / targetSdk 36 / minSdk 24, iOS от 16.4.
+
+- **Версия поднята до 27.01.0 сразу.** `runtimeVersion` = `appVersion`: OTA, собранный
+  на SDK 58 под версией 26.12.0, ушёл бы на бинарники SDK 57 и уронил их. Пока 26.12
+  жива, её OTA собирать только с `master`: там остаётся 26.12.0 на SDK 57.
+- **Снято:** `plugins/withAndroidR8Optimization.js` (см. 4.2), патч
+  `expo-modules-core` и `pinnedMainSession` (expo/expo#55262 вошёл в
+  expo-modules-core 58.2.4), `ios.enableSceneSupport` (на 58 ничего не делает),
+  исключение Reanimated в `expo.install.exclude`. `enableShrinkResourcesInReleaseBuilds`
+  оставлен: в шаблоне он выключен.
+- **Патч `expo-speech-recognition`** пересобран под 58.2.0, изменения те же.
+- **Firebase на iOS.** Плагин `@react-native-firebase/app` 24.1.1 не находит место
+  вставки в новом `AppDelegate.swift` и только предупреждает, а без
+  `FirebaseApp.configure()` аналитика не работает. Вызов вставляет
+  `plugins/withFirebaseConfigure.js`; если место вставки пропадёт, prebuild упадёт.
+  Предупреждение самого RNFirebase при prebuild ожидаемо. Плагин снять с RNFirebase
+  v27: она требует `useFrameworks: "dynamic"` для всех подов и Kotlin 2.4+, поэтому
+  сюда не вошла.
+- **`expo-location`** в `app.config.js` получил `locationFullAccuracyPermission: false`:
+  иначе плагин кладёт в Info.plist шаблонный `NSLocationTemporaryUsageDescriptionDictionary`.
+- **Jest:** резолвер Reanimated и мок одного модуля gesture-handler, причины — в
+  комментариях `jest.config.js` и `jest.setup.js`.
+
+Проверено локально: AGP и R8 full mode по содержимому release-APK, 15 холодных стартов
+release-APK без крашей, запуск release-сборки iOS в симуляторе, AndroidManifest после
+prebuild совпадает с SDK 57.
+
+**e2e iOS: 25 из 28 за полный прогон.**
+
+- `deeplink-active-session` — разовый сбой, повтор зелёный.
+- `account-emails` — не от SDK 58: на сборке SDK 57 падает там же. Флоу жмёт «Remove»,
+  пока шторка ещё открывается; с `waitForAnimationToEnd` перед тапом шаг проходит.
+- `list-sort-persist` — отличие SDK 58, воспроизводится каждый раз (4 из 4), на SDK 57 флоу
+  зелёный. При повторном открытии `UniversalBottomSheet` подложка («Bottom sheet
+  backdrop») пропадает из дерева доступности; при первом открытии она там есть. Тап по
+  ней работает, глазами разницы нет. `accessibilityViewIsModal` у подложки и у контейнера
+  шторки при этом YES, но сеттер никто не вызывает: значение вычисляет UIKit. Роль
+  подложки (`button`) ни при чём, проверено. Причина не найдена.
+
+**e2e Android: 37 из 37** за один прогон (эмулятор, Debug-сборка, `--reset`), нативных
+крашей нет.
+
+Осталось: preview-сборка EAS и smoke на реальных устройствах (карта, вход через Google и
+Apple, пуш, событие в Sentry, диктовка), затем `androidGradlePluginVersion` в AAB.
 
 ---
 

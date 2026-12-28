@@ -1,5 +1,12 @@
 import { useRef, useEffect } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+} from "react-native";
 import { ThemeColors } from "../../store/theme-context";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -16,7 +23,7 @@ interface HourPickerProps {
 }
  
 export function HourPicker({ value, onChange, colors }: HourPickerProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const styles = stylesFn(colors);
 
   // Scroll to selected hour (centered) when component mounts or value changes

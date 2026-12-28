@@ -7,7 +7,7 @@ import { openSupportEmail } from "../openSupportEmail";
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(Linking, "canOpenURL");
-  jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 

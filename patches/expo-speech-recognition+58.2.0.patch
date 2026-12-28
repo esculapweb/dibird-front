@@ -1,7 +1,8 @@
 diff --git a/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts b/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
+index cfa302a..90b4734 100644
 --- a/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
 +++ b/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionModule.types.d.ts
-@@ -305,6 +305,15 @@
+@@ -327,6 +327,15 @@ export type ExpoSpeechRecognitionOptions = {
       * (This option will place both input and output nodes in voice processing mode as noted in Apple docs: http://developer.apple.com/videos/play/wwdc2019/510/?time=66)
       */
      iosVoiceProcessingEnabled?: boolean;
@@ -18,9 +19,10 @@ diff --git a/node_modules/expo-speech-recognition/build/ExpoSpeechRecognitionMod
  export type IOSTaskHintValue = (typeof TaskHintIOS)[keyof typeof TaskHintIOS];
  export type RecordingOptions = {
 diff --git a/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift b/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
+index 6cde665..a0fb829 100644
 --- a/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
 +++ b/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
-@@ -601,6 +601,19 @@
+@@ -625,6 +625,19 @@ actor ExpoSpeechRecognizer: ObservableObject {
        request.addsPunctuation = options.addsPunctuation
      }
  
@@ -41,9 +43,10 @@ diff --git a/node_modules/expo-speech-recognition/ios/ExpoSpeechRecognizer.swift
    }
  
 diff --git a/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift b/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
+index d38a050..e4783c4 100644
 --- a/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
 +++ b/node_modules/expo-speech-recognition/ios/SpeechRecognitionOptions.swift
-@@ -40,6 +40,21 @@
+@@ -40,6 +40,21 @@ struct SpeechRecognitionOptions: Record {
  
    @Field
    var iosVoiceProcessingEnabled: Bool? = false

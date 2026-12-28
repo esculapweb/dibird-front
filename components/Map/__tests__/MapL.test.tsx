@@ -78,7 +78,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   (isConnected as jest.Mock).mockReturnValue(true);
   (subscribeToConnectionChange as jest.Mock).mockReturnValue(mockUnsubscribe);
-  jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 });
 
 afterEach(() => {

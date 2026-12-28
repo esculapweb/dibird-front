@@ -7,6 +7,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   Share,
   Platform,
 } from "react-native";
@@ -77,7 +78,7 @@ const SpeciesDetailScreen = () => {
     route.params.initialTab ?? "overview",
   );
   const [tabsHeight, setTabsHeight] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   // Tabs share one scroll view, so a tab opened while scrolled down would
   // otherwise start halfway through its own content.
@@ -466,7 +467,9 @@ const SpeciesDetailScreen = () => {
           // pull in a correction before then.
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={() => {
+              refetch();
+            }}
             tintColor={Colors.main100}
             colors={[Colors.main100]}
           />

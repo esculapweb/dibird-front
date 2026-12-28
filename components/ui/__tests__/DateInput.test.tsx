@@ -44,11 +44,20 @@ jest.mock("@react-native-community/datetimepicker", () => {
 });
 
 import { Platform } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+} from "@testing-library/react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
 import DateInput from "../DateInput";
 
 const mockOnChange = jest.fn();
+// The iOS panel holds a GestureDetector, which throws without a root view.
+const render = (ui: React.ReactElement) =>
+  rtlRender(ui, { wrapper: GestureHandlerRootView });
 const originalOS = Platform.OS;
 const latestPickerProps = () => mockPickerCapture.mock.calls.at(-1)![0];
 const formatEn = (value: string) =>

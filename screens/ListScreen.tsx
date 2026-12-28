@@ -1,4 +1,5 @@
 import {
+  ComponentType,
   isValidElement,
   useEffect,
   useCallback,
@@ -141,8 +142,12 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
 // diary passes a component and lost its card in phone landscape.
 const renderListHeader = (
   ListHeader: FlatListProps<unknown>["ListHeaderComponent"],
-): ReactNode =>
-  !ListHeader || isValidElement(ListHeader) ? ListHeader : <ListHeader />;
+): ReactNode => {
+  if (!ListHeader || isValidElement(ListHeader)) return ListHeader;
+  // isValidElement does not narrow the element out of the union in this branch.
+  const HeaderComponent = ListHeader as ComponentType;
+  return <HeaderComponent />;
+};
 
 const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   route,

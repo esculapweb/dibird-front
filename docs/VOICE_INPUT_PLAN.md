@@ -685,7 +685,7 @@ i18n, `requiresOnDeviceRecognition: true`, start/stop, частичные и ф�
   `isSupported`, `supportedPhonemes(locale)`, `prepare({locale, identifier,
   key, phrases, count})`. Модель компилируется в Caches и переиспользуется по
   ключу (язык + хэш списка); старые модели удаляются, на диске одна.
-- `patches/expo-speech-recognition+57.1.1.patch` (+ `patch-package` и
+- `patches/expo-speech-recognition+58.2.0.patch` (+ `patch-package` и
   `postinstall`): опция `iosCustomLanguageModel {languageModel, vocabulary}`
   в Swift и в типах. `npx patch-package expo-speech-recognition` здесь не
   работает (временная установка npm падает на политике install-scripts), патч
