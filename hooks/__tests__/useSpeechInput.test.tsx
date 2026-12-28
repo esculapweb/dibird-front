@@ -202,6 +202,29 @@ describe("useSpeechInput", () => {
     expect(hook.current.drafts).toEqual([]);
   });
 
+  // Event order recorded from Apple's recognizer (macOS 27, 2026-12-28); the
+  // library prepends a space to every result after the first final one.
+  it("takes a segment repeated on stop once", async () => {
+    const { result: hook } = await startListening();
+    await emit("result", result("Две кольчатые горлицы", false));
+    await emit("result", result("Две кольчатые горлицы", true));
+    await act(async () => hook.current.stop());
+    await emit("result", result(" Две кольчатые горлицы", true));
+    expect(hook.current.finals).toEqual(["Две кольчатые горлицы"]);
+    expect(hook.current.drafts).toHaveLength(1);
+    expect(hook.current.transcript).toBe("Две кольчатые горлицы");
+  });
+
+  it("keeps a phrase really said twice", async () => {
+    const { result: hook } = await startListening();
+    await emit("result", result("Две кольчатые горлицы", false));
+    await emit("result", result("Две кольчатые горлицы", true));
+    await emit("result", result(" Две кольчатые", false));
+    await emit("result", result(" Две кольчатые горлицы", true));
+    expect(hook.current.finals).toHaveLength(2);
+    expect(hook.current.drafts).toHaveLength(2);
+  });
+
   it("returns to idle on end and stop asks the recognizer to finish", async () => {
     const { result: hook } = await startListening();
     await act(async () => hook.current.stop());

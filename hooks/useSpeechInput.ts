@@ -116,6 +116,8 @@ export const useSpeechInput = () => {
   // iPhone, 2026-12-24), so the caller may prefer one of them.
   const [drafts, setDrafts] = useState<string[][]>([]);
   const segmentDrafts = useRef<string[]>([]);
+  // The last final result taken, to recognize its repeat (see "result").
+  const lastFinal = useRef("");
   const [volume, setVolume] = useState(0);
 
   const statusRef = useRef<SpeechInputStatus>("idle");
@@ -159,6 +161,7 @@ export const useSpeechInput = () => {
     setPartial("");
     setDrafts([]);
     segmentDrafts.current = [];
+    lastFinal.current = "";
   }, []);
 
   const start = useCallback(
@@ -186,15 +189,6 @@ export const useSpeechInput = () => {
         }
 
         ownsSession.current = true;
-        // Diagnostics for the check on the phone (VOICE_INPUT_PLAN.md): what
-        // this session listens with.
-        if (__DEV__) {
-          console.warn(
-            `[useSpeechInput] start: ${contextualStrings?.length ?? 0} hints, custom model ${
-              customLanguageModel ? "attached" : "none"
-            }`,
-          );
-        }
         ExpoSpeechRecognitionModule.start({
           lang: recognitionLocale(i18n.language),
           interimResults: true,
@@ -243,8 +237,16 @@ export const useSpeechInput = () => {
     const transcript = event.results[0]?.transcript ?? "";
     if (transcript.trim()) heardAnything.current = true;
     if (event.isFinal) {
-      if (transcript.trim()) {
-        const segment = segmentDrafts.current;
+      const text = transcript.trim();
+      const segment = segmentDrafts.current;
+      // iOS 18+: a pause of about two seconds closes a segment with a final
+      // result, and stop() after it delivers that same segment once more.
+      // Taken twice, "две горлицы" became four. The repeat comes with no
+      // partial results of its own; a phrase really said again has them, and
+      // its quantities are meant to be summed.
+      const isRepeat = segment.length === 0 && text === lastFinal.current;
+      if (text && !isRepeat) {
+        lastFinal.current = text;
         setFinals((prev) => [...prev, transcript]);
         setDrafts((prev) => [...prev, segment]);
       }

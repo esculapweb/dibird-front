@@ -63,39 +63,18 @@ export const prepareSpeechLanguageModel = (
   const existing = prepared.get(key);
   if (existing) return existing;
 
-  const started = Date.now();
-  if (__DEV__) {
-    // Empty: the locale takes no custom pronunciations — a hint it may take
-    // no custom model at all.
-    console.warn(
-      `[speechLanguageModel] ${locale}: ${
-        SpeechLanguageModel.supportedPhonemes(locale).length
-      } phonemes supported, compiling ${phrases.length} phrases`,
-    );
-  }
   const promise = SpeechLanguageModel.prepare({
     locale,
     identifier: IDENTIFIER,
     key,
     phrases: [...phrases],
     count: PHRASE_COUNT,
-  })
-    .then((model) => {
-      // Diagnostics for the check on the phone (phase 0): how long a list
-      // takes to compile, and whether the locale takes custom models at all.
-      if (__DEV__) {
-        console.warn(
-          `[speechLanguageModel] ${locale}: ${phrases.length} phrases ready in ${Date.now() - started} ms`,
-        );
-      }
-      return model;
-    })
-    .catch((e: unknown) => {
-      // Not an error for the user: dictation goes on with the hints alone.
-      prepared.delete(key);
-      if (__DEV__) console.warn(`[speechLanguageModel] ${locale}: preparation failed`, e);
-      return null;
-    });
+  }).catch((e: unknown) => {
+    // Not an error for the user: dictation goes on with the hints alone.
+    prepared.delete(key);
+    if (__DEV__) console.warn(`[speechLanguageModel] ${locale}: preparation failed`, e);
+    return null;
+  });
   prepared.set(key, promise);
   return promise;
 };
