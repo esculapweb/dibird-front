@@ -182,6 +182,65 @@ reanimated, worklets, svg, Firebase, Google Sign-In. Их **нет** у
 
 ---
 
+## Часть 4. Релиз 21 (26.12.0): edge-to-edge и AGP 9 → [Notion #527](https://app.notion.com/p/443550193423815baa03f8f730ff4c37)
+
+Разбор 28.12.2026. На релизе **21 (26.12.0)** Play Console показала два
+предупреждения. Оба — рекомендации, релиз не блокируют, в нашем коде править
+нечего. Проверено по AAB 26.12.0 (`BUNDLE-METADATA/`: `proguard.map`, `r8.json`,
+`app-metadata.properties`).
+
+### 4.1 «Your app uses deprecated APIs or parameters for edge-to-edge»
+
+Play называет `get/setStatusBarColor`, `setNavigationBarColor` и
+`LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT` / `SHORT_EDGES`. Обфусцированные имена
+расшифрованы по `proguard.map` (в другой сборке они будут другими):
+
+| В отчёте Play | Что это |
+|---|---|
+| `L7.b.runGuarded` | React Native, `StatusBarModule.setColor`; при включённом edge-to-edge выходит раньше, не выполняется |
+| `StatusBarModule.getTypedExportedConstants` | React Native, только читает цвет |
+| `WindowUtilKt.enableEdgeToEdge` | React Native, сам включает edge-to-edge |
+| `da.v.P` | Google Material, `MaterialDatePicker.onStart` |
+| `Ob.k.h` | Google Material, `BottomSheetDialog.onCreate` через `FormSheetDialog` из react-native-screens |
+| `ExpoCropImageActivity.onCreate` | expo-image-picker, обрезка аватара (`WindowCompat.enableEdgeToEdge`) |
+| `n5.a.i`, `n5.a.p` | синтетические методы R8 над `WindowManager.LayoutParams` |
+
+- На Android 15+ цвет панелей игнорируется, на старых версиях эти вызовы ещё
+  нужны. Наш код использует только `<StatusBar style>` (`App.tsx:210`).
+- **Библиотеки не патчим**: пришлось бы держать патчи трёх-четырёх пакетов без
+  разницы для пользователя.
+- Обновление уберёт предупреждение лишь частично. По исходникам из npm: в
+  RN 0.88.2 нет обоих обращений из `StatusBarModule`, но
+  `WindowUtilKt.enableEdgeToEdge` остаётся и в 0.89.1, а экран обрезки в
+  expo-image-picker 59.0.1 устроен так же.
+- В консоли можно ответить «Is this useful? → No».
+
+### 4.2 «Upgrade your Android Gradle plugin to version 9.0 or higher»
+
+Причина из части 1 устранена: в `r8.json` релиза `isOptimizationsEnabled: true`,
+R8 в full mode. Осталась только версия AGP — 8.12.0.
+
+- Вручную не поднимаем: версию задаёт RN 0.86
+  (`react-native/gradle/libs.versions.toml`), а поддержка AGP 9
+  [появилась в RN 0.87](https://reactnative.dev/blog/2026/08/11/react-native-0.87).
+- Решение — переход на [Expo SDK 58](https://expo.dev/changelog/sdk-58)
+  (RN 0.88; в 0.88.2 AGP 9.2.1), после выкатки 26.12.0 и разбора нативных крашей
+  ([Notion #514](https://app.notion.com/p/440550193423814a9aecf697d0d7e485)).
+  SDK 59 на 28.12.2026 в бете.
+
+Что учесть при переходе:
+
+- `patches/expo-modules-core+57.0.26.patch` и
+  `patches/expo-speech-recognition+57.1.1.patch` пересмотреть. Проверка на null в
+  первом взята из SDK 58; условие снятия — в `RELEASE_CHECKLIST.md` §6.
+- `plugins/withAndroidR8Optimization.js` станет лишним: в шаблоне prebuild SDK 58
+  уже стоит `proguard-android-optimize.txt`, а `optimizedResourceShrinking` в
+  AGP 9 включается сам. Сборку плагин не сломает: нужную строку он пропускает.
+- После сборки проверить `androidGradlePluginVersion` в AAB (команда — в
+  «Verification») и повторить smoke-прогон из §1.3.
+
+---
+
 ## Verification
 
 ```bash
