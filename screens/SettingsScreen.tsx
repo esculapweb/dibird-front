@@ -14,8 +14,10 @@ import {
   AppDrawerNavigationProp,
   ErrorExtractor,
   AppError,
+  Profile,
 } from "../types";
 import { useExportProfile } from "../hooks/Profile/useExportProfile";
+import { useInvalidateProfile } from "../hooks/Profile/useUpdateProfile";
 import { useBiometricSetting } from "../hooks/useBiometricSetting";
 import { requestPushPermission } from "../hooks/usePushNotifications";
 import { canUseBiometrics } from "../services/bio";
@@ -33,6 +35,7 @@ const SettingsScreen = () => {
   const { showErrorToast } = useApiError();
   const { logout } = useAuth();
   const { profile, updateProfile } = useProfile();
+  const invalidateProfile = useInvalidateProfile();
   const navigation = useNavigation<AppDrawerNavigationProp>();
   const {
     state: exportState,
@@ -99,6 +102,29 @@ const SettingsScreen = () => {
       logError(error, "TEST PUSH API ERROR");
       Alert.alert("Error", "Could not send push");
     }
+  };
+
+  // updateProfile rejects when the server refuses the change (being offline is
+  // not a refusal: the edit just stays queued), and a switch has no error state
+  // of its own to show that. Resolves to whether the change went through.
+  const saveProfileSetting = async (
+    patch: Partial<Pick<Profile, "private" | "private_diary" | "rating_push">>,
+  ) => {
+    try {
+      await updateProfile(patch);
+      return true;
+    } catch (e) {
+      showErrorToast(e, "updateProfile");
+      return false;
+    }
+  };
+
+  // Same follow-up as saving the profile form: the rating shows or hides this
+  // profile depending on `private`, so its cached lists have to be refetched.
+  const savePrivacy = async (
+    patch: Partial<Pick<Profile, "private" | "private_diary">>,
+  ) => {
+    if (await saveProfileSetting(patch)) invalidateProfile();
   };
 
   const extractDeleteError: ErrorExtractor = (err) => ({
@@ -193,6 +219,36 @@ const SettingsScreen = () => {
         />
       </Section>
 
+      {/* The same two profile fields as at the bottom of ProfileForm. They stay
+          there too: the first sign-in hint (useProfileReviewPrompt) sends people
+          to the form to check them, and this is where they look later on. Both
+          copies read the profile, so they cannot disagree. Disabled without a
+          profile: a patch with no local row to apply to is silently dropped. */}
+      <Section title={t("privacy")}>
+        <RowSwitch
+          icon="lock-closed-outline"
+          label={t("settings_private_profile")}
+          value={profile?.private ?? false}
+          disabled={!profile}
+          testID="private-profile-switch"
+          onValueChange={(value) => {
+            void savePrivacy({ private: value });
+          }}
+        />
+        {/* Only the default for records created from now on (useEditorForm);
+            the existing ones keep their own setting. */}
+        <RowSwitch
+          icon="eye-off-outline"
+          label={t("settings_private_records")}
+          value={profile?.private_diary ?? false}
+          disabled={!profile}
+          testID="private-records-switch"
+          onValueChange={(value) => {
+            void savePrivacy({ private_diary: value });
+          }}
+        />
+      </Section>
+
       <Section title={t("settings_section_alerts")}>
         <Row
           icon="notifications-outline"
@@ -208,7 +264,7 @@ const SettingsScreen = () => {
           value={profile?.rating_push ?? true}
           testID="rating-push-switch"
           onValueChange={(value) => {
-            void updateProfile({ rating_push: value });
+            void saveProfileSetting({ rating_push: value });
           }}
         />
       </Section>

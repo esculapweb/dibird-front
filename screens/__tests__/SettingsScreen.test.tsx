@@ -45,6 +45,9 @@ jest.mock("../../store/profile-context", () => ({ useProfile: jest.fn() }));
 jest.mock("../../store/auth-context", () => ({ useAuth: jest.fn() }));
 jest.mock("../../store/onboarding-context", () => ({ useOnboarding: jest.fn() }));
 jest.mock("../../hooks/Profile/useExportProfile", () => ({ useExportProfile: jest.fn() }));
+jest.mock("../../hooks/Profile/useUpdateProfile", () => ({
+  useInvalidateProfile: () => mockInvalidateProfile,
+}));
 jest.mock("../../hooks/useBiometricSetting", () => ({ useBiometricSetting: jest.fn() }));
 jest.mock("../../hooks/usePushNotifications", () => ({ requestPushPermission: jest.fn() }));
 jest.mock("../../services/bio", () => ({ canUseBiometrics: jest.fn() }));
@@ -55,7 +58,7 @@ jest.mock("../../services/api", () => ({ post: jest.fn() }));
 jest.mock("../../services/errors", () => ({ logError: jest.fn() }));
 
 import { Platform, Alert } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { useProfile } from "../../store/profile-context";
 import { useAuth } from "../../store/auth-context";
 import { useOnboarding } from "../../store/onboarding-context";
@@ -71,6 +74,7 @@ import { createNavigationMock } from "../test-utils";
 import SettingsScreen from "../SettingsScreen";
 
 const mockShowErrorToast = jest.fn();
+const mockInvalidateProfile = jest.fn();
 const mockToggleTheme = jest.fn();
 const mockChangeLanguage = jest.fn();
 const mockNavigation = createNavigationMock();
@@ -223,8 +227,8 @@ describe("replay onboarding row", () => {
   });
 });
 
-// The biometric switch comes first (Account section); the rating push one
-// sits under Alerts and is always there.
+// The biometric switch comes first (Account section); the privacy and rating
+// push ones sit below it and are always there.
 const biometricSwitch = () => screen.getAllByRole("switch")[0];
 
 describe("biometric section", () => {
@@ -264,7 +268,7 @@ describe("rating push switch", () => {
     await render(<SettingsScreen />);
 
     expect(screen.getByText("settings_rating_push")).toBeOnTheScreen();
-    const toggle = screen.getByRole("switch");
+    const toggle = screen.getByTestId("rating-push-switch");
     expect(toggle.props.value).toBe(true);
 
     await fireEvent(toggle, "valueChange", false);
@@ -277,7 +281,68 @@ describe("rating push switch", () => {
     });
     await render(<SettingsScreen />);
 
-    expect(screen.getByRole("switch").props.value).toBe(false);
+    expect(screen.getByTestId("rating-push-switch").props.value).toBe(false);
+  });
+});
+
+it("reports a rejected rating push change instead of leaving an unhandled rejection", async () => {
+  const error = new Error("server said no");
+  mockProfileCtx({ updateProfile: jest.fn().mockRejectedValue(error) });
+  await render(<SettingsScreen />);
+
+  await fireEvent(screen.getByTestId("rating-push-switch"), "valueChange", false);
+
+  await waitFor(() =>
+    expect(mockShowErrorToast).toHaveBeenCalledWith(error, "updateProfile"),
+  );
+});
+
+describe("privacy section", () => {
+  it("shows the saved choices", async () => {
+    mockProfileCtx({
+      profile: { user: 42, user_data: {}, private: true, private_diary: false },
+    });
+    await render(<SettingsScreen />);
+
+    expect(screen.getByText("privacy")).toBeOnTheScreen();
+    expect(screen.getByTestId("private-profile-switch").props.value).toBe(true);
+    expect(screen.getByTestId("private-records-switch").props.value).toBe(false);
+  });
+
+  it.each([
+    ["private-profile-switch", { private: true }],
+    ["private-records-switch", { private_diary: true }],
+  ])("%s saves only its own field and refreshes the rating", async (testID, patch) => {
+    const updateProfile = jest.fn().mockResolvedValue(undefined);
+    mockProfileCtx({ updateProfile });
+    await render(<SettingsScreen />);
+
+    await fireEvent(screen.getByTestId(testID), "valueChange", true);
+
+    expect(updateProfile).toHaveBeenCalledTimes(1);
+    expect(updateProfile).toHaveBeenCalledWith(patch);
+    await waitFor(() => expect(mockInvalidateProfile).toHaveBeenCalledTimes(1));
+  });
+
+  it("reports a rejected change instead of swallowing it", async () => {
+    const error = new Error("server said no");
+    mockProfileCtx({ updateProfile: jest.fn().mockRejectedValue(error) });
+    await render(<SettingsScreen />);
+
+    await fireEvent(screen.getByTestId("private-profile-switch"), "valueChange", true);
+
+    await waitFor(() =>
+      expect(mockShowErrorToast).toHaveBeenCalledWith(error, "updateProfile"),
+    );
+    expect(mockInvalidateProfile).not.toHaveBeenCalled();
+  });
+
+  it("is disabled until the profile is loaded", async () => {
+    mockProfileCtx({ profile: null });
+    await render(<SettingsScreen />);
+
+    expect(screen.getByTestId("private-profile-switch").props.disabled).toBe(true);
+    expect(screen.getByTestId("private-records-switch").props.disabled).toBe(true);
   });
 });
 

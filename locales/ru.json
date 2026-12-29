@@ -723,6 +723,8 @@
   "set_reminder": "Напомнить",
   "settings": "Настройки",
   "settings_biometric_lock": "Вход по Face ID / Touch ID",
+  "settings_private_profile": "Приватный профиль",
+  "settings_private_records": "Новые записи приватные",
   "settings_rating_push": "Уведомления о рейтинге",
   "settings_section_about": "О приложении",
   "settings_section_account": "Аккаунт",

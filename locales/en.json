@@ -687,6 +687,8 @@
   "set_reminder": "Set reminder",
   "settings": "Settings",
   "settings_biometric_lock": "Sign in with Face ID / Touch ID",
+  "settings_private_profile": "Private profile",
+  "settings_private_records": "New records are private",
   "settings_rating_push": "Rating notifications",
   "settings_section_about": "About",
   "settings_section_account": "Account",

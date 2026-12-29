@@ -267,6 +267,11 @@ full mode (`PLAY_INSIGHTS_PLAN.md`), JS-бандл минифицирован. �
   (Expo SDK 58). На SDK 57 сбор отключается лишь целиком
   (`dispatchingEnabled: false`). С переходом на SDK 58 (28.12.2026) доступно, не
   используем.
+  Решать вместе с Firebase Analytics: в продакшене она включается всегда
+  (`setAnalyticsCollectionEnabled` в `App.tsx`), выключателя в приложении нет.
+  Минимум — тумблер в «Настройки → Приватность»; нужен ли европейцам вопрос до
+  начала сбора, как на сайте, не решено.
+  → [Notion #536](https://app.notion.com/p/445550193423817b940dcdb6f0d7c60b)
 
 ## Вне #437: privacy manifest самого приложения → [Notion #502](https://app.notion.com/p/43d5501934238193bbfbd97ed89ee945) — СДЕЛАНО (2026-12-23)
 

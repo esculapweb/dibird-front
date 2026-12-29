@@ -3,7 +3,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleProp, ViewStyle } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { DrawerNavigationProp } from "@react-navigation/drawer";
-import { CompositeNavigationProp, RouteProp } from "@react-navigation/native";
+import {
+  CompositeNavigationProp,
+  NavigatorScreenParams,
+  RouteProp,
+} from "@react-navigation/native";
 import { AxiosResponse } from "axios";
 import { QueryObserverResult } from "@tanstack/react-query";
 import type { Feature, Geometry, GeoJsonProperties } from "geojson";
@@ -1383,7 +1387,9 @@ export type NavState = {
 
 // The Auth stack (all screens, including those that used to be in the Drawer)
 export type AuthStackParamList = CatalogParamList & {
-  Welcome: undefined;
+  // Holds the guest drawer. The nested type is what lets linking.ts describe the
+  // screen inside it.
+  Welcome: NavigatorScreenParams<AuthDrawerParamList> | undefined;
   Login: { emailConfirmed?: boolean; prefillEmail?: string } | undefined;
   Signup: undefined;
   CheckEmail: { email?: string; mode?: CheckEmailMode };
@@ -1440,7 +1446,8 @@ export type AppStackParamList = CatalogParamList & {
   // has no parameters, and a conditional key would force every use of the stack to
   // know about the onboarding state.
   Onboarding: undefined;
-  Main: undefined;
+  // Holds the drawer, same as Welcome in the guest stack.
+  Main: NavigatorScreenParams<AppDrawerParamList> | undefined;
   Profile: undefined;
   Settings: undefined;
   About: undefined;
