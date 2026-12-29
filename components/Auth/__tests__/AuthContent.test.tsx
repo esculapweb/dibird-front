@@ -12,6 +12,9 @@ jest.mock("@react-navigation/native", () => ({
 jest.mock("../../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
 }));
+jest.mock("../../../hooks/useAccountRestore", () => ({
+  useAccountRestore: () => mockOfferRestore,
+}));
 
 const mockAuthFormCapture = jest.fn();
 jest.mock("../AuthForm", () => ({
@@ -62,6 +65,7 @@ import AuthContent from "../AuthContent";
 import { Credentials } from "../../../types";
 
 const mockShowErrorToast = jest.fn();
+const mockOfferRestore = jest.fn((_error: unknown) => false);
 const mockNavigation = createNavigationMock();
 
 const authFormProps = () => mockAuthFormCapture.mock.calls.at(-1)![0] as {
@@ -244,6 +248,17 @@ describe("submit validation — signup", () => {
 });
 
 describe("onAuthenticate failure", () => {
+  it("offers to restore an account that is waiting to be erased instead of a toast", async () => {
+    const refusal = { status: 409 };
+    mockOnAuthenticate.mockRejectedValue(refusal);
+    mockOfferRestore.mockReturnValueOnce(true);
+    await render(<AuthContent isLogin onAuthenticate={mockOnAuthenticate} loading={false} />);
+    await submit({ email: "jane@example.com", userName: "", password: "hunter22", confirmPassword: "" });
+
+    expect(mockOfferRestore).toHaveBeenCalledWith(refusal);
+    expect(mockShowErrorToast).not.toHaveBeenCalled();
+  });
+
   it("shows an error toast with a field-mapping extractor for a non-connectivity error", async () => {
     mockOnAuthenticate.mockRejectedValue(new Error("boom"));
     await render(<AuthContent isLogin onAuthenticate={mockOnAuthenticate} loading={false} />);

@@ -62,6 +62,8 @@ import {
   resendVerificationEmail,
   connectGoogle,
   connectApple,
+  getPendingDeletion,
+  restoreAccount,
 } from "../auth";
 
 const apiPost = api.post as jest.Mock;
@@ -235,6 +237,61 @@ describe("Logout", () => {
 
     expect(logError).toHaveBeenCalledWith(expect.anything(), "AsyncStorage.multiRemove");
     expect(onLogoutCallback).toHaveBeenCalledTimes(1);
+  });
+});
+
+const pendingDeletionError = () =>
+  Object.assign(new Error("409"), {
+    code: "UNKNOWN",
+    status: 409,
+    response: {
+      data: {
+        non_field_errors: ["This account will be deleted"],
+        code: "account_pending_deletion",
+        deletion_date: "2027-01-28",
+        restore_token: "signed",
+      },
+    },
+  });
+
+describe("an account that is waiting to be erased", () => {
+  it("is recognized by the server's code", () => {
+    expect(getPendingDeletion(pendingDeletionError())).toEqual({
+      restoreToken: "signed",
+      deletionDate: "2027-01-28",
+    });
+  });
+
+  it.each([
+    ["no response", new Error("offline")],
+    ["a wrong password", { response: { data: { non_field_errors: ["no"] } } }],
+    ["nothing at all", undefined],
+  ])("is not confused with %s", (_name, error) => {
+    expect(getPendingDeletion(error)).toBeNull();
+  });
+
+  it("restoring returns the tokens and leaves saving them to the caller", async () => {
+    apiPost.mockResolvedValueOnce({ data: { access: "a", refresh: "r" } });
+
+    await expect(restoreAccount("signed")).resolves.toEqual({ access: "a", refresh: "r" });
+
+    expect(apiPost).toHaveBeenCalledWith(
+      "/myapi/account/restore/",
+      { token: "signed" },
+      { withCredentials: false },
+    );
+    expect(saveTokens).not.toHaveBeenCalled();
+  });
+
+  it("is not reported to Sentry as a failed Google sign-in", async () => {
+    (GoogleSignin.signIn as jest.Mock).mockResolvedValueOnce({ data: { idToken: "idt" } });
+    (GoogleSignin.getTokens as jest.Mock).mockResolvedValueOnce({ accessToken: "at" });
+    const error = pendingDeletionError();
+    apiPost.mockRejectedValueOnce(error);
+
+    await expect(LoginWithGoogle()).rejects.toBe(error);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 });
 

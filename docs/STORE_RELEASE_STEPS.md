@@ -42,15 +42,21 @@ safety сначала не заявляется (§2 п.1).
   На реальном Android проверена 27.12: Android 10, dev-сборка, распознавание через сеть. Android 13+
   (на устройстве, без сети) не проверен, такого телефона нет. Ручной сценарий —
   `RELEASE_CHECKLIST.md` §4 «Диктовка видов в дневнике», прогнать на релизной сборке.
-- Фотогод (Notion #75, To Release): ручная проверка EXIF на iOS и Android
-  сделана 23.12. Бэкенд-миграции `myapi/0063` и `0064` выкатить **до**
+- [x] → [Notion #75](https://app.notion.com/p/3355501934238099b4b4edb472c22cf7)
+  Фотогод — СДЕЛАНО (23.12.2026), включая ручную проверку EXIF на iOS и
+  Android. Бэкенд-миграции `myapi/0063` и `0064` должны быть на проде **до**
   клиента.
 - [x] → [Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3)
   EAS Observe — СДЕЛАНО (23.12.2026). Осталась проверка на сборке: доставка
   метрик и символикация на прод-сборке в TestFlight после отправки на ревью
   (`OBSERVE_PLAN.md` §2).
-- Privacy manifest (Notion #502, To Release): сделано 23.12, таблица — §1 п.1.
-- Бэкенд (Notion #498, #499, #501, #503, To Release): задеплоить до сабмита.
+- [x] → [Notion #502](https://app.notion.com/p/43d5501934238193bbfbd97ed89ee945)
+  Privacy manifest — СДЕЛАНО (23.12.2026), таблица — §1 п.1.
+- [x] → [Notion #498](https://app.notion.com/p/43d550193423817c9c01c44ed8ec9625),
+  [Notion #499](https://app.notion.com/p/43d55019342381ecbb97d8bf3a8da37f),
+  [Notion #501](https://app.notion.com/p/43d5501934238146bf54c8837594afdd),
+  [Notion #503](https://app.notion.com/p/43e5501934238106b5ccd825668b0ce6)
+  Бэкенд — СДЕЛАНО (22.12.2026). Должен быть на проде до сабмита.
 - [x] → [Notion #506](https://app.notion.com/p/43f5501934238126a533c7183444220e)
   Политика и правила на прод — СДЕЛАНО: §0, деплоем бэкенда (Notion #510).
   Проверено 28.12.2026: `/privacy/`, `/terms/` и их `/ru/` на проде с датой
@@ -596,9 +602,13 @@ The app neither collects payments nor shows payment details, and nothing in
 the app is unlocked by donating.
 
 ACCOUNT DELETION
-Settings → "Delete account" removes the account and all its data —
-sightings, photos, diaries, places, profile — after an email
-confirmation. No support request or website visit is needed.
+Settings → "Delete account", after an email confirmation, closes the
+account at once: it is signed out and no longer visible to anyone. The
+data — photos, diaries, places, private sightings, profile — is
+permanently deleted 30 days later; until then signing in offers to
+restore the account. Public sightings are anonymised: only the species,
+date, country and count remain. No support request or website visit is
+needed.
 ```
 
 ## 5. Изображения и листинги → [Notion #508](https://app.notion.com/p/43f55019342381b5b152d55023972a2b)

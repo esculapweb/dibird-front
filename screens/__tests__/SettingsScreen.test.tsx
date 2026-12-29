@@ -52,6 +52,7 @@ jest.mock("../../hooks/useBiometricSetting", () => ({ useBiometricSetting: jest.
 jest.mock("../../hooks/usePushNotifications", () => ({ requestPushPermission: jest.fn() }));
 jest.mock("../../services/bio", () => ({ canUseBiometrics: jest.fn() }));
 jest.mock("../../services/bottomSheet", () => ({ BottomSheet: { show: jest.fn(), hide: jest.fn() } }));
+jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 jest.mock("../../util/fetches", () => ({ deleteMyProfile: jest.fn() }));
 jest.mock("../../hooks/useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
 jest.mock("../../services/api", () => ({ post: jest.fn() }));
@@ -63,6 +64,7 @@ jest.mock("../../services/analyticsConsent", () => ({
 
 import { Platform, Alert } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import Toast from "react-native-toast-message";
 import { useProfile } from "../../store/profile-context";
 import { useAuth } from "../../store/auth-context";
 import { useOnboarding } from "../../store/onboarding-context";
@@ -469,6 +471,26 @@ describe("delete profile", () => {
     expect(BottomSheet.hide).toHaveBeenCalledTimes(1);
     expect((BottomSheet.hide as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
       mockLogout.mock.invocationCallOrder[0],
+    );
+  });
+
+  // #260: the person used to land on Welcome with no word on what happened.
+  it("tells the outcome once the logout is over", async () => {
+    (deleteMyProfile as jest.Mock).mockResolvedValue(204);
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByText("delete_profile"));
+
+    const { onConfirm } = (BottomSheet.show as jest.Mock).mock.calls[0][0];
+    await onConfirm();
+
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text1: "account_deleted_title",
+        text2: "account_deleted_message",
+      }),
+    );
+    expect(mockLogout.mock.invocationCallOrder[0]).toBeLessThan(
+      (Toast.show as jest.Mock).mock.invocationCallOrder[0],
     );
   });
 

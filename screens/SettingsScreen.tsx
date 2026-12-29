@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
+import Toast from "react-native-toast-message";
 
 import Layout from "../components/ui/Layout";
 import { Row, RowSwitch, Section } from "../components/Settings/SettingsList";
@@ -97,6 +98,16 @@ const SettingsScreen = () => {
     // itself does not unmount.
     BottomSheet.hide();
     await logout();
+    // Without it the person lands on Welcome with no word on what happened to
+    // the account (#260). A toast rather than a sheet: it is rendered above the
+    // navigator, so it does not depend on which stack is mounted by now. Longer
+    // than the default 4 s — two sentences have to be read.
+    Toast.show({
+      type: "success",
+      text1: t("account_deleted_title"),
+      text2: t("account_deleted_message"),
+      visibilityTime: 8000,
+    });
   };
 
   const handleTestPush = async () => {

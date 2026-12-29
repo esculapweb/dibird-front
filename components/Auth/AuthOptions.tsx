@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ThemeColors, useTheme } from "../../store/theme-context";
 import { LoginWithGoogle, LoginWithApple } from "../../util/auth";
 import { useApiError } from "../../hooks/useApiError";
+import { useAccountRestore } from "../../hooks/useAccountRestore";
 import { track } from "../../services/analytics";
 import { AppError } from "../../types";
 
@@ -31,6 +32,7 @@ const AuthOptions = ({ onEmailPress, onAuthenticated }: AuthOptionsProps) => {
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const { showErrorToast } = useApiError();
+  const offerRestore = useAccountRestore();
 
   const [googleLoginInProgress, setGoogleLoginInProgress] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -62,7 +64,7 @@ const AuthOptions = ({ onEmailPress, onAuthenticated }: AuthOptionsProps) => {
       onAuthenticated?.();
     } catch (e) {
       const err = e as AppError;
-      if (err.code !== "SIGN_IN_CANCELLED") {
+      if (err.code !== "SIGN_IN_CANCELLED" && !offerRestore(err)) {
         showErrorToast(err, "LoginWithGoogle");
       }
     } finally {
@@ -77,7 +79,7 @@ const AuthOptions = ({ onEmailPress, onAuthenticated }: AuthOptionsProps) => {
       onAuthenticated?.();
     } catch (e) {
       const err = e as AppError;
-      if (err.code !== "ERR_REQUEST_CANCELED") {
+      if (err.code !== "ERR_REQUEST_CANCELED" && !offerRestore(err)) {
         showErrorToast(err, "LoginWithApple");
       }
     }

@@ -18,6 +18,9 @@ jest.mock("../../../util/auth", () => ({
 jest.mock("../../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
 }));
+jest.mock("../../../hooks/useAccountRestore", () => ({
+  useAccountRestore: () => mockOfferRestore,
+}));
 jest.mock("../../../services/analytics", () => ({ track: jest.fn() }));
 
 import { Platform } from "react-native";
@@ -29,6 +32,7 @@ import { track } from "../../../services/analytics";
 import AuthOptions from "../AuthOptions";
 
 const mockShowErrorToast = jest.fn();
+const mockOfferRestore = jest.fn((_error: unknown) => false);
 const mockOnEmailPress = jest.fn();
 const mockOnAuthenticated = jest.fn();
 
@@ -97,6 +101,24 @@ describe("onAuthenticated", () => {
 
     expect(mockOnAuthenticated).not.toHaveBeenCalled();
     expect(mockShowErrorToast).toHaveBeenCalled();
+  });
+});
+
+describe("an account that is waiting to be erased", () => {
+  it.each([
+    ["Google", LoginWithGoogle, "auth-option-google"],
+    ["Apple", LoginWithApple, "auth-option-apple"],
+  ])("offers to restore it after %s instead of a toast", async (_name, login, testID) => {
+    const refusal = { status: 409 };
+    (login as jest.Mock).mockRejectedValueOnce(refusal);
+    mockOfferRestore.mockReturnValueOnce(true);
+    await renderOptions();
+
+    await fireEvent.press(await screen.findByTestId(testID));
+
+    expect(mockOfferRestore).toHaveBeenCalledWith(refusal);
+    expect(mockShowErrorToast).not.toHaveBeenCalled();
+    expect(mockOnAuthenticated).not.toHaveBeenCalled();
   });
 });
 

@@ -34,6 +34,7 @@ jest.mock("expo-apple-authentication", () => ({
   isAvailableAsync: jest.fn(),
 }));
 jest.mock("../../util/auth", () => ({
+  getPendingDeletion: () => null,
   LoginWithGoogle: jest.fn(),
   LoginWithApple: jest.fn(),
 }));

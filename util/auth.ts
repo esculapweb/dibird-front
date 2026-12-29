@@ -41,6 +41,38 @@ export const Login = async (email: string, password: string) => {
   return access;
 };
 
+/**
+ * What a sign-in into an account that is waiting to be erased is refused with
+ * (409, AccountPendingDeletion on the backend). The credentials were right, so
+ * the answer carries a token that cancels the deletion.
+ */
+export interface PendingDeletion {
+  restoreToken: string;
+  // The day the data is erased, "YYYY-MM-DD".
+  deletionDate: string;
+}
+
+export const getPendingDeletion = (error: unknown): PendingDeletion | null => {
+  const data = (error as AppError | undefined)?.response?.data;
+  if (data?.code !== "account_pending_deletion" || !data.restore_token)
+    return null;
+  return {
+    restoreToken: data.restore_token,
+    deletionDate: data.deletion_date ?? "",
+  };
+};
+
+/**
+ * Cancel the deletion. Returns the tokens instead of saving them: saveTokens
+ * swaps the navigator, and the caller has a sheet to close before that.
+ */
+export const restoreAccount = async (
+  token: string,
+): Promise<{ access: string; refresh: string }> => {
+  const { access, refresh } = await post("/myapi/account/restore/", { token });
+  return { access, refresh };
+};
+
 export const CreateUser = async (
   email: string,
   password: string,
@@ -308,6 +340,9 @@ export const LoginWithGoogle = async () => {
     if (error.isTimeout || error.isNetworkError || error.isServerError) {
       throw error;
     }
+
+    // Not a failure: the person is about to be offered their account back.
+    if (getPendingDeletion(error)) throw error;
 
     Sentry.captureException(error, {
       tags: {
