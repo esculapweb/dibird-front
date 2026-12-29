@@ -300,8 +300,38 @@ prebuild совпадает с SDK 57.
 **e2e Android: 37 из 37** за один прогон (эмулятор, Debug-сборка, `--reset`), нативных
 крашей нет.
 
-Осталось: preview-сборка EAS и smoke на реальных устройствах (карта, вход через Google и
-Apple, пуш, событие в Sentry, диктовка), затем `androidGradlePluginVersion` в AAB.
+**Сборки EAS 27.01.0 (29.12.2026)**, коммит `13a9b6f`: Android preview (APK, versionCode 21),
+в APK `androidGradlePluginVersion=9.2.1`; iOS production, сборка 24, отправлена в TestFlight.
+Preview для iOS не собран: в EAS нет подписи для `com.dibird.app.preview`, создать её можно
+только интерактивно, со входом в Apple.
+
+Android production — AAB, versionCode 22, тот же коммит: `androidGradlePluginVersion=9.2.1`,
+R8 в full mode (`isOptimizationsEnabled: true`, `isProGuardCompatibilityModeEnabled: false`).
+
+- **iPhone, сборка 24: проверено пользователем**, вход через Google и Apple работает.
+  События в Sentry приходят с обеих платформ.
+- **Android preview: вход через Google не работает, и это не от SDK 58.** `DEVELOPER_ERROR`
+  (REACT-NATIVE-1H): APK подписан ключом EAS (SHA-1 `AB:21:…:0E:06`), а в Firebase
+  зарегистрирован другой отпечаток. Поэтому вход проверяем на сборке из internal testing,
+  её подписывает Play.
+
+- **Android, сборка 22 из internal testing: проверено пользователем**, вход через Google
+  работает.
+
+СДЕЛАНО (29.12.2026).
+
+**Найдено на той же проверке: системная панель Android с тремя кнопками перекрывала низ
+шторок и вкладок** → [Notion #531](https://app.notion.com/p/4455501934238190a1a1c015641b90d6).
+СДЕЛАНО (29.12.2026), в сборки 22 и 24 не вошло. Приложение рисуется
+под панелью (edge-to-edge), её высота 48dp, а отступ снизу был меньше: в
+`UniversalBottomSheet` (все меню и подтверждения) и `ReportCommentSheet` — 24, в
+`AuthGateSheet` и `VoiceChecklistSheet` — 32, в `Tabs` — `insets.bottom - 8`, подписи
+вкладок срезались. Нажатие на край «Отмены» сворачивало приложение. Теперь отступ не меньше
+`insets.bottom`; вычитание 8 в `Tabs` оставлено только для iOS. Ошибка не от SDK 58: эти
+отступы те же в 26.12.0. На эмуляторе с жестами её не видно; включить три кнопки:
+`adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`.
+С ними e2e не гонять: `common/bootstrap.yaml` принимает системную кнопку «Back» за кнопку
+приложения.
 
 ---
 

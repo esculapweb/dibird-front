@@ -23,6 +23,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
@@ -86,7 +87,8 @@ const VoiceChecklistSheet = ({
 }: VoiceChecklistSheetProps) => {
   const { t, i18n } = useTranslation();
   const { Colors } = useTheme();
-  const styles = useMemo(() => stylesFn(Colors), [Colors]);
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => stylesFn(Colors, insets), [Colors, insets]);
   const queryClient = useQueryClient();
   const { date } = useFilters();
   const { language } = useLanguage();
@@ -517,11 +519,12 @@ const VoiceChecklistSheet = ({
 
 export default VoiceChecklistSheet;
 
-const stylesFn = (Colors: ThemeColors) =>
+const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
   StyleSheet.create({
     container: {
       paddingHorizontal: 16,
-      paddingBottom: 32,
+      // Clears the system bar, see UniversalBottomSheet.
+      paddingBottom: Math.max(32, insets.bottom),
       gap: 8,
     },
     title: {
