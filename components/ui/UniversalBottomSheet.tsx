@@ -353,6 +353,17 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
         shadowOpacity: 0.08,
         shadowRadius: 8,
         elevation: 10,
+        // gorhom paints the background on a child view, so the view carrying
+        // the shadow is transparent: iOS then has no outline to build a
+        // shadowPath from, renders the shadow from pixels and warns on every
+        // frame of the sheet's animation. Same color and corners as
+        // backgroundStyle below, so nothing changes visually. iOS only: on
+        // Android a background would make `elevation` start casting a shadow.
+        ...(Platform.OS === "ios" && {
+          backgroundColor: Colors.primary100,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+        }),
       }}
       backgroundStyle={{
         backgroundColor: Colors.primary100,
