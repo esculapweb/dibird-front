@@ -1649,6 +1649,7 @@ export const fetchStat = (
   order: string | null = "name",
   search: string,
   page?: number,
+  perPage?: number,
 ) => {
   const { first_seen, ...rest } = filters;
   filters = rest;
@@ -1664,6 +1665,12 @@ export const fetchStat = (
     firstSeenParams.first_seen_min = date_time_min;
     firstSeenParams.first_seen_max = date_time_max;
   }
+  // Pages of another size are other pages: without this in the cache key the
+  // two would overwrite each other. The default size stays out of the key, so
+  // that what is already cached on the device is still found.
+  const extraParams = perPage
+    ? { ...firstSeenParams, per_page: perPage }
+    : firstSeenParams;
 
   return fetchAbstract<StatPaginatedResponse<SpeciesItem>>(
     "/myapi/stat2/",
@@ -1671,8 +1678,8 @@ export const fetchStat = (
     order,
     search,
     page,
-    firstSeenParams,
-    undefined,
+    extraParams,
+    perPage,
     {
       table: statCacheTable,
       maxEntries: MAX_ENTRIES,
@@ -1680,37 +1687,58 @@ export const fetchStat = (
         ...data,
         results: sortSpeciesItems(data.results, ord),
       }),
-      // Offline and this exact seen/unseen tab was never cached: derive it
-      // from the "all" tab's cache instead of showing an error, since every
-      // item already carries the `seen` flag needed to split it back out.
-      deriveFallback:
-        targetSeen === null
-          ? undefined
-          : () => {
-              const allPrefix = buildListCacheKeyPrefix(
-                "/myapi/stat2/",
-                { ...filters, seen: null },
-                search ?? "",
-                page ?? 1,
-                firstSeenParams,
-              );
-              const allData = getCachedListResponseByPrefix<
-                StatPaginatedResponse<SpeciesItem>
-              >(statCacheTable, allPrefix);
-              if (!allData) return null;
+      deriveFallback: () => {
+        const cachedFirstPage = (
+          seen: boolean | null,
+          params: Record<string, unknown>,
+        ) =>
+          getCachedListResponseByPrefix<StatPaginatedResponse<SpeciesItem>>(
+            statCacheTable,
+            buildListCacheKeyPrefix(
+              "/myapi/stat2/",
+              { ...filters, seen },
+              search ?? "",
+              page ?? 1,
+              params,
+            ),
+          );
 
-              const results = allData.results.filter(
-                (item) => item.seen === targetSeen,
-              );
-              return {
-                ...allData,
-                results,
-                pagination: { ...allData.pagination, count: results.length },
-              };
-            },
+        // Asked for the whole list, and the ordinary first page is all of it.
+        if (perPage) {
+          const paged = cachedFirstPage(targetSeen, firstSeenParams);
+          if (paged?.pagination?.final === 1) return paged;
+        }
+
+        if (targetSeen === null) return null;
+
+        // Offline and this exact seen/unseen tab was never cached: derive it
+        // from the "all" tab's cache instead of showing an error, since every
+        // item already carries the `seen` flag needed to split it back out.
+        const allData = cachedFirstPage(null, extraParams);
+        if (!allData) return null;
+
+        const results = allData.results.filter(
+          (item) => item.seen === targetSeen,
+        );
+        return {
+          ...allData,
+          results,
+          pagination: { ...allData.pagination, count: results.length },
+        };
+      },
     },
   );
 };
+
+// Every row of the statistics list in one go, for the search on the device.
+// 2500 is the most the API gives per page (CustomPagination.max_page_size);
+// the largest country has about 2050 species.
+export const fetchWholeStat = (
+  filters: Filters,
+  order: string | null,
+  search: string,
+  page?: number,
+) => fetchStat(filters, order, search, page, 2500);
 
 export const fetchChecklist = (
   filters: Filters,

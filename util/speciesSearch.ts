@@ -1,3 +1,5 @@
+import { SpeciesItem } from "../types";
+
 /**
  * Client-side species search shared by every list that filters species in
  * memory (the species picker, a territory checklist, territory comparison,
@@ -72,3 +74,17 @@ export const createSearchMatcher = <T>(
   }
   return (item: T) => matches(query, namesOf(item), false);
 };
+
+// The rows of the statistics list (/myapi/stat2/) that match the query.
+export const filterStatSpecies = (
+  items: SpeciesItem[],
+  search: string,
+): SpeciesItem[] =>
+  items.filter(
+    createSearchMatcher(search, items, (item) => [
+      item.sp_name_lang,
+      item.sp_latin,
+      item.sp_name_en,
+      item.sp_name_ru,
+    ]),
+  );

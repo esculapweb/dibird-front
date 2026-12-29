@@ -12,6 +12,7 @@ interface SearchInputProps {
   onClear?: () => void;
   style?: StyleType;
   autoFocus?: boolean;
+  testID?: string;
 }
 
 const SearchInput = ({
@@ -21,6 +22,7 @@ const SearchInput = ({
   onClear,
   style,
   autoFocus,
+  testID,
 }: SearchInputProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
@@ -40,6 +42,7 @@ const SearchInput = ({
         autoCorrect={false}
         autoCapitalize="none"
         autoFocus={autoFocus}
+        testID={testID}
       />
 
       {showClear && (

@@ -29,11 +29,13 @@ import IconsHeader from "../components/ui/IconsHeader";
 import FilterChips from "../components/Filters/FilterChips";
 import { useList } from "../hooks/useList";
 import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
-import ItemsList from "../components/ui/ItemsList";
+import ItemsList, { LIST_SIDE_PADDING } from "../components/ui/ItemsList";
+import SearchInput from "../components/ui/SearchInput";
 import HeaderTitleWithBadge from "../components/ui/HeaderTitleWithBadge";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
 import { useSyncedFilters } from "../hooks/useSyncedFilters";
 import { useTheme, ThemeColors } from "../store/theme-context";
+import { WHOLE_LIST_KEY } from "../constants/queryKeys";
 import Layout from "../components/ui/Layout";
 import { BottomSheet } from "../services/bottomSheet";
 import {
@@ -46,6 +48,7 @@ import {
   Filters,
   IconType,
   IconButtonConfig,
+  EmptyStateAction,
   EmptyStateProps,
   ItemSection,
   FetchFunction,
@@ -62,6 +65,22 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   renderItem: ListRenderItem<T>;
   noItems: EmptyStateProps;
   showSearch?: boolean;
+  // Puts a search field above the list, always in sight, instead of
+  // `showSearch`'s one inside the filter sheet. The list follows every
+  // keystroke, so it is meant for one that searches on the device
+  // (`arrangeItems` or `searchOnDevice`). Null takes the field away for now (the checklist has
+  // nothing to search without a country) and its text stops counting.
+  searchPlaceholder?: string | null;
+  // For a list that arrives in pages: while there is something in the field
+  // above, `fetchAll` replaces fetchFunction (under a query key of its own) and
+  // `filter` narrows what it brought. The pages already on screen are searched
+  // meanwhile. Memoise it — a new object re-filters the list.
+  searchOnDevice?: {
+    fetchAll: FetchFunction<T>;
+    filter: (items: T[], search: string) => T[];
+  };
+  // Offered next to "clear search" when the field above matches nothing.
+  searchEmptyActions?: EmptyStateAction[];
   title: string;
   tabsMode?: seenMode;
   listHeader?: FlatListProps<T>["ListHeaderComponent"];
@@ -114,6 +133,9 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   // search — see useList's queryKeyExtra.
   queryKeyExtra?: string | null;
   topEl?: ReactNode;
+  // For a topEl that reaches the screen edges by design (a header with a
+  // divider under it) and pads its own content.
+  topElFullWidth?: boolean;
   bottomEl?: ReactNode;
   // Draws the loaded items itself instead of the standard scrolling list, for
   // a screen whose data reads as something other than rows (the observations
@@ -158,6 +180,9 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   renderItem,
   noItems,
   showSearch = false,
+  searchPlaceholder,
+  searchOnDevice,
+  searchEmptyActions,
   title,
   tabsMode,
   listHeader,
@@ -183,6 +208,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   customHeaderBadge,
   queryKeyExtra,
   topEl,
+  topElFullWidth = false,
   bottomEl,
   renderContent,
   fabBottomOffset = 0,
@@ -233,11 +259,20 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     allowedFilters,
   });
 
+  // The debounce is there to spare requests, and an inline search makes none.
+  const inlineSearch = searchPlaceholder ? search : "";
+  const isInlineSearchActive = inlineSearch.trim().length > 0;
+  const hasSheetSearch = searchPlaceholder === undefined;
+  const arrangeSearch = hasSheetSearch ? debouncedSearch : inlineSearch;
+
+  const activeDeviceSearch = isInlineSearchActive ? searchOnDevice : undefined;
+  const activeFetch = activeDeviceSearch?.fetchAll ?? fetchFunction;
+
   const fetchDataWrapper = useCallback(
     (filters: Filters, sort: string | null, search: string, page: number) => {
-      return fetchFunction(filters, sort, search, page, locationCoords);
+      return activeFetch(filters, sort, search, page, locationCoords);
     },
-    [fetchFunction, locationCoords],
+    [activeFetch, locationCoords],
   );
 
   const {
@@ -246,6 +281,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     hasNextPage,
     isFetchingNextPage,
     isLoading,
+    isPlaceholderData,
     isError,
     error,
     refetch,
@@ -254,11 +290,11 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     fetchFunction: fetchDataWrapper,
     filters,
     sort: arrangeItems ? null : sort,
-    search: arrangeItems ? "" : debouncedSearch,
+    search: arrangeItems || !hasSheetSearch ? "" : debouncedSearch,
     tabsMode,
     extraFilters,
     locationCoords,
-    queryKeyExtra,
+    queryKeyExtra: activeDeviceSearch ? WHOLE_LIST_KEY : queryKeyExtra,
     enabled: sortReady && filtersLoaded,
     staleTime,
   });
@@ -284,8 +320,10 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
       objects.add(id);
       return true;
     });
+    if (activeDeviceSearch)
+      return activeDeviceSearch.filter(uniqueItems, inlineSearch);
     return arrangeItems
-      ? arrangeItems(uniqueItems, sort, debouncedSearch)
+      ? arrangeItems(uniqueItems, sort, arrangeSearch)
       : uniqueItems;
     // sort/search only matter to arrangeItems; for every other list they
     // arrive together with new pages anyway.
@@ -293,8 +331,17 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     data?.pages,
     arrangeItems,
     arrangeItems && sort,
-    arrangeItems && debouncedSearch,
+    arrangeItems && arrangeSearch,
+    activeDeviceSearch,
+    activeDeviceSearch && inlineSearch,
   ]);
+
+  // Even fetchAll has a page limit; a list over it is read to the end.
+  const hasMoreToSearch =
+    !!activeDeviceSearch && !isPlaceholderData && !!hasNextPage && !isError;
+  useEffect(() => {
+    if (hasMoreToSearch && !isFetchingNextPage) fetchNextPage();
+  }, [hasMoreToSearch, isFetchingNextPage]);
 
   // The pull-to-refresh spinner has to follow the pull, not the query.
   // `isRefetching` is true for *any* background fetch: a page of infinite
@@ -318,12 +365,41 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
   const isEmpty = items.length === 0;
 
+  // What is on screen is still the previous list (or a part of the one being
+  // searched) — too early to say that nothing was found.
+  const isSearchPending =
+    isInlineSearchActive && (isPlaceholderData || hasMoreToSearch);
+  // The field must stay: the error overlay would replace it together with the
+  // way back to the list that did load.
+  const isSearchFailed = isInlineSearchActive && isError && !data;
+
   const emptyType =
-    !isLoading && isEmpty
-      ? isSearchActive || (hasActiveFilters && !noItemsWhenFiltered)
-        ? "filtered"
-        : "initial"
+    !isLoading && !isSearchPending && isEmpty
+      ? isInlineSearchActive
+        ? "search"
+        : (hasSheetSearch && isSearchActive) ||
+            (hasActiveFilters && !noItemsWhenFiltered)
+          ? "filtered"
+          : "initial"
       : undefined;
+
+  const clearSearch = () => setSearch("");
+
+  // Not ItemsList's "filtered" state: its only way out is resetting every
+  // filter, and a mistyped name must not cost the user their country.
+  const emptyState: EmptyStateProps =
+    emptyType === "search"
+      ? {
+          icon: "search-outline",
+          message: isSearchFailed ? error.message : t("nothing_found"),
+          actions: [
+            ...(isSearchFailed
+              ? [{ label: t("try_again"), onPress: () => void refetch() }]
+              : (searchEmptyActions ?? [])),
+            { label: t("clear_search"), onPress: clearSearch },
+          ],
+        }
+      : noItems;
 
   const handleLoadMore = () => {
     if (hasNextPage && !isFetchingNextPage) {
@@ -464,7 +540,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   // otherwise keep the already-loaded items and just let load-more silently
   // stop (hasNextPage still reflects the last successful page, so scrolling
   // to the end will simply retry).
-  if (isError && !data)
+  if (isError && !data && !isSearchFailed)
     return (
       <ErrorOverlay
         title={errorTitle}
@@ -477,7 +553,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     );
   // The first page renders inside the normal layout rather than replacing it,
   // so the view switch, filter chips and FAB stay put when the items arrive.
-  const isInitialLoading = isLoading || !data;
+  const isInitialLoading = isLoading || (!data && !isSearchFailed);
   // A custom body (the map) gets a plain block rather than rows.
   const loadingContent = renderContent ? (
     <SkeletonGroup style={styles.blockSkeleton} testID="list-skeleton">
@@ -498,20 +574,46 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
     />
   );
   const controlsInList = isCompactHeight && !isInitialLoading && !renderContent;
+  const searchField = !!searchPlaceholder && (
+    <SearchInput
+      value={search}
+      onChange={setSearch}
+      onClear={clearSearch}
+      placeholder={searchPlaceholder}
+      // In the list (landscape) the side padding is the list's own.
+      style={controlsInList ? styles.searchInList : styles.searchPinned}
+      testID="list-search-input"
+    />
+  );
   const controls = isCompactHeight ? (
-    (topEl || chips) && (
-      <View style={styles.controlsRow} testID="list-controls-row">
-        {chips && <View style={styles.controlsChips}>{chips}</View>}
-        {topEl && <View style={styles.controlsTop}>{topEl}</View>}
-      </View>
-    )
+    <>
+      {searchField}
+      {(topEl || chips) && (
+        <View
+          style={[styles.controlsRow, !controlsInList && styles.sideInset]}
+          testID="list-controls-row"
+        >
+          {chips && <View style={styles.controlsChips}>{chips}</View>}
+          {topEl && <View style={styles.controlsTop}>{topEl}</View>}
+        </View>
+      )}
+    </>
   ) : (
     <>
       {/* topEl sits outside the list, so it misses the padding ItemsList's
           contentContainerStyle gives everything inside it — without this the
-          view switch is pressed flat against the navigation header, unlike the
-          same switch in the checklist's list header. */}
-      {topEl && <View style={styles.topEl}>{topEl}</View>}
+          view switch is pressed flat against the navigation header and the
+          screen edges, unlike the same switch in the checklist's list header. */}
+      {topEl && (
+        <View
+          style={[styles.topEl, !topElFullWidth && styles.sideInset]}
+          testID="list-top-el"
+        >
+          {topEl}
+        </View>
+      )}
+      {/* Under topEl: it can be a header saying whose list this is. */}
+      {searchField}
       {chips}
     </>
   );
@@ -578,12 +680,13 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
           // A tab bar under the list (bottomEl) already clears the inset.
           bottomInset={!bottomEl}
           onEndReached={handleLoadMore}
-          isLoadingMore={isFetchingNextPage}
+          isLoadingMore={isFetchingNextPage || isSearchPending}
           emptyType={emptyType}
           onClear={handleClearFiltersSearch}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
-          noItems={noItems}
+          noItems={emptyState}
+          keyboardDismissMode={searchPlaceholder ? "on-drag" : undefined}
           listHeader={
             controlsInList ? (
               <>
@@ -617,6 +720,15 @@ const stylesFn = (
 ) =>
   StyleSheet.create({
     topEl: { paddingTop: 8 },
+    // The same as ItemsList's own side padding, so what is pinned above the
+    // list lines up with its rows.
+    sideInset: { paddingHorizontal: LIST_SIDE_PADDING },
+    searchPinned: {
+      marginTop: 8,
+      marginHorizontal: LIST_SIDE_PADDING,
+      marginBottom: 0,
+    },
+    searchInList: { marginBottom: 0 },
     controlsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     // The chips scroll sideways on their own, so they give way to topEl.
     controlsChips: { flexShrink: 1 },

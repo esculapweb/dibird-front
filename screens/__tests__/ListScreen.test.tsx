@@ -229,6 +229,21 @@ it("keeps topEl in place while the first page loads, so it doesn't jump", async 
   expect(screen.queryByTestId("items-list")).not.toBeOnTheScreen();
 });
 
+it("insets topEl from the screen edges like the rows, unless it is full-width", async () => {
+  // Regression: the list/map switch was pressed against the screen edges.
+  const props = { ...defaultProps(), topEl: <Text>view-switch</Text> };
+  await render(<ListScreen {...props} />);
+  expect(screen.getByTestId("list-top-el")).toHaveStyle({
+    paddingHorizontal: 12,
+  });
+
+  await screen.unmount();
+  await render(<ListScreen {...props} topElFullWidth />);
+  expect(screen.getByTestId("list-top-el")).not.toHaveStyle({
+    paddingHorizontal: 12,
+  });
+});
+
 describe("phone landscape", () => {
   afterEach(() => {
     mockCompactHeight = false;
@@ -632,6 +647,156 @@ describe("a list arranged on the device", () => {
     expect(arrangeItems).toHaveBeenCalledWith(expect.any(Array), "-name", "a");
     expect(screen.getByText("Beta")).toBeOnTheScreen();
     expect(screen.queryByText("Alpha")).toBeNull();
+  });
+});
+
+describe("inline search", () => {
+  const mockSetSearch = jest.fn();
+  const arrangeItems = (items: Item[], _sort: string | null, search: string) =>
+    items.filter((item) => item.name.includes(search));
+  const inlineProps = () => ({
+    ...defaultProps(),
+    arrangeItems,
+    searchPlaceholder: "find_a_bird",
+  });
+
+  it("follows every keystroke, without waiting for the debounce", async () => {
+    mockFilters({ search: "Be", debouncedSearch: "", setSearch: mockSetSearch });
+    mockListQuery({
+      data: { pages: [page([{ id: 1, name: "Alpha" }, { id: 2, name: "Beta" }])] },
+    });
+    await render(<ListScreen {...inlineProps()} />);
+
+    expect(screen.getByText("Beta")).toBeOnTheScreen();
+    expect(screen.queryByText("Alpha")).toBeNull();
+
+    await fireEvent.changeText(screen.getByTestId("list-search-input"), "Bet");
+    expect(mockSetSearch).toHaveBeenCalledWith("Bet");
+  });
+
+  it("offers to clear the search, not the filters, when nothing matches", async () => {
+    const searchElsewhere = jest.fn();
+    mockFilters({
+      search: "zzz",
+      hasActiveFilters: true,
+      setSearch: mockSetSearch,
+    });
+    await render(
+      <ListScreen
+        {...inlineProps()}
+        searchEmptyActions={[{ label: "elsewhere", onPress: searchElsewhere }]}
+      />,
+    );
+
+    expect(screen.getByText("nothing_found")).toBeOnTheScreen();
+    expect(screen.queryByText("reset_filters")).toBeNull();
+
+    await fireEvent.press(screen.getByText("elsewhere"));
+    expect(searchElsewhere).toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText("clear_search"));
+    expect(mockSetSearch).toHaveBeenCalledWith("");
+    expect(mockHandleClearFiltersSearch).not.toHaveBeenCalled();
+  });
+
+  it("ignores the leftover text while the field is taken away", async () => {
+    mockFilters({ search: "zzz", debouncedSearch: "zzz", isSearchActive: true });
+    await render(<ListScreen {...inlineProps()} searchPlaceholder={null} />);
+
+    expect(screen.queryByTestId("list-search-input")).toBeNull();
+    expect(screen.getByText("Alpha")).toBeOnTheScreen();
+
+    await screen.unmount();
+    mockListQuery({ data: { pages: [page([])] } });
+    await render(<ListScreen {...inlineProps()} searchPlaceholder={null} />);
+    expect(screen.getByText("no_items")).toBeOnTheScreen();
+  });
+
+  describe("of a list that arrives in pages", () => {
+    const fetchAll = jest.fn();
+    const pagedProps = () => ({
+      ...defaultProps(),
+      searchPlaceholder: "find_a_bird",
+      searchOnDevice: {
+        fetchAll,
+        filter: (items: Item[], search: string) =>
+          items.filter((item) => item.name.includes(search)),
+      },
+    });
+    const listArgs = () => (useList as jest.Mock).mock.calls.at(-1)[0];
+
+    it("asks for the whole list only while there is something to search for", async () => {
+      await render(<ListScreen {...pagedProps()} queryKeyExtra="tab" />);
+      listArgs().fetchFunction({}, null, "", 1);
+      expect(mockFetchFunction).toHaveBeenCalled();
+      expect(listArgs().queryKeyExtra).toBe("tab");
+
+      await screen.unmount();
+      mockFilters({ search: "Al", sort: "-name" });
+      await render(<ListScreen {...pagedProps()} queryKeyExtra="tab" />);
+      listArgs().fetchFunction({}, "-name", "", 1);
+      expect(fetchAll).toHaveBeenCalled();
+      // The order is still the server's; the query text never leaves.
+      expect(listArgs()).toMatchObject({
+        queryKeyExtra: "whole",
+        sort: "-name",
+        search: "",
+      });
+      expect(screen.getByText("Alpha")).toBeOnTheScreen();
+    });
+
+    it("does not say 'nothing found' until the whole list is here", async () => {
+      mockFilters({ search: "zzz" });
+      mockListQuery({ isPlaceholderData: true });
+      await render(<ListScreen {...pagedProps()} />);
+      expect(screen.queryByText("nothing_found")).toBeNull();
+
+      await screen.unmount();
+      mockListQuery({ isPlaceholderData: false });
+      await render(<ListScreen {...pagedProps()} />);
+      expect(screen.getByText("nothing_found")).toBeOnTheScreen();
+    });
+
+    it("reads on when even the whole list came in several pages", async () => {
+      mockFilters({ search: "zzz" });
+      mockListQuery({ hasNextPage: true });
+      await render(<ListScreen {...pagedProps()} />);
+      expect(mockFetchNextPage).toHaveBeenCalled();
+      expect(screen.queryByText("nothing_found")).toBeNull();
+    });
+
+    it("keeps the field when the whole list could not be loaded", async () => {
+      // clearAllMocks keeps implementations, and a test above made it reject.
+      mockRefetch.mockResolvedValue(undefined);
+      mockFilters({ search: "Al", setSearch: mockSetSearch });
+      mockListQuery({
+        data: undefined,
+        isError: true,
+        error: { message: "offline" },
+      });
+      await render(<ListScreen {...pagedProps()} />);
+
+      expect(screen.queryByText("list_error_title")).toBeNull();
+      expect(screen.getByTestId("list-search-input")).toBeOnTheScreen();
+      expect(screen.getByText("offline")).toBeOnTheScreen();
+
+      await fireEvent.press(screen.getByText("try_again"));
+      expect(mockRefetch).toHaveBeenCalled();
+      await fireEvent.press(screen.getByText("clear_search"));
+      expect(mockSetSearch).toHaveBeenCalledWith("");
+    });
+  });
+
+  it("scrolls away with the list in phone landscape", async () => {
+    mockCompactHeight = true;
+    try {
+      await render(<ListScreen {...inlineProps()} />);
+      expect(
+        within(screen.getByTestId("items-list")).getByTestId("list-search-input"),
+      ).toBeOnTheScreen();
+    } finally {
+      mockCompactHeight = false;
+    }
   });
 });
 

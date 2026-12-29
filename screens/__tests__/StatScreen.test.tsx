@@ -42,6 +42,7 @@ jest.mock("@react-navigation/native", () => ({
 }));
 jest.mock("../../util/fetches", () => ({
   fetchStat: jest.fn(),
+  fetchWholeStat: jest.fn(),
   fetchChecklist: jest.fn(),
   // Identity here: the ordering itself is unit-tested against the real
   // helper (util/__tests__/fetches.test.ts); what matters on this screen is
@@ -180,7 +181,7 @@ jest.mock("../ListScreen", () => ({
 import { Share, Platform } from "react-native";
 import { act, render, fireEvent } from "@testing-library/react-native";
 import Toast from "react-native-toast-message";
-import { fetchStat, fetchChecklist } from "../../util/fetches";
+import { fetchStat, fetchWholeStat, fetchChecklist } from "../../util/fetches";
 import { useFilters } from "../../store/filters-context";
 import { useProfile } from "../../store/profile-context";
 import { parseDeepLinkParams } from "../../util/parseDeepLinkParams";
@@ -240,6 +241,99 @@ describe("view mode", () => {
     expect(props.allowSort).toBe(false);
     // Nothing to share in checklist mode, and the menu goes with its only row.
     expect(() => openOverflow(props.headerRightEnd, (BottomSheet.showMenu as jest.Mock))).toThrow();
+  });
+});
+
+describe("checklist search", () => {
+  const ROWS = [
+    { type: "order", id: 1, name_lang: "Passeriformes" },
+    { type: "species", species_id: 10, name_lang: "Robin", latin: "Erithacus" },
+    { type: "order", id: 2, name_lang: "Owls" },
+    { type: "species", species_id: 11, name_lang: "Tawny Owl", latin: "Strix" },
+  ];
+  const renderChecklist = async (territory: number | null = 5) => {
+    mockRoute = createRouteMock("Checklist", {});
+    const result = await render(<StatScreen />);
+    await act(async () => {
+      await latestProps().onFiltersChange({ territory });
+    });
+    return result;
+  };
+
+  it("searches the loaded rows on the device, headers following their birds", async () => {
+    await renderChecklist();
+    const { arrangeItems, searchPlaceholder } = latestProps();
+
+    expect(searchPlaceholder).toBe("search_species_hint");
+    expect(
+      arrangeItems(ROWS, null, "strix").map(
+        (r: { name_lang: string }) => r.name_lang,
+      ),
+    ).toEqual(["Owls", "Tawny Owl"]);
+  });
+
+  it("has no field until a country is picked", async () => {
+    await renderChecklist(null);
+    expect(latestProps().searchPlaceholder).toBeNull();
+  });
+
+  it("offers to search all species from the seen and unseen tabs only", async () => {
+    mockFiltersCtx({ seenMode: "seen" });
+    await renderChecklist();
+    latestProps().searchEmptyActions[0].onPress();
+    expect(mockSetSeenMode).toHaveBeenCalledWith("all");
+
+    mockFiltersCtx({ seenMode: "all" });
+    await renderChecklist();
+    expect(latestProps().searchEmptyActions).toBeUndefined();
+  });
+
+  it("needs no other list: the checklist arrives whole", async () => {
+    await renderChecklist();
+    expect(latestProps().searchOnDevice).toBeUndefined();
+  });
+});
+
+describe("statistics search", () => {
+  const renderStats = async (territory: number | null) => {
+    await render(<StatScreen />);
+    await act(async () => {
+      await latestProps().onFiltersChange({ territory });
+    });
+  };
+
+  it("fetches the whole list for the open tab and finds a bird by any name", async () => {
+    mockFiltersCtx({ seenMode: "seen" });
+    await renderStats(5);
+    const { arrangeItems, searchOnDevice } = latestProps();
+    // The sort stays the server's.
+    expect(arrangeItems).toBeUndefined();
+
+    await searchOnDevice.fetchAll({ territory: 5 }, "name", "", 1);
+    expect(fetchWholeStat).toHaveBeenCalledWith(
+      { territory: 5, seen: true },
+      "name",
+      "",
+      1,
+    );
+    expect(fetchStat).not.toHaveBeenCalled();
+
+    const robin = { sp_name_lang: "European Robin", sp_name_ru: "Зарянка" };
+    const owl = { sp_name_lang: "Tawny Owl", sp_latin: "Strix aluco" };
+    expect(searchOnDevice.filter([robin, owl], "зарянка")).toEqual([robin]);
+    expect(searchOnDevice.filter([robin, owl], "strix")).toEqual([owl]);
+  });
+
+  it("without a country searches the observed species only", async () => {
+    mockFiltersCtx({ seenMode: "seen" });
+    await renderStats(null);
+    expect(latestProps().searchPlaceholder).toBe("search_species_hint");
+    // The other tabs are empty without a country — nowhere to send the search.
+    expect(latestProps().searchEmptyActions).toBeUndefined();
+
+    mockFiltersCtx({ seenMode: "all" });
+    await renderStats(null);
+    expect(latestProps().searchPlaceholder).toBeNull();
   });
 });
 

@@ -86,7 +86,7 @@ export type ErrorCode =
   | "VALIDATION"
   | "UNKNOWN";
 
-interface EmptyStateAction {
+export interface EmptyStateAction {
   label: string;
   onPress: () => void;
 }

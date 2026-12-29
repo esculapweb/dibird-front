@@ -49,7 +49,7 @@ it("restores with the queryClient, persister, a busted version, and a 24h max ag
   );
 });
 
-it("subscribes with a shouldDehydrateQuery that excludes only DiarySpecies", () => {
+it("subscribes with a shouldDehydrateQuery that excludes only DiarySpecies and whole lists", () => {
   startPersistingQueryCache();
 
   const call = mockPersistQueryClientSubscribe.mock.calls[0][0] as {
@@ -61,6 +61,8 @@ it("subscribes with a shouldDehydrateQuery that excludes only DiarySpecies", () 
   expect(shouldDehydrateQuery).toBeDefined();
 
   expect(shouldDehydrateQuery!({ queryKey: ["DiarySpecies", 1] })).toBe(false);
+  expect(shouldDehydrateQuery!({ queryKey: ["Stat", "{}", "whole"], state: { status: "success" } })).toBe(false);
+  expect(shouldDehydrateQuery!({ queryKey: ["Stat", "{}", null], state: { status: "success" } })).toBe(true);
   expect(shouldDehydrateQuery!({ queryKey: ["Places"], state: { status: "success" } })).toBe(true);
   expect(shouldDehydrateQuery!({ queryKey: ["DashboardStat"], state: { status: "success" } })).toBe(true);
 });

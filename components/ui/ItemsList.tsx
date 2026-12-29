@@ -43,6 +43,9 @@ interface ItemsListProps<T> {
   // first item and items keep theirs inside a group; items without a section
   // are drawn with no header. Pass a stable function — a new one regroups.
   getSection?: (item: T) => ItemSection | null;
+  // For a list under a search field pinned above it: scrolling the results is
+  // the only way to get the keyboard off them.
+  keyboardDismissMode?: FlatListProps<T>["keyboardDismissMode"];
 }
 
 type SectionedRow<T> =
@@ -78,6 +81,8 @@ const toSectionedRows = <T,>(
 
 const LIST_PADDING = 8;
 
+export const LIST_SIDE_PADDING = 12;
+
 // Space between grid cells, in both directions.
 export const GRID_GAP = 6;
 
@@ -96,6 +101,7 @@ const ItemsList = <T,>({
   numColumns = 1,
   bottomInset = false,
   getSection,
+  keyboardDismissMode,
 }: ItemsListProps<T>) => {
   const { Colors } = useTheme();
   const styles = useMemo(() => stylesFn(Colors), [Colors]);
@@ -203,6 +209,7 @@ const ItemsList = <T,>({
     // focus is spent on dismissing the keyboard, so the first tap looks
     // like it did nothing (same as SelectListModal's list).
     keyboardShouldPersistTaps: "handled" as const,
+    keyboardDismissMode,
     initialNumToRender: 12,
     maxToRenderPerBatch: 10,
     windowSize: 5,
@@ -245,7 +252,10 @@ export default ItemsList;
 
 const stylesFn = (Colors: ThemeColors) =>
   StyleSheet.create({
-    list: { paddingHorizontal: 12, paddingVertical: LIST_PADDING },
+    list: {
+      paddingHorizontal: LIST_SIDE_PADDING,
+      paddingVertical: LIST_PADDING,
+    },
     gridRow: { marginHorizontal: -GRID_GAP / 2 },
     cell: { padding: GRID_GAP / 2 },
     sectionRow: { flexDirection: "row" },

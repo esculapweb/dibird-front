@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
-import { fetchStat, fetchUserProfile } from "../util/fetches";
+import { fetchStat, fetchWholeStat, fetchUserProfile } from "../util/fetches";
+import { filterStatSpecies } from "../util/speciesSearch";
 import { StaleTime } from "../constants/staleTime";
 import StatCard from "../components/Stats/StatCard";
 import Tabs from "../components/ui/Tabs";
@@ -79,8 +80,15 @@ const UserStatScreen = () => {
     actions: [],
   });
 
-  const fetchData = useCallback(
-    (filters: Filters, sort: string | null, search: string, page: number) => {
+  // `whole` — every row at once, for the search on the device.
+  const loadRows = useCallback(
+    (
+      filters: Filters,
+      sort: string | null,
+      search: string,
+      page: number,
+      whole: boolean,
+    ) => {
       const safeFilters = { ...filters };
 
       if (!safeFilters.territory && seenMode !== "seen") {
@@ -92,10 +100,33 @@ const UserStatScreen = () => {
       safeFilters.seen =
         seenMode === "seen" ? true : seenMode === "unseen" ? false : null;
 
-      return fetchStat(safeFilters, sort, search, page);
+      const fetchRows = whole ? fetchWholeStat : fetchStat;
+      return fetchRows(safeFilters, sort, search, page);
     },
-    [seenMode, t],
+    [seenMode],
   );
+
+  const fetchData = useCallback(
+    (filters: Filters, sort: string | null, search: string, page: number) =>
+      loadRows(filters, sort, search, page, false),
+    [loadRows],
+  );
+
+  const statSearch = useMemo(
+    () => ({
+      fetchAll: (
+        filters: Filters,
+        sort: string | null,
+        search: string,
+        page: number,
+      ) => loadRows(filters, sort, search, page, true),
+      filter: filterStatSpecies,
+    }),
+    [loadRows],
+  );
+
+  // Without a country only the observed species make a list (see loadRows).
+  const hasRowsToSearch = !!currentFilters?.territory || seenMode === "seen";
 
   const handleShare = useCallback(async () => {
     const url = buildShareUrl(
@@ -249,6 +280,20 @@ const UserStatScreen = () => {
       customHeaderBadge={customHeaderBadge}
       onFirstPageData={handleFirstPageData}
       topEl={topEl}
+      topElFullWidth
+      searchOnDevice={statSearch}
+      searchPlaceholder={hasRowsToSearch ? t("search_species_hint") : null}
+      // The search looks through the open tab only — see StatScreen.
+      searchEmptyActions={
+        seenMode === "all" || !currentFilters?.territory
+          ? undefined
+          : [
+              {
+                label: t("search_all_species"),
+                onPress: () => setSeenMode("all"),
+              },
+            ]
+      }
       bottomEl={
         <Tabs
           tabOptions={tabOptions}
