@@ -45,7 +45,12 @@ onFlowComplete:
       ACTION: "collection"
 
 # No clearState: session reuse, like every other signed-in flow.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 - runFlow: common/bootstrap.yaml
 
 # ---- Main: the card counts photographed species ----
@@ -195,7 +200,6 @@ onFlowComplete:
 
 # ---- fresh process: the switch stays off ----
 - stopApp
-- launchApp
 - runFlow: common/bootstrap.yaml
 - tapOn:
     id: "burger-menu-button"

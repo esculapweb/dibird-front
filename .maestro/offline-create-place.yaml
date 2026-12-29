@@ -131,16 +131,15 @@ tags:
 
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "place-save-button"
 
 # A successful save replaces the editor with the detail screen — used as
 # a wait gate before `back`.
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 10000
 - assertVisible: "Offline Test Place"
 - back
 - assertVisible:
@@ -183,13 +182,12 @@ tags:
     text: "Latitude"
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "place-save-button"
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 10000
 - assertVisible: "Offline Test Place Updated"
 
 - toggleAirplaneMode

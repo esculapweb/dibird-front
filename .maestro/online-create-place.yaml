@@ -103,10 +103,18 @@ tags:
       id: "place-name-input"
     timeout: 8000
     optional: true
+# "Is it there?", not "is it absent?": the answer that comes at once is the usual
+# one — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.editorOpen = false}
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: "place-name-input"
+    commands:
+      - evalScript: ${output.editorOpen = true}
+- runFlow:
+    when:
+      true: ${!output.editorOpen}
     commands:
       - tapOn:
           id: "list-add-button"
@@ -119,9 +127,20 @@ tags:
 # A leftover place at the mock fix (a run that died before its DELETE) puts
 # the "you already have a place here" card on top of the form. Optional: on a
 # clean account there is nothing to dismiss.
-- tapOn:
-    id: "nearby-place-dismiss"
-    optional: true
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.nearbyCard = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "nearby-place-dismiss"
+    commands:
+      - evalScript: ${output.nearbyCard = false}
+- runFlow:
+    when:
+      true: ${output.nearbyCard}
+    commands:
+      - tapOn:
+          id: "nearby-place-dismiss"
 # The coordinates are one folded summary row by default (PlaceForm) — open
 # them for the lat/lng inputs and the "Latitude" label tapped below.
 - tapOn:
@@ -144,13 +163,6 @@ tags:
     id: "place-want-to-visit-toggle"
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "place-save-button"
 # Asserted on the detail screen's edit button, not on the name: the editor's
 # own name field reports its contents as text too, so a save that never went
 # through (e.g. the reverse geocode hadn't filled Country yet and the form
@@ -190,13 +202,6 @@ tags:
 - tapOn: ".*Latitude.*"
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "place-save-button"
 - extendedWaitUntil:
     visible:
       id: "place-edit-button"

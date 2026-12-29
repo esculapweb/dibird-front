@@ -32,7 +32,12 @@ tags:
 onFlowComplete:
   - runFlow: common/reset-species-layout.yaml
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -69,11 +74,7 @@ onFlowComplete:
 # A country's species tab, reached by link so the flow doesn't depend on the
 # account's own country.
 - openLink: "dibird://territory/austria/"
-# iOS 26 puts an `Open in "DiBird (Dev)"?` prompt in front of a custom-scheme
-# link handed to an app that is already in the foreground.
-- tapOn:
-    text: "Open"
-    optional: true
+# No tap on iOS's `Open in "DiBird (Dev)"?` prompt: run.sh approves the scheme.
 - extendedWaitUntil:
     visible:
       id: "species-tile-.*"
@@ -82,9 +83,6 @@ onFlowComplete:
 
 # ---- ...unless a link names its own layout ----
 - openLink: "dibird://territory/austria/?view=flat"
-- tapOn:
-    text: "Open"
-    optional: true
 - waitForAnimationToEnd
 # The switch is part of the list's header, which TaxonChildrenList renders
 # only once the species are in (a LoadingOverlay until then) — so with it on
@@ -99,7 +97,6 @@ onFlowComplete:
     timeout: 15000
 
 # ---- and now the part that needs a real restart ----
-- launchApp
 - runFlow: common/bootstrap.yaml
 - scrollUntilVisible:
     element: ".*Birds of the world.*"

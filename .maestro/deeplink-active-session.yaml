@@ -36,17 +36,18 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
 # ---- a catalogue link ----
 - openLink: "dibird://species/osprey/"
-# iOS 26 puts an `Open in "DiBird (Dev)"?` prompt in front of a custom-scheme
-# link handed to an app that is already in the foreground.
-- tapOn:
-    text: "Open"
-    optional: true
+# No tap on iOS's `Open in "DiBird (Dev)"?` prompt: run.sh approves the scheme.
 - extendedWaitUntil:
     visible:
       id: "species-scroll"
@@ -80,10 +81,13 @@ tags:
 
 # ---- auth links ----
 - openLink: "dibird://accounts/login/"
-- tapOn:
-    text: "Open"
+# Nothing is supposed to happen here, so there is nothing to wait for — and the
+# assertions below would pass before a wrong navigation had the time to show.
+# A plain pause: the selector is never on screen.
+- extendedWaitUntil:
+    visible: "__never_rendered__"
+    timeout: 3000
     optional: true
-- waitForAnimationToEnd
 - assertVisible:
     id: "quick-action-observation"
 - assertNotVisible:
@@ -92,9 +96,6 @@ tags:
 # A reset key is useless to someone who is already inside; they get the form
 # that does not need one.
 - openLink: "dibird://accounts/password/reset/key/687-de75v1-de5817b3b216c8dc/"
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible:
       id: "current-password-input"
@@ -110,9 +111,6 @@ tags:
 # ---- a record link with an id ----
 - runScript: common/first-community-observation.js
 - openLink: "dibird://my/community/${output.communityId}/"
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible: ".*${output.communitySpecies}.*"
     timeout: 20000
@@ -132,9 +130,6 @@ tags:
 # linking.ts strips the locale prefix to find the screen; it must not switch
 # the interface language on the way. "Locations" is the English list title.
 - openLink: "dibird://ru/my/place/"
-- tapOn:
-    text: "Open"
-    optional: true
 # "Locations" is also a section title on MainScreen, so the title alone would
 # pass without the link going anywhere; MainScreen has to be gone first.
 - extendedWaitUntil:
@@ -150,9 +145,6 @@ tags:
 
 # ---- the profile ----
 - openLink: "dibird://my/profile/"
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible:
       id: "profile-save-button"

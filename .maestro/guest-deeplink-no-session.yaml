@@ -47,11 +47,7 @@ tags:
     timeout: 20000
 
 - openLink: "dibird://species/osprey/"
-# iOS 26 puts an `Open in "DiBird (Dev)"?` prompt in front of a custom-scheme
-# link handed to an app that is already in the foreground.
-- tapOn:
-    text: "Open"
-    optional: true
+# No tap on iOS's `Open in "DiBird (Dev)"?` prompt: run.sh approves the scheme.
 - extendedWaitUntil:
     visible:
       id: "species-scroll"
@@ -81,10 +77,18 @@ tags:
       id: "auth-option-email"
     timeout: 5000
     optional: true
+# "Is it there?", not "is it absent?": the answer that comes at once is the usual
+# one — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.sheetUp = false}
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: "auth-option-email"
+    commands:
+      - evalScript: ${output.sheetUp = true}
+- runFlow:
+    when:
+      true: ${!output.sheetUp}
     commands:
       - tapOn:
           id: "add-observation-fab"

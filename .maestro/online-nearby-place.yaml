@@ -105,9 +105,20 @@ tags:
 # then this very card shows up here — on the setup step, where it is noise,
 # and where it shifts the form's fields down. Optional: on a clean account
 # there is nothing to dismiss.
-- tapOn:
-    id: "nearby-place-dismiss"
-    optional: true
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.nearbyCard = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "nearby-place-dismiss"
+    commands:
+      - evalScript: ${output.nearbyCard = false}
+- runFlow:
+    when:
+      true: ${output.nearbyCard}
+    commands:
+      - tapOn:
+          id: "nearby-place-dismiss"
 
 # The coordinates are one folded summary row by default (PlaceForm) — open
 # them for the lat/lng inputs and the "Latitude" label tapped below.
@@ -123,13 +134,6 @@ tags:
 - tapOn: ".*Latitude.*"
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "place-save-button"
 # Back in the observation form, with the new place filled into the picker and
 # the form's territory moved to wherever the pin landed.
 - extendedWaitUntil:

@@ -40,7 +40,12 @@ onFlowComplete:
       ACTION: "read"
 
 # No clearState: session reuse — see offline-create-observation.yaml.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 - runFlow: common/android-bootstrap.yaml
 
 # ---- A new observation, dated today, with the 2019 photo ----
@@ -80,9 +85,18 @@ onFlowComplete:
     visible: "Photo taken on .*"
     timeout: 15000
 # A first-run banner above the grid; it only appears on some runs.
-- tapOn:
-    text: "Dismiss"
-    optional: true
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.pickerBanner = true}
+- runFlow:
+    when:
+      notVisible: "Dismiss"
+    commands:
+      - evalScript: ${output.pickerBanner = false}
+- runFlow:
+    when:
+      true: ${output.pickerBanner}
+    commands:
+      - tapOn: "Dismiss"
 # Sorted newest first, so the 2019 picture is at the bottom of the grid.
 - scrollUntilVisible:
     element: "Photo taken on .*2019.*"
@@ -106,9 +120,18 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Photo taken on .*"
     timeout: 15000
-- tapOn:
-    text: "Dismiss"
-    optional: true
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.pickerBanner = true}
+- runFlow:
+    when:
+      notVisible: "Dismiss"
+    commands:
+      - evalScript: ${output.pickerBanner = false}
+- runFlow:
+    when:
+      true: ${output.pickerBanner}
+    commands:
+      - tapOn: "Dismiss"
 # A non-digit on both sides of the day, so "Dec 2" cannot match "Dec 20" and
 # "2 Dec" cannot match "12 Dec".
 - scrollUntilVisible:
@@ -124,13 +147,6 @@ onFlowComplete:
 
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 - extendedWaitUntil:
     visible:

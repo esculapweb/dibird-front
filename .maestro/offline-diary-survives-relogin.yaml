@@ -41,7 +41,12 @@ tags:
 # No clearState: session reuse — see offline-create-observation.yaml. The
 # local mutation-queue db isn't reset between flows either, so this flow's own
 # create->delete cycle must net to zero on its own.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 
 - runFlow: common/android-bootstrap.yaml
 
@@ -79,13 +84,6 @@ tags:
 - tapOn: ".*Location.*"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "diary-save-button"
 
 # Where the app lands after a create depends on the device (Notion #291, see
 # common/fresh-diary-species-list.yaml): without on-device dictation it goes
@@ -97,10 +95,17 @@ tags:
     visible:
       id: "modal-close-button|diary-voice-button"
     timeout: 25000
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.speciesListOpen = true}
 - runFlow:
     when:
-      visible:
+      notVisible:
         id: "modal-close-button"
+    commands:
+      - evalScript: ${output.speciesListOpen = false}
+- runFlow:
+    when:
+      true: ${output.speciesListOpen}
     commands:
       - tapOn:
           id: "modal-close-button"

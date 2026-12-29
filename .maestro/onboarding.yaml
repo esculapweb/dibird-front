@@ -189,11 +189,13 @@ onFlowComplete:
 # itself is still on screen. The reverse order would race itself — after a tap
 # on a card the tiles disappear together with the step, and the second "no
 # tiles" branch would fire on the success screen instead.
+- evalScript: ${output.speciesTiles = true}
 - runFlow:
     when:
       notVisible:
         id: "onboarding-species-\\d+"
     commands:
+      - evalScript: ${output.speciesTiles = false}
       - tapOn:
           id: "dropdown-trigger-SpeciesDropdown"
       - extendedWaitUntil:
@@ -207,8 +209,7 @@ onFlowComplete:
           id: "option-row-0"
 - runFlow:
     when:
-      visible:
-        id: "onboarding-species-\\d+"
+      true: ${output.speciesTiles}
     commands:
       - tapOn:
           id: "onboarding-species-\\d+"
@@ -234,7 +235,6 @@ onFlowComplete:
 # check here is that bootstrap reached MainScreen at all: with the flag still
 # set, `Onboarding` would be the root of the stack again, and there is simply
 # no dashboard in it.
-- launchApp
 - runFlow: common/bootstrap.yaml
 - assertNotVisible:
     id: "onboarding-step-1"

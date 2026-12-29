@@ -76,10 +76,18 @@ tags:
       id: "place-coords-toggle"
     timeout: 8000
     optional: true
+# "Is it there?", not "is it absent?": the answer that comes at once is the usual
+# one — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.editorOpen = false}
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: "place-coords-toggle"
+    commands:
+      - evalScript: ${output.editorOpen = true}
+- runFlow:
+    when:
+      true: ${!output.editorOpen}
     commands:
       - tapOn:
           id: "list-add-button"
@@ -100,13 +108,6 @@ tags:
 - tapOn: ".*Latitude.*"
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "place-save-button"
 - extendedWaitUntil:
     visible:
       id: "place-edit-button"

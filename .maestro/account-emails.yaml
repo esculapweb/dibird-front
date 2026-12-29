@@ -24,7 +24,12 @@ tags:
   - android
 ---
 # No clearState: session reuse, like every other signed-in flow.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -54,14 +59,23 @@ tags:
 # ---- leftovers from a run that died before its cleanup ----
 # Optional by construction: on a clean account there is no such row and the
 # whole block is skipped.
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.extraEmailLeft = true}
 - runFlow:
     when:
-      visible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+      notVisible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+    commands:
+      - evalScript: ${output.extraEmailLeft = false}
+- runFlow:
+    when:
+      true: ${output.extraEmailLeft}
     commands:
       - tapOn: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
       - extendedWaitUntil:
           visible: ".*Remove.*"
           timeout: 6000
+      # The sheet is still sliding up — see the removal at the end of the flow.
+      - waitForAnimationToEnd
       - tapOn: ".*Remove.*"
       - tapOn:
           id: "bottom-sheet-confirm-button"
@@ -129,6 +143,10 @@ tags:
 - extendedWaitUntil:
     visible: ".*Remove.*"
     timeout: 6000
+# "Visible" comes true while the sheet is still sliding up, and a tap aimed at
+# where the row was a moment ago misses it: the menu stays open and the confirm
+# sheet never comes.
+- waitForAnimationToEnd
 - tapOn: ".*Remove.*"
 # Removal is not undoable, so it goes through the confirm sheet rather than
 # straight off the menu row — the same UniversalBottomSheet every delete uses.

@@ -22,7 +22,12 @@ tags:
 # No clearState: session reuse — see offline-create-observation.yaml. The
 # local mutation-queue db also isn't reset between flows, so this flow's own
 # create->delete cycle for both entities must net to zero on its own.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 
 - runFlow: common/android-bootstrap.yaml
 
@@ -57,13 +62,6 @@ tags:
     text: "Location"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "diary-save-button"
 
 # ---- CREATE Observation nested inside that (still unsynced) Diary ----
 # Local-first create lands on the (temp-id) detail screen even offline.
@@ -84,13 +82,6 @@ tags:
     id: "select-multiple-done"
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 # Diary-scoped create/edit navigates back to the diary detail it was opened
 # from (returnMode: "back" — see DiaryDetailScreen's handleAdd), unlike the

@@ -22,7 +22,12 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -55,13 +60,6 @@ tags:
 - tapOn: ".*Location.*"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "diary-save-button"
 
 # ---- TWO species checked in one go ----
 # Creating a diary goes on to its first observation with the species list
@@ -102,13 +100,6 @@ tags:
 - assertVisible: ".*${output.secondSpecies}.*"
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "observation-save-button"
 
 # ---- both of them are in the diary ----
 - extendedWaitUntil:

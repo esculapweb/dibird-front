@@ -30,7 +30,12 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -113,15 +118,6 @@ tags:
 # gets here — no recovery branch needed on either save.
 - tapOn:
     id: "observation-save-button"
-# The dev-client's "problem loading the project" screen after an HMR socket
-# drop — Android only in practice, but harmless to check for on both.
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "observation-save-button"
 # A successful save lands on the new observation's detail screen. Asserted on
 # the edit button specifically: it only renders when is_owner is true on a
 # real persisted item, confirming the save reached the server. (Deleting moved
@@ -136,13 +132,12 @@ tags:
 - tapOn: ".*Public.*"
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "observation-save-button"
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 10000
 - assertVisible: ".*Private.*"
 
 # ---- DELETE, online ----

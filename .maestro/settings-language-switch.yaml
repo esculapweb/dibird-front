@@ -19,7 +19,12 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -72,9 +77,19 @@ tags:
 # then shows its error state instead of the list, and with no list there is no
 # search box to assert on either. Retry once rather than fail on the backend
 # having a slow minute; in Russian, because that is what the app is in by now.
+- extendedWaitUntil:
+    visible: ".*(Найти вид по названию|Попробовать снова).*"
+    timeout: 20000
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.catalogueFailed = true}
 - runFlow:
     when:
-      visible: ".*Попробовать снова.*"
+      notVisible: ".*Попробовать снова.*"
+    commands:
+      - evalScript: ${output.catalogueFailed = false}
+- runFlow:
+    when:
+      true: ${output.catalogueFailed}
     commands:
       - tapOn: ".*Попробовать снова.*"
       - waitForAnimationToEnd

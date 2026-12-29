@@ -15,12 +15,19 @@
 # appId is inert here — see back.yaml.
 appId: ${APP_ID}
 ---
+# "Is it there?", not "is it absent?": the answer that comes at once is the usual
+# one — see "What a miss costs" in bootstrap.yaml.
+- evalScript: ${output.listUp = false}
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: "species-view-photos"
     commands:
-      - launchApp
+      - evalScript: ${output.listUp = true}
+- runFlow:
+    when:
+      true: ${!output.listUp}
+    commands:
       - runFlow: bootstrap.yaml
       - scrollUntilVisible:
           element: ".*Birds of the world.*"
@@ -40,9 +47,16 @@ appId: ${APP_ID}
     visible:
       id: "species-captions-toggle"
     timeout: 15000
+# Asked as "is it absent?" — see "What a miss costs" in bootstrap.yaml.
+- evalScript: ${output.namesOff = true}
 - runFlow:
     when:
-      visible: "Show species names"
+      notVisible: "Show species names"
+    commands:
+      - evalScript: ${output.namesOff = false}
+- runFlow:
+    when:
+      true: ${output.namesOff}
     commands:
       - tapOn:
           id: "species-captions-toggle"

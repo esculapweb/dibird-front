@@ -189,9 +189,10 @@ if [ "$PLATFORM" = "android" ]; then
   # code, not just from the API: when the dropped HMR socket makes RN
   # re-fetch the bundle, the reload dies on ENETUNREACH and the dev-client
   # replaces the whole app with its "There was a problem loading the
-  # project" screen mid-flow — the offline flows' `when: visible: "Reload"`
-  # guards exist only to paper over that, and they lose the race whenever
-  # the error screen appears a beat later than the guard is evaluated.
+  # project" screen mid-flow. The flows used to carry `when: visible:
+  # "Reload"` guards to paper over that; with the tunnel they never once
+  # fired and cost ~7s each, so they are gone — this line is what keeps that
+  # screen away.
   # `adb reverse` makes the emulator's own loopback the Metro address, and
   # loopback (unlike wifi/cellular) stays up in airplane mode, so reloads
   # keep working while offline. Verified with `toybox nc` inside the
@@ -233,6 +234,18 @@ else
     echo "No booted iOS simulator found — open Simulator.app (or 'xcrun simctl boot <name>') first." >&2
     exit 1
   fi
+  # iOS puts an `Open in "DiBird (Dev)"?` system prompt in front of a
+  # custom-scheme link until it has been accepted once, and it swallows every tap
+  # underneath. Accepting it is remembered in this defaults domain of the
+  # simulator, so write the answer there instead of having the flows look for the
+  # button (7s per link when it isn't there, which is nearly always — Notion
+  # #529). Before every run: a reinstall of the app or a new simulator starts
+  # without it. A failure is not fatal here — common/connect.yaml then fails on
+  # the prompt itself.
+  for scheme in "exp+dibird" "dibird"; do
+    xcrun simctl spawn "$TARGET" defaults write com.apple.launchservices.schemeapproval \
+      "com.apple.CoreSimulator.CoreSimulatorBridge-->$scheme" com.dibird.app.dev || true
+  done
   # Same as on Android: a path to a single flow can be passed as an argument
   # (`npm run e2e:ios -- .maestro/guest-browse.yaml`). The iOS branch used to
   # ignore it, and debugging one flow meant calling `maestro test` by hand,
