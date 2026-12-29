@@ -272,7 +272,7 @@ AGP 9.2.1, Gradle 9.4.1, Kotlin 2.2.0, compileSdk 37 / targetSdk 36 / minSdk 24,
 release-APK без крашей, запуск release-сборки iOS в симуляторе, AndroidManifest после
 prebuild совпадает с SDK 57.
 
-**e2e iOS: 25 из 28 за полный прогон.**
+**e2e iOS: 25 из 28 за первый полный прогон, 28 из 28 после исправлений (29.12.2026).**
 
 - `deeplink-active-session` — разовый сбой, повтор зелёный.
 - `account-emails` — не от SDK 58: на сборке SDK 57 падает там же. Тост «Confirmation
