@@ -264,7 +264,14 @@ const getGoogleTokens = async (): Promise<{
   return { idToken, accessToken };
 };
 
-/** The Apple half of a sign-in — same split, same reason, as for Google. */
+/**
+ * The Apple half of a sign-in — same split, same reason, as for Google.
+ *
+ * Besides the identity token both callers send `authorizationCode`: the backend
+ * trades it for the token it has to revoke when the account is deleted (an App
+ * Store requirement, myapi/services/apple_tokens.py). It works once and lives
+ * for five minutes, so it cannot be sent later.
+ */
 const getAppleCredential = () =>
   AppleAuthentication.signInAsync({
     requestedScopes: [
@@ -362,7 +369,7 @@ export const LoginWithGoogle = async () => {
 export const LoginWithApple = async () => {
   const credential = await getAppleCredential();
 
-  const { identityToken, fullName } = credential;
+  const { identityToken, authorizationCode, fullName } = credential;
   if (!identityToken) throw new Error("Apple: no identity_token");
 
   const { access, refresh, is_new_user } = await post(
@@ -370,6 +377,7 @@ export const LoginWithApple = async () => {
     {
       access_token: identityToken,
       id_token: identityToken,
+      code: authorizationCode ?? undefined,
       first_name: fullName?.givenName ?? "",
       last_name: fullName?.familyName ?? "",
     },
@@ -420,12 +428,14 @@ export const connectGoogle = async () => {
 
 /** Attach Apple to the account that is already signed in. */
 export const connectApple = async () => {
-  const { identityToken, fullName } = await getAppleCredential();
+  const { identityToken, authorizationCode, fullName } =
+    await getAppleCredential();
   if (!identityToken) throw new Error("Apple: no identity_token");
 
   await post("/auth/apple/connect/", {
     access_token: identityToken,
     id_token: identityToken,
+    code: authorizationCode ?? undefined,
     first_name: fullName?.givenName ?? "",
     last_name: fullName?.familyName ?? "",
   });

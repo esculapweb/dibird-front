@@ -441,6 +441,7 @@ describe("LoginWithApple", () => {
   it("saves the returned tokens and logs sign_up for a new user", async () => {
     (AppleAuthentication.signInAsync as jest.Mock).mockResolvedValueOnce({
       identityToken: "idt",
+      authorizationCode: "one-time-code",
       fullName: { givenName: "Jane", familyName: "Doe" },
     });
     apiPost.mockResolvedValueOnce({
@@ -454,6 +455,8 @@ describe("LoginWithApple", () => {
       {
         access_token: "idt",
         id_token: "idt",
+        // Without it the backend has nothing to revoke on account deletion.
+        code: "one-time-code",
         first_name: "Jane",
         last_name: "Doe",
       },
@@ -617,6 +620,7 @@ describe("connecting a provider to an account already signed in", () => {
   it("posts the Apple identity token to the connect endpoint", async () => {
     (AppleAuthentication.signInAsync as jest.Mock).mockResolvedValueOnce({
       identityToken: "id-token",
+      authorizationCode: "one-time-code",
       fullName: { givenName: "Jane", familyName: "Doe" },
     });
     apiPost.mockResolvedValueOnce({ data: {} });
@@ -629,6 +633,7 @@ describe("connecting a provider to an account already signed in", () => {
       {
         access_token: "id-token",
         id_token: "id-token",
+        code: "one-time-code",
         first_name: "Jane",
         last_name: "Doe",
       },

@@ -12,24 +12,14 @@ import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { setAnalyticsUserId, setUserProps } from "../services/analytics";
 import { db } from "../services/db/client";
-import { queryClient } from "../services/queryClient";
-import { clearPersistedQueryCache } from "../services/queryPersist";
 import { mutationQueueTable, profileTable } from "../services/db/schema";
 import * as profileRepository from "../hooks/repositories/profileRepository";
-import * as observationRepository from "../hooks/repositories/observationRepository";
-import { deleteLocalPhotos } from "../util/photoFiles";
-import * as diaryRepository from "../hooks/repositories/diaryRepository";
-import * as placeRepository from "../hooks/repositories/placeRepository";
-import { clearAllListCaches } from "../hooks/repositories/listCacheRepository";
-import { clearReferenceData } from "../hooks/repositories/referenceRepository";
+import * as notificationRepository from "../hooks/repositories/notificationRepository";
+import { wipeIfUserChanged } from "../services/localUserData";
 import * as profileSync from "../services/sync/profileSync";
 import * as avatarSync from "../services/sync/avatarSync";
 import { subscribeToReconnect } from "../services/sync/networkStatus";
-import {
-  initGlobalFilters,
-  getLastLoggedInUserId,
-  setLastLoggedInUserId,
-} from "../util/storageHelper";
+import { initGlobalFilters } from "../util/storageHelper";
 import { AppError, Profile, ProfileFormData } from "../types";
 import { logError } from "../services/errors";
 
@@ -141,6 +131,9 @@ export const ProfileProvider = ({
 
     if (!isAuthenticated) {
       profileRepository.clearProfile();
+      // On every logout, unlike diaries and observations (wipeLocalUserData): a
+      // mark lost to an offline logout only leaves a notification unread.
+      notificationRepository.clearAllLocal();
       setError(null);
       setInitialLoadAttempted(false);
       setAnalyticsUserId(null);
@@ -155,43 +148,9 @@ export const ProfileProvider = ({
     if (!profile) return;
 
     (async () => {
-      // A different account logging in on the same device shouldn't inherit
-      // whatever offline observation/diary/place data (synced mirrors *and*
-      // still-unsynced edits) the previous session left behind — but an
-      // ordinary re-login of the *same* user (e.g. after a 401-triggered
-      // logout) must keep it, since that's exactly the data a forced logout
-      // shouldn't lose. lastLoggedInUserId deliberately survives Logout()'s
-      // AsyncStorage wipe (see util/storageHelper.ts) so this comparison
-      // still works right after a logout, not just across app restarts.
-      if (profile.user) {
-        const lastUserId = await getLastLoggedInUserId();
-        if (lastUserId !== null && lastUserId !== profile.user) {
-          // Also wipes the queued photos of the previous account, and hands
-          // back their local files so they don't linger in documentDirectory.
-          deleteLocalPhotos(observationRepository.clearAllLocal());
-          diaryRepository.clearAllLocal();
-          placeRepository.clearAllLocal();
-          // Same reasoning as the local repositories above, but for the
-          // React Query cache (in-memory and its AsyncStorage persistence,
-          // see services/queryPersist.ts) — territory/species/stat data
-          // cached under the previous account must not leak into this one.
-          queryClient.clear();
-          await clearPersistedQueryCache();
-          // And the SQLite read-through caches: raw list/stat responses
-          // (observations, diaries, places, notifications, ratings...) plus
-          // the countries dropdown with its per-user `favourite` flags. Their
-          // keys are built from URL/language/filters/search/page only, with no
-          // user id in them, so the next account hits the previous one's rows
-          // on identical filters — and an offline read serves them without
-          // even trying the network (services/cacheFallback.ts). AppStack's
-          // onLogout callback clears both, but it is only registered once
-          // AppNavigator mounts, which a session killed by a failed token
-          // refresh during the splash screen never reaches.
-          clearAllListCaches();
-          clearReferenceData();
-        }
-        await setLastLoggedInUserId(profile.user);
-      }
+      // Normally a no-op: the auth context has already done it, before the
+      // session started (prepareForSession). Left for the case it could not.
+      if (profile.user) await wipeIfUserChanged(profile.user);
 
       await initGlobalFilters(profile.territory ?? null);
       onProfileSavedCallbacks.forEach((cb) => cb(profile.territory ?? null));

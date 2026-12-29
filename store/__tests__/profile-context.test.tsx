@@ -25,25 +25,11 @@ jest.mock("../../hooks/repositories/profileRepository", () => ({
   retryMutation: jest.fn(),
   discardMutation: jest.fn(),
 }));
-jest.mock("../../hooks/repositories/observationRepository", () => ({
-  // Returns the local files of photos that were still queued for the previous
-  // account — profile-context passes them straight to deleteLocalPhotos.
-  clearAllLocal: jest.fn(() => ["file:///pending-photo.jpg"]),
-}));
-jest.mock("../../util/photoFiles", () => ({
-  deleteLocalPhotos: jest.fn(async () => {}),
-}));
-jest.mock("../../hooks/repositories/diaryRepository", () => ({
+jest.mock("../../hooks/repositories/notificationRepository", () => ({
   clearAllLocal: jest.fn(),
 }));
-jest.mock("../../hooks/repositories/placeRepository", () => ({
-  clearAllLocal: jest.fn(),
-}));
-jest.mock("../../hooks/repositories/listCacheRepository", () => ({
-  clearAllListCaches: jest.fn(),
-}));
-jest.mock("../../hooks/repositories/referenceRepository", () => ({
-  clearReferenceData: jest.fn(),
+jest.mock("../../services/localUserData", () => ({
+  wipeIfUserChanged: jest.fn(async () => {}),
 }));
 
 jest.mock("../../services/sync/profileSync", () => ({
@@ -69,21 +55,9 @@ jest.mock("../../services/sync/networkStatus", () => {
 });
 jest.mock("../../util/storageHelper", () => ({
   initGlobalFilters: jest.fn(async () => {}),
-  getLastLoggedInUserId: jest.fn(async () => null),
-  setLastLoggedInUserId: jest.fn(async () => {}),
 }));
 jest.mock("../../services/errors", () => ({
   logError: jest.fn(),
-}));
-// Real services/queryPersist.ts touches the actual AsyncStorage native
-// module (unmocked here, unlike util/storageHelper.ts's tests) — stub both
-// it and queryClient so this test stays focused on the account-switch
-// wiring in profile-context.tsx rather than React Query internals.
-jest.mock("../../services/queryClient", () => ({
-  queryClient: { clear: jest.fn() },
-}));
-jest.mock("../../services/queryPersist", () => ({
-  clearPersistedQueryCache: jest.fn(async () => {}),
 }));
 jest.mock("@react-native-firebase/analytics", () => ({
   getAnalytics: jest.fn(() => ({})),
@@ -108,19 +82,9 @@ import { AppError } from "../../types";
 import { runProfileSync } from "../../services/sync/profileSync";
 import { runAvatarSync } from "../../services/sync/avatarSync";
 import * as profileRepository from "../../hooks/repositories/profileRepository";
-import * as observationRepository from "../../hooks/repositories/observationRepository";
-import { deleteLocalPhotos } from "../../util/photoFiles";
-import * as diaryRepository from "../../hooks/repositories/diaryRepository";
-import * as placeRepository from "../../hooks/repositories/placeRepository";
-import { clearAllListCaches } from "../../hooks/repositories/listCacheRepository";
-import { clearReferenceData } from "../../hooks/repositories/referenceRepository";
-import {
-  getLastLoggedInUserId,
-  initGlobalFilters,
-  setLastLoggedInUserId,
-} from "../../util/storageHelper";
-import { queryClient } from "../../services/queryClient";
-import { clearPersistedQueryCache } from "../../services/queryPersist";
+import * as notificationRepository from "../../hooks/repositories/notificationRepository";
+import { wipeIfUserChanged } from "../../services/localUserData";
+import { initGlobalFilters } from "../../util/storageHelper";
 
 const networkStatusMock = require("../../services/sync/networkStatus") as {
   __emitReconnect: () => void;
@@ -156,7 +120,6 @@ beforeEach(() => {
   (profileRepository.rowToProfile as jest.Mock).mockReturnValue(null);
   (runProfileSync as jest.Mock).mockResolvedValue(undefined);
   (runAvatarSync as jest.Mock).mockResolvedValue(undefined);
-  (getLastLoggedInUserId as jest.Mock).mockResolvedValue(null);
   networkStatusMock.__resetReconnectListeners();
   appStateListeners = [];
   jest.spyOn(AppState, "addEventListener").mockImplementation((_event, cb) => {
@@ -244,89 +207,21 @@ it("does not re-run on a quick background/foreground flicker under the 10 second
   expect(runAvatarSync).not.toHaveBeenCalled();
 });
 
-// A different account logging in on the same device shouldn't inherit
-// whatever offline observation/diary/place data the previous session left
-// behind (both synced mirror rows and still-unsynced edits — see
-// hooks/repositories/{observation,diary,place}Repository.ts's clearAllLocal),
-// nor the caches keyed without a user id (React Query, the SQLite
-// read-through list caches, the countries dropdown with its per-user
-// `favourite` flags) — but an ordinary re-login of the *same* user (e.g. after
-// a 401-triggered logout) must keep it. lastLoggedInUserId is what
-// distinguishes the two — see the effect in profile-context.tsx keyed on
-// `updatedAt`.
-describe("account switch detection", () => {
-  const mockLoadedProfile = (userId: number) => {
-    (useLiveQuery as jest.Mock).mockReturnValue({
-      data: [{}],
-      updatedAt: Date.now(),
-    });
-    (profileRepository.rowToProfile as jest.Mock).mockReturnValue({
-      user: userId,
-      user_data: {
-        username: "u",
-        first_name: "F",
-        last_name: "L",
-        email: "u@example.com",
-        is_active: true,
-      },
-      avatar: "",
-      avatar_thumbnail: "",
-      private: false,
-      private_diary: false,
-      registration_ip: "",
-      timezone: "",
-      territory: null,
-    });
-  };
-
-  it("wipes observation/diary/place local data when a different user logs in", async () => {
-    (getLastLoggedInUserId as jest.Mock).mockResolvedValue(10);
-    mockLoadedProfile(99);
-
-    await renderProvider();
-
-    await waitFor(() => expect(setLastLoggedInUserId).toHaveBeenCalledWith(99));
-    expect(observationRepository.clearAllLocal).toHaveBeenCalledTimes(1);
-    expect(deleteLocalPhotos).toHaveBeenCalledWith(["file:///pending-photo.jpg"]);
-    expect(diaryRepository.clearAllLocal).toHaveBeenCalledTimes(1);
-    expect(placeRepository.clearAllLocal).toHaveBeenCalledTimes(1);
-    expect(queryClient.clear).toHaveBeenCalledTimes(1);
-    expect(clearPersistedQueryCache).toHaveBeenCalledTimes(1);
-    expect(clearAllListCaches).toHaveBeenCalledTimes(1);
-    expect(clearReferenceData).toHaveBeenCalledTimes(1);
+// The fallback for a user the auth context could not tell from the token. What
+// it decides and wipes is services/__tests__/localUserData.test.ts.
+it("checks the loaded profile's user against the previous one", async () => {
+  (useLiveQuery as jest.Mock).mockReturnValue({
+    data: [{}],
+    updatedAt: Date.now(),
+  });
+  (profileRepository.rowToProfile as jest.Mock).mockReturnValue({
+    user: 99,
+    territory: null,
   });
 
-  it("does not wipe when the same user re-authenticates (e.g. after a 401-triggered logout)", async () => {
-    (getLastLoggedInUserId as jest.Mock).mockResolvedValue(99);
-    mockLoadedProfile(99);
+  await renderProvider();
 
-    await renderProvider();
-
-    await waitFor(() => expect(setLastLoggedInUserId).toHaveBeenCalledWith(99));
-    expect(observationRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(diaryRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(placeRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(queryClient.clear).not.toHaveBeenCalled();
-    expect(clearPersistedQueryCache).not.toHaveBeenCalled();
-    expect(clearAllListCaches).not.toHaveBeenCalled();
-    expect(clearReferenceData).not.toHaveBeenCalled();
-  });
-
-  it("does not wipe on the very first login on a device (no last user recorded yet)", async () => {
-    (getLastLoggedInUserId as jest.Mock).mockResolvedValue(null);
-    mockLoadedProfile(99);
-
-    await renderProvider();
-
-    await waitFor(() => expect(setLastLoggedInUserId).toHaveBeenCalledWith(99));
-    expect(observationRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(diaryRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(placeRepository.clearAllLocal).not.toHaveBeenCalled();
-    expect(queryClient.clear).not.toHaveBeenCalled();
-    expect(clearPersistedQueryCache).not.toHaveBeenCalled();
-    expect(clearAllListCaches).not.toHaveBeenCalled();
-    expect(clearReferenceData).not.toHaveBeenCalled();
-  });
+  await waitFor(() => expect(wipeIfUserChanged).toHaveBeenCalledWith(99));
 });
 
 describe("useProfile", () => {
@@ -475,6 +370,7 @@ describe("sign-out", () => {
     await renderWithProbe({ isAuthenticated: false });
 
     expect(profileRepository.clearProfile).toHaveBeenCalledTimes(1);
+    expect(notificationRepository.clearAllLocal).toHaveBeenCalledTimes(1);
     expect(setAnalyticsUserId).toHaveBeenCalledWith(null);
     expect(setUserProps).toHaveBeenCalledWith({ guest_or_registered: "guest" });
     expect(runProfileSync).not.toHaveBeenCalled();
@@ -484,6 +380,7 @@ describe("sign-out", () => {
     await renderWithProbe({ isAuthenticated: false, isInitializing: true });
 
     expect(profileRepository.clearProfile).not.toHaveBeenCalled();
+    expect(notificationRepository.clearAllLocal).not.toHaveBeenCalled();
     expect(runProfileSync).not.toHaveBeenCalled();
     expect(setAnalyticsUserId).not.toHaveBeenCalled();
   });

@@ -1,5 +1,7 @@
 {
   "about_species": "about",
+  "account_deleted_apple_button": "Open Apple's instructions",
+  "account_deleted_apple_message": "DiBird may still be listed among the apps in your Apple Account. We cannot remove it from there ourselves, but Apple explains how to do it.",
   "account_deleted_message": "The data will be erased in 30 days. If you change your mind, sign in before then.",
   "account_deleted_title": "Your account has been closed",
   "achievements": "Achievements",
@@ -228,6 +230,7 @@
   "delete_profile": "Delete account",
   "delete_profile_input_label": "Type your email address to confirm:",
   "delete_profile_title": "Delete account?",
+  "delete_profile_unsent_warning": "Some changes on this device have not been sent yet. They will be lost even if you restore the account.",
   "delete_profile_warning": "The account will be closed right away, and your data will be erased in 30 days. Until then you can sign in and restore it.\n\nOf your public observations only the species, date, country and count will remain, without any link to you.",
   "delete_reminder": "Delete reminder",
   "delete_title": "Delete",

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Alert } from "react-native";
+import { StyleSheet, Alert, Linking } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
 import Toast from "react-native-toast-message";
@@ -23,10 +23,11 @@ import { useBiometricSetting } from "../hooks/useBiometricSetting";
 import { requestPushPermission } from "../hooks/usePushNotifications";
 import { canUseBiometrics } from "../services/bio";
 import { BottomSheet } from "../services/bottomSheet";
-import { deleteMyProfile } from "../util/fetches";
+import { deleteMyProfile, fetchMySocialAccounts } from "../util/fetches";
 import { useApiError } from "../hooks/useApiError";
 import api from "../services/api";
-import { logError } from "../services/errors";
+import { logError, reportWarning } from "../services/errors";
+import { hasUnsentChanges, wipeLocalUserData } from "../services/localUserData";
 import {
   answerAnalyticsConsent,
   useAnalyticsConsent,
@@ -34,6 +35,22 @@ import {
 import { isE2eProfile } from "../util/e2eAccounts";
 
 const APP_REVIEW_PROFILE_ID = 9386;
+
+// "Manage your apps with Sign in with Apple". Without a locale in the path Apple
+// picks the language of the device itself.
+const APPLE_DISCONNECT_URL = "https://support.apple.com/102571";
+
+// Not worth failing a deletion over: without the answer the person only misses
+// the hint.
+const needsManualAppleDisconnect = async () => {
+  try {
+    const accounts = await fetchMySocialAccounts();
+    return accounts.some((item) => item.needs_manual_disconnect);
+  } catch (e) {
+    logError(e, "needsManualAppleDisconnect");
+    return false;
+  }
+};
 
 const SettingsScreen = () => {
   const { t } = useTranslation();
@@ -88,6 +105,8 @@ const SettingsScreen = () => {
   }, []);
 
   const handleDeleteConfirmed = async () => {
+    // Asked before the deletion: after it there is nobody to ask for.
+    const appleByHand = await needsManualAppleDisconnect();
     const status = await deleteMyProfile(userEmail);
     if (status !== 204) return;
     // The sheet is closed before the logout rather than by the regular
@@ -98,6 +117,38 @@ const SettingsScreen = () => {
     // itself does not unmount.
     BottomSheet.hide();
     await logout();
+    // Only a deletion does this, not every logout (Notion #542). If the account
+    // is restored, everything the server had is downloaded again. After the
+    // logout, so that no mounted screen or running sync writes the rows back.
+    // A failure must not read as "could not delete": the account is closed.
+    try {
+      await wipeLocalUserData();
+    } catch (e) {
+      reportWarning(e, "wipeLocalUserData");
+    }
+    // Apple requires the hint for an account whose access we cannot revoke. Not
+    // the toast below: it neither looks tappable nor waits to be read. And not
+    // BottomSheet: the confirmation is still closing here (slower than usual,
+    // the keyboard goes down with it), and its onDismiss wipes whatever is shown
+    // meanwhile — on a device the hint never appeared (2026-12-29).
+    if (appleByHand) {
+      Alert.alert(
+        t("account_deleted_title"),
+        `${t("account_deleted_message")}\n\n${t("account_deleted_apple_message")}`,
+        [
+          { text: t("done"), style: "cancel" },
+          {
+            text: t("account_deleted_apple_button"),
+            onPress: () => {
+              Linking.openURL(APPLE_DISCONNECT_URL).catch((e) =>
+                logError(e, "openAppleInstructions"),
+              );
+            },
+          },
+        ],
+      );
+      return;
+    }
     // Without it the person lands on Welcome with no word on what happened to
     // the account (#260). A toast rather than a sheet: it is rendered above the
     // navigator, so it does not depend on which stack is mounted by now. Longer
@@ -152,7 +203,10 @@ const SettingsScreen = () => {
   const handleShowBottomSheet = () =>
     BottomSheet.show({
       title: t("delete_profile_title"),
-      description: t("delete_profile_warning"),
+      // The only part of the data that a restored account does not get back.
+      description: hasUnsentChanges()
+        ? `${t("delete_profile_warning")}\n\n${t("delete_profile_unsent_warning")}`
+        : t("delete_profile_warning"),
       confirmText: t("delete_confirm_button"),
       cancelText: t("cancel"),
       danger: true,

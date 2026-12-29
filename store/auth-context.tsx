@@ -4,6 +4,7 @@ import {
   useEffect,
   useContext,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -16,6 +17,7 @@ import i18n from "../services/i18n";
 import { shouldUseBiometrics } from "../services/bio";
 import { unregisterPushToken } from "../util/fetches";
 import { logError } from "../services/errors";
+import { prepareForSession } from "../services/localUserData";
 import { cancelAllPlaceReminders } from "../services/placeReminders";
 import { loadPushToken, clearPushToken } from "../util/storageHelper";
 
@@ -39,7 +41,16 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
 
+  const hasSessionRef = useRef(false);
+  useEffect(() => {
+    hasSessionRef.current = !!authToken;
+  }, [authToken]);
+
   const authenticate = useCallback(async (access: string | null) => {
+    // Only for a session that starts. A token refreshed within a running one
+    // belongs to the same user, and waiting there could let a logout slip in
+    // between and be undone by the setAuthToken below.
+    if (access && !hasSessionRef.current) await prepareForSession(access);
     setAuthToken(access);
     if (access) await SecureStore.setItemAsync("access", access);
   }, []);
@@ -89,7 +100,12 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
           }
         }
         const storedToken = await SecureStore.getItemAsync("access");
-        if (storedToken) setAuthToken(storedToken);
+        if (storedToken) {
+          // The app may have been killed between saving this token and the
+          // check in `authenticate`.
+          await prepareForSession(storedToken);
+          setAuthToken(storedToken);
+        }
       } catch (e) {
         if (__DEV__) console.warn("SecureStore unavailable on restore:", e);
       } finally {

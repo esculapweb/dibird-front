@@ -146,6 +146,10 @@ export interface SocialAccountItem {
   email: string | null;
   last_login: string;
   date_joined: string;
+  // Apple only: the backend holds no token to revoke on account deletion, so
+  // the person has to remove DiBird from their Apple Account by hand
+  // (needs_manual_disconnect in myapi/services/apple_tokens.py).
+  needs_manual_disconnect?: boolean;
 }
 
 /** The providers the app can connect on its own — it holds no others' SDKs. */

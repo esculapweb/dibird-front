@@ -146,13 +146,16 @@ export const pollExportStatus = async (): Promise<GdprExport> => {
   return res.data;
 };
 
+/** Where the export archive lands; removed by services/localUserData.ts. */
+export const exportFileUri = () =>
+  FileSystem.documentDirectory + "dibird_export.zip";
+
 export const downloadExportFile = async (
   data: GdprExport,
   token: string | null,
 ) => {
   const url = `${Config.baseUrl}/myapi/gdpr/download/?token=${data.download_token}`;
-  const dest = FileSystem.documentDirectory + "dibird_export.zip";
-  return FileSystem.downloadAsync(url, dest, {
+  return FileSystem.downloadAsync(url, exportFileUri(), {
     headers: { Authorization: `Bearer ${token}` },
   });
 };
