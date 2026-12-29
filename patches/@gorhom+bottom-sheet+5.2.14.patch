@@ -1,0 +1,17 @@
+diff --git a/node_modules/@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx b/node_modules/@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
+index a0345b0..f57f71b 100644
+--- a/node_modules/@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
++++ b/node_modules/@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
+@@ -144,6 +144,12 @@ const BottomSheetBackdropComponent = ({
+     <Animated.View
+       style={containerStyle}
+       pointerEvents={pointerEvents}
++      // iOS: left unset, UIKit guesses this flag for a translucent full-screen
++      // view and caches the guess on the UIView. Fabric recycles that UIView,
++      // and on the next open it can become the sheet's own container: the stale
++      // "modal" then hides its sibling, this backdrop, from VoiceOver and
++      // XCUITest. Set explicitly, it is reset to NO when the view is reused.
++      accessibilityViewIsModal={true}
+       accessible={_providedAccessible ?? undefined}
+       accessibilityRole={_providedAccessibilityRole ?? undefined}
+       accessibilityLabel={_providedAccessibilityLabel ?? undefined}
