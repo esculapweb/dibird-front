@@ -9,6 +9,7 @@ import SearchInput from "./SearchInput";
 import { sortOptionsList } from "../../util/sortOptionsList";
 import { createSearchMatcher } from "../../util/speciesSearch";
 import RadioGroup from "./RadioGroup";
+import SortLine from "../Sort/SortLine";
 import FlatButtonBottom from "./FlatButtonBottom";
 import ViewSwitch from "./ViewSwitch";
 import PlacesMap from "../Map/PlacesMap";
@@ -91,7 +92,6 @@ const SelectListModal = ({
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const sortOptions = type ? sortOptionsList(type) : [];
-  const [sortOrder, setSortOrder] = useState(sort ?? null);
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
   // An array, not a Set: the selection order is the order the form shows the
   // chosen species in.
@@ -101,6 +101,9 @@ const SelectListModal = ({
   // Losing the connection with the map open falls back to the list rather
   // than leaving MapL's offline placeholder as the only thing on screen.
   const showMap = mapEnabled && online && view === "map";
+  // Points on a map have no order; the lists of orders, families and genera
+  // have only one.
+  const canSort = sortOptions.length > 0 && !showMap;
 
   // Every opening starts from what the form currently holds, so closing the
   // list without "Done" discards the checks made in it.
@@ -128,6 +131,11 @@ const SelectListModal = ({
         .filter((o) => o.value === "distance" || o.value === "-distance")
         .map((o) => o.value)
     : [];
+  // The order the rows are really in. Until there is a fix the server answers
+  // a distance sort by name (PlaceDropdown2ViewSet), and the list turns to
+  // distance by itself once the coordinates are known.
+  const currentSort =
+    sort && disabledSortValues.includes(sort) ? "name" : (sort ?? null);
 
   // Species are found by any of their names — Latin, English, Russian —
   // whatever the UI language is (Notion #497); other lists by their label.
@@ -141,10 +149,6 @@ const SelectListModal = ({
     });
     return options.filter(matcher);
   }, [options, search, type]);
-
-  useEffect(() => {
-    setSortOrder(sort ?? null);
-  }, [sort]);
 
   const mapFeatures = useMemo(
     () =>
@@ -163,7 +167,6 @@ const SelectListModal = ({
   );
 
   const handleSortChange = (val: string | null) => {
-    setSortOrder(val);
     setSortMenuVisible(false);
     onSortChange?.(val);
   };
@@ -198,8 +201,6 @@ const SelectListModal = ({
       visible={visible}
       onClose={onClose}
       title={title}
-      showSortIcon={!!type && !showMap}
-      onSort={() => setSortMenuVisible((prev) => !prev)}
     >
       {/* With no places yet the map still has a job: a tap on it adds the
           first one. */}
@@ -231,11 +232,26 @@ const SelectListModal = ({
             </View>
           )}
 
-          {sortMenuVisible && !showMap && (
+          {/* Pinned, not a list header: getItemLayout and the scroll to the
+              selected row count from the first option. Shows the sort as it
+              came, not a local copy of the tap: a tap on "distance" may still
+              be waiting for the location permission, or be refused it. */}
+          {canSort && (
+            <View style={styles.sortLine}>
+              <SortLine
+                sort={currentSort}
+                expanded={sortMenuVisible}
+                onPress={() => setSortMenuVisible((prev) => !prev)}
+                testID="picker-sort-button"
+              />
+            </View>
+          )}
+
+          {canSort && sortMenuVisible && (
             <View style={styles.sortMenu}>
               <RadioGroup
-                label={t("sorting")}
-                value={sortOrder}
+                testID="picker-sort"
+                value={currentSort}
                 onChange={handleSortChange}
                 direction="column"
                 options={sortOptions}
@@ -342,6 +358,9 @@ const stylesFn = (Colors: ThemeColors) =>
       color: Colors.textSecondary,
       fontSize: 16,
       textAlign: "center",
+    },
+    sortLine: {
+      paddingHorizontal: 12,
     },
     sortMenu: {
       backgroundColor: Colors.primary100,

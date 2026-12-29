@@ -14,7 +14,6 @@ import { MODAL_SUPPORTED_ORIENTATIONS } from "../../constants/modalOrientations"
 
 import IconButton from "./IconButton";
 
-const ICON_SIZE = 18;
 const BUTTON_SIZE = 36;
 
 interface ModalWrapperProps {
@@ -23,8 +22,6 @@ interface ModalWrapperProps {
   onApply?: () => void;
   visible: boolean;
   title?: string;
-  onSort?: () => void;
-  showSortIcon?: boolean;
 }
 
 const ModalWrapper = ({
@@ -33,8 +30,6 @@ const ModalWrapper = ({
   onApply,
   visible,
   title,
-  onSort,
-  showSortIcon,
 }: ModalWrapperProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
@@ -77,18 +72,6 @@ const ModalWrapper = ({
               </Text>
             )}
 
-            {showSortIcon && onSort && (
-              <View style={styles.sortWrapper}>
-                <IconButton
-                  onPress={onSort}
-                  accessibilityLabel={t("sorting")}
-                  icon="swap-vertical"
-                  size={ICON_SIZE}
-                  tintColor={Colors.textSecondary}
-                />
-              </View>
-            )}
-
             {onApply && (
               <IconButton
                 onPress={onApply}
@@ -129,14 +112,5 @@ const stylesFn = (Colors: ThemeColors) =>
       fontSize: 16,
       fontWeight: "600",
       color: Colors.textMain,
-    },
-    sortWrapper: {
-      borderWidth: 1,
-      borderColor: Colors.textSecondary,
-      borderRadius: 14,
-      width: 28,
-      height: 28,
-      alignItems: "center",
-      justifyContent: "center",
     },
   });

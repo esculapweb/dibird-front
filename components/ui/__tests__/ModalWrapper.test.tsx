@@ -37,7 +37,6 @@ import ModalWrapper from "../ModalWrapper";
 
 const mockOnClose = jest.fn();
 const mockOnApply = jest.fn();
-const mockOnSort = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -97,41 +96,6 @@ it("shows the title only when given", async () => {
     </ModalWrapper>,
   );
   expect(screen.getByText("Filters")).toBeOnTheScreen();
-});
-
-describe("sort icon", () => {
-  it("is hidden unless both showSortIcon and onSort are given", async () => {
-    const { rerender } = await render(
-      <ModalWrapper visible onClose={mockOnClose} showSortIcon>
-        <Text>body</Text>
-      </ModalWrapper>,
-    );
-    expect(screen.queryByText("swap-vertical")).not.toBeOnTheScreen();
-
-    await rerender(
-      <ModalWrapper visible onClose={mockOnClose} onSort={mockOnSort}>
-        <Text>body</Text>
-      </ModalWrapper>,
-    );
-    expect(screen.queryByText("swap-vertical")).not.toBeOnTheScreen();
-
-    await rerender(
-      <ModalWrapper visible onClose={mockOnClose} showSortIcon onSort={mockOnSort}>
-        <Text>body</Text>
-      </ModalWrapper>,
-    );
-    expect(screen.getByText("swap-vertical")).toBeOnTheScreen();
-  });
-
-  it("calls onSort when pressed", async () => {
-    await render(
-      <ModalWrapper visible onClose={mockOnClose} showSortIcon onSort={mockOnSort}>
-        <Text>body</Text>
-      </ModalWrapper>,
-    );
-    await fireEvent.press(screen.getByText("swap-vertical"));
-    expect(mockOnSort).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("apply icon", () => {
