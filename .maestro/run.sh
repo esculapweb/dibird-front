@@ -50,30 +50,37 @@ case "$1" in
     ;;
 esac
 
+# Taken off here, for both platforms, and not where it is acted on (the Android
+# branch below): run-parallel.sh hands the same arguments to both halves, and
+# iOS used to read `--reset` as the path of a flow. There is nothing to run for
+# it on iOS: clearing only the backend would leave the app with a local copy of
+# deleted records, and its own state goes away only with a reinstall
+# (RELEASE_CHECKLIST.md §1).
+if [ "$1" = "--reset" ]; then
+  RESET=1
+  shift
+fi
+if [ "$PLATFORM" = "ios" ] && [ -n "$RESET" ] && [ "$RESET" != "0" ]; then
+  echo "Note: --reset is Android-only, iOS runs without it." >&2
+fi
+
 # A previous run that was interrupted while Maestro was blocked in a native
 # socket read (see the ADB-port note below) can survive the Ctrl-C / closed
 # terminal that was meant to kill it. The leftover JVM still holds the iOS
 # driver port, so the *next* `npm run e2e` also produces no output — the hang
 # outlives the run that caused it. Reap them before starting: nothing else in
-# this repo runs `maestro.cli.AppKt`, and two concurrent batches against the
-# same device would fight each other anyway.
+# this repo runs `maestro.cli.AppKt` (except the MCP servers, which are left
+# alone — see maestro-procs.sh), and two concurrent batches against the same
+# device would fight each other anyway.
 #
 # E2E_NO_REAP is how run-parallel.sh opts out: the two platforms it starts are
 # `maestro.cli.AppKt` processes too, and this pgrep cannot tell them from a
 # leftover — whichever of the pair started second would kill the first. That
 # script does the reap once itself, before starting either.
-STALE_PIDS=""
+# shellcheck source=/dev/null
+source .maestro/maestro-procs.sh
 if [ -z "$E2E_NO_REAP" ]; then
-  STALE_PIDS=$(pgrep -f "maestro\.cli\.AppKt" 2>/dev/null || true)
-fi
-if [ -n "$STALE_PIDS" ]; then
-  echo "Killing leftover Maestro process(es) from an earlier run: $(echo "$STALE_PIDS" | tr '\n' ' ')" >&2
-  # shellcheck disable=SC2086
-  kill $STALE_PIDS 2>/dev/null || true
-  sleep 2
-  STILL=$(pgrep -f "maestro\.cli\.AppKt" 2>/dev/null || true)
-  # shellcheck disable=SC2086
-  [ -n "$STILL" ] && kill -9 $STILL 2>/dev/null || true
+  reap_stale_maestro
 fi
 
 # Maestro finds devices by probing the Android emulator ADB ports on localhost
@@ -219,10 +226,6 @@ if [ "$PLATFORM" = "android" ]; then
   # the `--reset` flag (see RELEASE_CHECKLIST.md). Worth it before a full
   # batch, where the neighbouring flows' count assertions otherwise break on
   # leftovers from an earlier failure.
-  if [ "$1" = "--reset" ]; then
-    RESET=1
-    shift
-  fi
   if [ -n "$RESET" ] && [ "$RESET" != "0" ]; then
     bash .maestro/reset-state.sh
   fi
@@ -284,6 +287,12 @@ run_maestro() {
 
   if [ "$PLATFORM" = "android" ]; then
     adb -s "$TARGET" logcat -c >/dev/null 2>&1 || true
+  fi
+
+  # Only next to a live sibling: on its own, a run can leave the rotation of
+  # these logs to Maestro.
+  if [ -n "$E2E_NO_REAP" ]; then
+    prune_maestro_logs
   fi
 
   MAESTRO_CLI_NO_ANALYTICS=1 maestro test \

@@ -20,7 +20,8 @@
 #    single dev server serves the bundle to two clients without trouble.
 #
 # Arguments are passed through to both platforms as is: `npm run e2e:parallel
-# -- .maestro/onboarding.yaml` runs that one flow on both.
+# -- .maestro/onboarding.yaml` runs that one flow on both. `--reset` resets
+# Android only (see run.sh).
 set -e
 cd "$(dirname "$0")/.."
 
@@ -31,23 +32,17 @@ ANDROID_LOG="$LOG_DIR/android.log"
 
 # The very reap that E2E_NO_REAP was added to run.sh for — here it is still
 # safe: none of our own processes have been started yet.
-STALE_PIDS=$(pgrep -f "maestro\.cli\.AppKt" 2>/dev/null || true)
-if [ -n "$STALE_PIDS" ]; then
-  echo "Killing leftover Maestro process(es) from an earlier run: $(echo "$STALE_PIDS" | tr '\n' ' ')" >&2
-  # shellcheck disable=SC2086
-  kill $STALE_PIDS 2>/dev/null || true
-  sleep 2
-  STILL=$(pgrep -f "maestro\.cli\.AppKt" 2>/dev/null || true)
-  # shellcheck disable=SC2086
-  [ -n "$STILL" ] && kill -9 $STILL 2>/dev/null || true
-fi
+# shellcheck source=/dev/null
+source .maestro/maestro-procs.sh
+reap_stale_maestro
 
 # Maestro's own debug logs (not ours from $LOG_DIR) all go into a shared
-# ~/Library/Logs/maestro, and on startup Maestro prunes the old directories
-# there, keeping the last few. When the two halves start at the same moment,
-# the second one manages to delete the directory the first has just created —
-# and the first then dies on its own final step, having already printed the
-# results of every flow:
+# ~/Library/Logs/maestro, and every Maestro that starts keeps the six newest
+# entries there and deletes the rest, without asking whether their owner is
+# still running. iOS is one process for the whole batch, Android starts a new
+# one per flow — so some six flows in, the directory iOS is writing to was
+# gone, and iOS died on its own final step, having already printed the results
+# of every flow:
 #
 #   Exception in thread "main" java.nio.file.NoSuchFileException:
 #     ~/Library/Logs/maestro/<timestamp>_<pid>
@@ -55,12 +50,13 @@ fi
 #
 # Worse than mere noise in the output: after that exception the JVM never
 # exits (a live non-daemon driver thread), the run hangs forever, and the
-# `wait` below never returns. So the directory is cleared here, up front —
-# then neither half has anything to delete on startup. Nothing is lost by it:
-# these are debug logs of earlier runs, Maestro rotates them itself anyway, and
-# a specific run's artifacts (screenshots, hierarchies) live separately, in
-# ~/.maestro/tests/.
-rm -rf "$HOME/Library/Logs/maestro"
+# `wait` below never returns. Clearing the directory once, up front, was not
+# enough for that reason; now run.sh also drops the entries of finished
+# processes before each Maestro start, so there are never six newer than the
+# iOS one. Nothing is lost by it: these are debug logs of earlier runs, Maestro
+# rotates them itself anyway, and a specific run's artifacts (screenshots,
+# hierarchies) live separately, in ~/.maestro/tests/.
+prune_maestro_logs
 
 IOS_PID=""
 ANDROID_PID=""
@@ -71,7 +67,10 @@ cleanup() {
   trap - INT TERM
   [ -n "$IOS_PID" ] && kill "$IOS_PID" 2>/dev/null || true
   [ -n "$ANDROID_PID" ] && kill "$ANDROID_PID" 2>/dev/null || true
-  pkill -f "maestro\.cli\.AppKt" 2>/dev/null || true
+  local pids
+  pids=$(maestro_run_pids)
+  # shellcheck disable=SC2086
+  [ -n "$pids" ] && kill $pids 2>/dev/null || true
   exit 130
 }
 trap cleanup INT TERM
