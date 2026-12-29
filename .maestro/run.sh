@@ -292,6 +292,7 @@ run_maestro() {
     --env APP_ID="$APP_ID" \
     --env TEST_EMAIL="$TEST_EMAIL" \
     --env TEST_PASSWORD="$TEST_PASSWORD" \
+    --env EXTRA_EMAIL="e2e-extra-$PLATFORM@example.com" \
     "$flow" || status=$?
 
   if [ "$status" -ne 0 ] && [ "$PLATFORM" = "android" ]; then

@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useCallback, useState } from "react";
+import { ReactNode, useEffect, useRef, useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -86,7 +86,20 @@ const DateInput = ({
   const today = getTodayEnd();
   const maximumDate = capAtToday ? today : undefined;
 
-  const [androidPickerOpen, setAndroidPickerOpen] = useState(false);
+  // The date the Android dialog was opened with; null while it is closed.
+  //
+  // The dialog must see the same `value` and `onChange` for as long as it is up.
+  // The picker calls its native open() again whenever either changes, and on a
+  // dialog already on screen that is updateDate(value): the day the user has
+  // just tapped silently goes back to the form's one, and OK saves that. Forms
+  // pass an inline onChange and an empty field means "now", so any re-render of
+  // the form would do it (caught by e2e 2026-12-29). Hence the date fixed at
+  // opening here and the ref below.
+  const [androidPickerDate, setAndroidPickerDate] = useState<Date | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
   const [iosOpen, setIosOpen] = useState(false);
   const [tempDate, setTempDate] = useState(() => toPickerDate(value));
 
@@ -109,7 +122,7 @@ const DateInput = ({
     Haptics.selectionAsync();
 
     if (Platform.OS === "android") {
-      setAndroidPickerOpen(true);
+      setAndroidPickerDate(toPickerDate(value));
     } else {
       setTempDate(toPickerDate(value));
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -119,13 +132,13 @@ const DateInput = ({
 
   const handleAndroidChange = useCallback(
     (event: DateTimePickerEvent, selectedDate: Date | undefined) => {
-      setAndroidPickerOpen(false);
+      setAndroidPickerDate(null);
       if (event.type === "set" && selectedDate) {
-        onChange(toDateOnly(selectedDate));
+        onChangeRef.current(toDateOnly(selectedDate));
         Haptics.selectionAsync();
       }
     },
-    [onChange],
+    [],
   );
 
   const handleIosChange = useCallback(
@@ -148,7 +161,7 @@ const DateInput = ({
     if (Platform.OS === "ios") {
       setTempDate(now);
     } else {
-      setAndroidPickerOpen(false);
+      setAndroidPickerDate(null);
     }
     onChange(toDateOnly(now));
     Haptics.selectionAsync();
@@ -222,9 +235,9 @@ const DateInput = ({
 
       {error && !isOpen && <Text style={styles.error}>{error}</Text>}
 
-      {Platform.OS === "android" && androidPickerOpen && (
+      {Platform.OS === "android" && androidPickerDate && (
         <DateTimePicker
-          value={toPickerDate(value)}
+          value={androidPickerDate}
           mode="date"
           display="default"
           maximumDate={maximumDate}
