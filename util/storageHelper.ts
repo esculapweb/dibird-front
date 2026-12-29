@@ -396,3 +396,43 @@ export const initGlobalFilters = async (profileTerritory: number | null): Promis
 
   await AsyncStorage.setItem("filters_inited", "true");
 };
+
+// Pairs of places the user said are not the same one ("Different places" on
+// the merge suggestion of PlaceDetailScreen), so the card does not come back on
+// every visit. Kept per device and through a logout: ids are global, and
+// another account never sees these places.
+const DISMISSED_MERGES_KEY = "dismissed_place_merges";
+
+const placePairKey = (a: number, b: number): string =>
+  a < b ? `${a}-${b}` : `${b}-${a}`;
+
+/** The places already declared different from `placeId`. */
+export const loadDismissedMerges = async (
+  placeId: number,
+): Promise<number[]> => {
+  try {
+    const raw = await AsyncStorage.getItem(DISMISSED_MERGES_KEY);
+    const pairs: string[] = raw ? JSON.parse(raw) : [];
+    return pairs
+      .map((pair) => pair.split("-").map(Number))
+      .filter((pair) => pair.includes(placeId))
+      .map(([a, b]) => (a === placeId ? b : a));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to read ${DISMISSED_MERGES_KEY}`, e);
+    return [];
+  }
+};
+
+export const saveDismissedMerge = async (
+  a: number,
+  b: number,
+): Promise<void> => {
+  try {
+    const raw = await AsyncStorage.getItem(DISMISSED_MERGES_KEY);
+    const pairs = new Set<string>(raw ? JSON.parse(raw) : []);
+    pairs.add(placePairKey(a, b));
+    await AsyncStorage.setItem(DISMISSED_MERGES_KEY, JSON.stringify([...pairs]));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${DISMISSED_MERGES_KEY}`, e);
+  }
+};

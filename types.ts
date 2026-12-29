@@ -1450,6 +1450,9 @@ export type AppStackParamList = CatalogParamList & {
   Checklist: ScreenWithFilters | undefined;
   Places: ScreenWithFilters | undefined;
   PlaceDetail: { placeId: number; initialPlace?: PlaceItem };
+  // `preselectedId`: the neighbour ticked from the start, when the user came
+  // from the card that suggested merging with it.
+  PlaceMerge: { place: PlaceItem; preselectedId?: number };
   PlaceEditor:
     | {
         place?: PlaceItem;

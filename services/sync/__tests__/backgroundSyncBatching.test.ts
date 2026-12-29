@@ -25,6 +25,7 @@ jest.mock("../../../hooks/repositories/placeRepository", () => ({
   requeuePendingMutation: jest.fn(),
   requeueFailedMutation: jest.fn(),
   resolvePlaceId: jest.fn(),
+  toServerId: jest.fn((id: number) => id),
 }));
 jest.mock("../../../hooks/repositories/diaryRepository", () => ({
   claimNextMutation: jest.fn(),

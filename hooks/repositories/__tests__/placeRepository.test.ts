@@ -634,3 +634,65 @@ describe("applyOverlay merging into a server page", () => {
     expect(result.results[0].observation_count).toBe(5);
   });
 });
+
+// useMergePlaces leaves the id of a place merged away as an alias of the one
+// that stayed, the same way a synced temp id is one of the real id.
+describe("a place merged into another one", () => {
+  const merge = () => {
+    placeRepository.upsertFromServer(serverPlace({ id: 7 }));
+    placeRepository.replaceLocalWithServer(7, serverPlace({ id: 8, name: "Kept" }));
+  };
+
+  it("resolves to the place that stayed", () => {
+    merge();
+
+    expect(placeRepository.toServerId(7)).toBe(8);
+    expect(placeRepository.resolvePlaceId(7)).toBe(8);
+    expect(placeRepository.toServerId(8)).toBe(8);
+  });
+
+  it("follows a chain: a temp id synced into 7, 7 merged into 8, 8 into 9", () => {
+    placeRepository.replaceLocalWithServer(-5, serverPlace({ id: 7 }));
+    merge();
+    placeRepository.replaceLocalWithServer(8, serverPlace({ id: 9 }));
+
+    expect(placeRepository.toServerId(7)).toBe(9);
+    expect(placeRepository.resolvePlaceId(-5)).toBe(9);
+  });
+
+  it("withCurrentPlace swaps the merged id and leaves everything else alone", () => {
+    merge();
+
+    expect(placeRepository.withCurrentPlace({ place: 7, name: "x" })).toEqual({
+      place: 8,
+      name: "x",
+    });
+    for (const payload of [{ place: 8 }, { place: null }, { place: -5 }, {}]) {
+      expect(placeRepository.withCurrentPlace(payload)).toBe(payload);
+    }
+  });
+
+  it("stays out of the places lists", () => {
+    merge();
+    const { pendingCreates, patchesById, deletedIds } = placeRepository.getOverlay();
+
+    expect(pendingCreates).toEqual([]);
+    expect(patchesById.size).toBe(0);
+    expect(deletedIds.size).toBe(0);
+  });
+});
+
+describe("hasQueuedMutations", () => {
+  it("sees a waiting edit, a rejected one, and ignores other places", () => {
+    placeRepository.upsertFromServer(serverPlace({ id: 7 }));
+    expect(placeRepository.hasQueuedMutations([7])).toBe(false);
+
+    placeRepository.updateLocal(7, { name: "New" }, null);
+    expect(placeRepository.hasQueuedMutations([7, 8])).toBe(true);
+    expect(placeRepository.hasQueuedMutations([8])).toBe(false);
+
+    const claimed = placeRepository.claimNextMutation()!;
+    placeRepository.requeueFailedMutation(claimed.id, 7, "boom");
+    expect(placeRepository.hasQueuedMutations([7])).toBe(true);
+  });
+});

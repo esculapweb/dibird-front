@@ -13,6 +13,7 @@ export function createNavigationMock(
     replace: jest.fn(),
     push: jest.fn(),
     popToTop: jest.fn(),
+    popTo: jest.fn(),
     setOptions: jest.fn(),
     setParams: jest.fn(),
     // Read by hooks/useOpenSpecies to tell "go back to the species page we came

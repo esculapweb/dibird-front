@@ -67,6 +67,11 @@ export const usePlaceItem = (
         return Promise.resolve(placeRepository.withPendingObservationCount(local));
       }
 
+      // A place merged into another one: read that one instead of asking the
+      // server for a row it has deleted. The detail screen then moves on to
+      // the id it gets back. See placeRepository.toServerId.
+      const targetId = placeRepository.toServerId(id!);
+
       return cachedQueryRead(
         queryClient,
         queryKey,
@@ -76,11 +81,11 @@ export const usePlaceItem = (
           // not reflect the currently active date filter (counts are
           // date-scoped server-side) — showing the last-known unfiltered
           // counts is still strictly better than an error screen.
-          const local = placeRepository.getPlace(id!);
+          const local = placeRepository.getPlace(targetId);
           return local ? placeRepository.withPendingObservationCount(local) : null;
         },
         async () => {
-          const res = await api.get(`${PLACE_URL}${id}/`, { params });
+          const res = await api.get(`${PLACE_URL}${targetId}/`, { params });
           placeRepository.upsertFromServer(res.data);
           // Even on a successful live fetch, an observation just created
           // against this place may not have synced yet (its own sync is a
@@ -233,5 +238,72 @@ export const useDeletePlace = () => {
     // The reminder moved to the real id when the create synced (placeSync).
     onSuccess: (_data, id) => cancelPlaceReminder(placeRepository.toServerId(id)),
     onSettled: () => invalidatePlaceCaches(queryClient),
+  });
+};
+
+interface MergeVars {
+  /** The place that stays. */
+  targetId: number;
+  /** The places whose records move to it; the server deletes them. */
+  mergeIds: number[];
+}
+
+// The merge may have gone through even though its response never arrived, and
+// asking for it again would be refused: the merged places are already gone. So
+// look at one of them instead — the server merges all or nothing.
+const readLostMerge = async ({
+  targetId,
+  mergeIds,
+}: MergeVars): Promise<PlaceItem | null> => {
+  try {
+    const left = await api.get(PLACE_URL, {
+      params: { id: mergeIds[0], o: "name", per_page: 1 },
+    });
+    if (left.data.pagination.count > 0) return null;
+    return (await api.get(`${PLACE_URL}${targetId}/`)).data;
+  } catch {
+    // Still no connection: the caller reports the original failure.
+    return null;
+  }
+};
+
+/**
+ * Online only, unlike the rest of this file: it cannot be undone, and queueing
+ * it would let records be edited against places that are about to disappear.
+ */
+export const useMergePlaces = () => {
+  const queryClient = useQueryClient();
+
+  return useMutationWithTranslation<PlaceItem, AppError, MergeVars>({
+    mutationFn: async (vars) => {
+      const { targetId, mergeIds } = vars;
+      let item: PlaceItem;
+      try {
+        const res = await api.post(`${PLACE_URL}${targetId}/merge/`, {
+          place_ids: mergeIds,
+        });
+        item = res.data;
+      } catch (e) {
+        const err = e as AppError;
+        if (!err.isNetworkError && !err.isTimeout) throw err;
+        const merged = await readLostMerge(vars);
+        if (!merged) throw err;
+        item = merged;
+      }
+
+      // The merged ids live on as aliases of the place that stayed.
+      mergeIds.forEach((id) => placeRepository.replaceLocalWithServer(id, item));
+      return item;
+    },
+    onSuccess: async (item, { mergeIds }) => {
+      track("places_merged", { merged_count: mergeIds.length });
+      await Promise.all(mergeIds.map(cancelPlaceReminder));
+      await schedulePlaceReminder(item);
+    },
+    onSettled: () => {
+      INVALIDATION_MAP.Place.merge.forEach((key) =>
+        queryClient.invalidateQueries({ queryKey: key, exact: false, refetchType: "all" }),
+      );
+    },
   });
 };

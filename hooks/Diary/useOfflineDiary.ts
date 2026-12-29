@@ -15,6 +15,7 @@ import {
 } from "../../services/deletedEntities";
 import { runDiarySync } from "../../services/sync/diarySync";
 import * as diaryRepository from "../repositories/diaryRepository";
+import * as placeRepository from "../repositories/placeRepository";
 import { ownerFromProfile } from "../repositories/shared";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import {
@@ -152,7 +153,8 @@ export const useCreateDiary = () => {
   const { profile } = useProfile();
 
   return useMutationWithTranslation<DiaryItem, AppError, MutateVars>({
-    mutationFn: async ({ payload, placeData }) => {
+    mutationFn: async ({ payload: formPayload, placeData }) => {
+      const payload = placeRepository.withCurrentPlace(formPayload);
       const clientRequestId = diaryRepository.makeClientRequestId();
 
       if (isConnected()) {
@@ -185,7 +187,8 @@ export const useUpdateDiary = (id: number | null | undefined) => {
   const { language } = useLanguage();
 
   return useMutationWithTranslation<DiaryItem, AppError, MutateVars>({
-    mutationFn: async ({ payload, placeData }) => {
+    mutationFn: async ({ payload: formPayload, placeData }) => {
+      const payload = placeRepository.withCurrentPlace(formPayload);
       if (id == null) throw new Error("Missing diary id");
       // A temp id whose create has synced meanwhile — target the real diary.
       // See diaryRepository.toServerId.

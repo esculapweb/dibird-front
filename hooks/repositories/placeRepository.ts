@@ -40,7 +40,8 @@ export const getPlace = (id: number): PlaceItem | null => {
 
 // Cross-entity resolution for an observation/diary's `place` field (see
 // services/sync/observationSync.ts and services/sync/diarySync.ts):
-// - null/positive id: nothing to resolve, returned unchanged.
+// - null: nothing to resolve, returned unchanged.
+// - positive id: itself, or the place it was merged into — see toServerId.
 // - negative id whose local row is gone (place deleted/discarded before it
 //   ever synced), or whose own create mutation hit a real (non-network)
 //   error: returns undefined — this reference can never resolve on its own.
@@ -54,10 +55,11 @@ export const getPlace = (id: number): PlaceItem | null => {
 export const resolvePlaceId = (
   id: number | null | undefined,
 ): number | null | undefined => {
-  if (id == null || id > 0) return id;
+  if (id == null) return id;
+  if (id > 0) return toServerId(id);
   const local = getPlace(id);
   if (!local || local._pendingSync === "error") return undefined;
-  return local.id;
+  return toServerId(local.id);
 };
 
 // A temp id whose create has already synced is only an alias of the real
@@ -66,13 +68,28 @@ export const resolvePlaceId = (
 // route params graduate only after the next refetch) queued edits/deletes
 // against the dead temp id: PATCH/DELETE /place2/-123/ answered 404 and the
 // place showed a sync error for a change that never reached the real row.
+//
+// The id of a place merged into another one is an alias of the same kind
+// (useMergePlaces): the server deleted that row, but a form left open, a queued
+// mutation or a list cached offline may still carry the id. Recursive because
+// aliases chain: a temp id synced into a place that was then merged away.
 export const toServerId = (id: number): number => {
-  if (id > 0) return id;
   const row = db.select().from(placeTable).where(eq(placeTable.id, id)).all()[0];
   const realId = (row?.data as PlaceItem | undefined)?.id;
-  return row && row.op == null && row.status === "synced" && realId != null && realId > 0
-    ? realId
-    : id;
+  if (!row || row.op != null || row.status !== "synced") return id;
+  if (realId == null || realId <= 0 || realId === id) return id;
+  return toServerId(realId);
+};
+
+// For the live create/update of a record: a form opened before its place was
+// merged into another one still holds the old id, and the server would answer
+// with a 400. Temp ids are left to the sync, which resolves them.
+export const withCurrentPlace = <T extends { place?: number | null }>(
+  payload: T,
+): T => {
+  if (payload.place == null || payload.place < 0) return payload;
+  const place = toServerId(payload.place);
+  return place === payload.place ? payload : { ...payload, place };
 };
 
 export const upsertFromServer = (item: PlaceItem) => {
@@ -296,7 +313,8 @@ export const deleteLocal = (rawId: number): void => {
   });
 };
 
-// Called only by the sync engine after a queued create succeeds. Keeps the
+// Called by the sync engine after a queued create succeeds, and by
+// useMergePlaces with the id of a place merged away as `localId`. Keeps the
 // old temp-id row alive as a resolved alias (so a screen still holding the
 // temp id in its route params keeps reading successfully, and so
 // resolvePlaceId can look up the real id for any observation/diary still
@@ -367,6 +385,17 @@ export const getFailedMutations = (): MutationRow[] =>
 
 export const getFailedMutationFor = (localId: number): MutationRow | null =>
   getFailedMutations().find((m) => (m.payload as PlaceMutationPayload).localId === localId) ?? null;
+
+// Whether any of these places still has an edit the server has not taken —
+// waiting its turn or rejected. Merging is refused then: a rename or a delete
+// sent after the merge would land on the wrong place.
+export const hasQueuedMutations = (ids: number[]): boolean =>
+  db
+    .select()
+    .from(mutationQueueTable)
+    .where(eq(mutationQueueTable.entity, "place"))
+    .all()
+    .some((m) => ids.includes(toServerId((m.payload as PlaceMutationPayload).localId)));
 
 export const retryMutation = (mutationId: number, localId: number) => {
   db.transaction((tx) => {

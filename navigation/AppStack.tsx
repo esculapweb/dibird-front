@@ -17,6 +17,7 @@ import StatScreen from "../screens/StatScreen";
 import PlacesScreen from "../screens/PlacesScreen";
 import PlaceDetailScreen from "../screens/PlaceDetailScreen";
 import PlaceEditorScreen from "../screens/PlaceEditorScreen";
+import PlaceMergeScreen from "../screens/PlaceMergeScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import ObservationsScreen from "../screens/ObservationsScreen";
 import ActivityScreen from "../screens/ActivityScreen";
@@ -399,6 +400,12 @@ const AppNavigator = () => {
         name="PlaceEditor"
         component={PlaceEditorScreen}
         options={{ title: t("new_place") }}
+      />
+
+      <Stack.Screen
+        name="PlaceMerge"
+        component={PlaceMergeScreen}
+        options={{ title: t("merge_places_title") }}
       />
 
       <Stack.Screen

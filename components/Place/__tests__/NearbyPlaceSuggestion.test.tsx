@@ -155,3 +155,12 @@ describe("the runners-up", () => {
     expect(mockOnSelect).toHaveBeenCalledWith(others[0].place);
   });
 });
+
+it("offers a merge on the place's own screen", async () => {
+  await render(<NearbyPlaceSuggestion {...baseProps({ variant: "merge" })} />);
+
+  expect(screen.getByText("merge_places_same_title")).toBeOnTheScreen();
+  expect(screen.getByText("merge_places_merge")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText("merge_places_different"));
+  expect(mockOnDismiss).toHaveBeenCalledTimes(1);
+});

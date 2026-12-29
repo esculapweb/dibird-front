@@ -19,6 +19,7 @@ jest.mock("../../../hooks/repositories/diaryRepository", () => ({
 }));
 jest.mock("../../../hooks/repositories/placeRepository", () => ({
   resolvePlaceId: jest.fn(),
+  toServerId: jest.fn((id: number) => id),
 }));
 jest.mock("../networkStatus", () => ({
   isConnected: jest.fn(() => true),
@@ -259,4 +260,19 @@ describe("stopDiarySyncRetries", () => {
 
     expect(claimNextMutation).toHaveBeenCalledTimes(1);
   });
+});
+
+it("sends a diary queued against a place merged away since to the place that stayed", async () => {
+  (placeRepository.toServerId as jest.Mock).mockReturnValueOnce(8);
+  claimNextMutation
+    .mockReturnValueOnce(
+      mutation({ op: "update", localId: 5, data: { name: "Walk", place: 7 } }),
+    )
+    .mockReturnValueOnce(null);
+  apiPatch.mockResolvedValue({ data: { id: 5 } });
+
+  await runDiarySync();
+
+  expect(placeRepository.toServerId).toHaveBeenCalledWith(7);
+  expect(apiPatch).toHaveBeenCalledWith("/myapi/diary2/5/", { name: "Walk", place: 8 });
 });

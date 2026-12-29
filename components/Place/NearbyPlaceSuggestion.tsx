@@ -15,10 +15,11 @@ interface NearbyPlaceSuggestionProps extends NearbyPlacesResult {
    * "picker" is the form's own place section, where nothing has been chosen
    * yet and accepting the suggestion is simply picking a place; "editor" is
    * the place editor, where accepting it means abandoning the place being
-   * created. Same layout, different wording — the stakes of the two "no"
-   * buttons are not the same.
+   * created; "merge" is an existing place's own screen, where accepting it
+   * leads to merging the two. Same layout, different wording — the stakes of
+   * the "no" buttons are not the same.
    */
-  variant: "picker" | "editor";
+  variant: "picker" | "editor" | "merge";
   onSelect: (place: PlaceDropdownItem) => void;
   onDismiss: () => void;
 }
@@ -107,16 +108,26 @@ const NearbyPlaceSuggestion = ({
 
   if (!nearest) return null;
 
-  const title = isStrong
-    ? variant === "picker"
-      ? t("nearby_place_maybe_here")
-      : t("nearby_place_exists_title")
-    : t("nearby_place_around_title");
+  const labels = {
+    picker: {
+      title: t("nearby_place_maybe_here"),
+      accept: t("nearby_place_use_it"),
+      reject: t("nearby_place_not_it"),
+    },
+    editor: {
+      title: t("nearby_place_exists_title"),
+      accept: t("nearby_place_select_existing"),
+      reject: t("nearby_place_create_anyway"),
+    },
+    merge: {
+      title: t("merge_places_same_title"),
+      accept: t("merge_places_merge"),
+      reject: t("merge_places_different"),
+    },
+  }[variant];
 
-  const rejectLabel =
-    variant === "picker"
-      ? t("nearby_place_not_it")
-      : t("nearby_place_create_anyway");
+  const title = isStrong ? labels.title : t("nearby_place_around_title");
+  const rejectLabel = labels.reject;
 
   return (
     <Animated.View
@@ -169,9 +180,7 @@ const NearbyPlaceSuggestion = ({
             ]}
           >
             <Text style={styles.primaryBtnText}>
-              {variant === "picker"
-                ? t("nearby_place_use_it")
-                : t("nearby_place_select_existing")}
+              {labels.accept}
             </Text>
           </Pressable>
 

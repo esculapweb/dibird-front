@@ -116,6 +116,13 @@ const runDiarySyncInternal = async () => {
           continue;
         }
         payload.data = { ...payload.data, place: resolved };
+      } else if (placeId != null) {
+        // The place may have been merged into another one after this was
+        // queued — see placeRepository.toServerId.
+        const current = placeRepository.toServerId(placeId);
+        if (current !== placeId) {
+          payload.data = { ...payload.data, place: current };
+        }
       }
     }
 

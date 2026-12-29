@@ -192,6 +192,8 @@ type EventParams = {
    */
   observation_viewed: { kind: "own" | "community" };
   place_viewed: undefined;
+  /** `merged_count` — how many places went into the one that stayed. */
+  places_merged: { merged_count: number };
   /**
    * A list search went from empty to non-empty. The query itself is not sent:
    * lists are searched by notes and place names, and free text typed by the

@@ -21,6 +21,22 @@ export const INVALIDATION_MAP = {
       ["Diary"],
       ["DashboardStat"],
     ],
+    // Merging moves the records themselves, so on top of what a place edit
+    // touches, everything filtered by a place changes as well.
+    merge: [
+      ["Places"],
+      ["Place"],
+      ["PlacesDropdown"],
+      ["Observations"],
+      ["Observation"],
+      ["Diaries"],
+      ["Diary"],
+      ["DiaryDetail"],
+      ["Stat"],
+      ["Checklist"],
+      ["Activity"],
+      ["DashboardStat"],
+    ],
   },
   Observation: {
     add: [
