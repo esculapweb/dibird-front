@@ -14,6 +14,7 @@ jest.mock("@react-native-firebase/analytics", () => ({
   logEvent: jest.fn(async () => {}),
   setUserId: jest.fn(async () => {}),
   setUserProperties: jest.fn(async () => {}),
+  resetAnalyticsData: jest.fn(async () => {}),
 }));
 
 jest.mock("@sentry/react-native", () => ({
@@ -54,6 +55,7 @@ jest.mock("expo-observe", () => {
   return {
     Observe: {
       configure: jest.fn(),
+      setConsent: jest.fn(async () => {}),
       markInteractive: jest.fn(),
       logEvent: jest.fn(),
       reportError: jest.fn(),

@@ -8,10 +8,6 @@ import "./services/i18n";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
-import {
-  getAnalytics,
-  setAnalyticsCollectionEnabled,
-} from "@react-native-firebase/analytics";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 
@@ -46,7 +42,11 @@ import { usePlaceSync } from "./hooks/Place/usePlaceSync";
 import { useNotificationSync } from "./hooks/Notification/useNotificationSync";
 import { useSpeciesImagePrefetch } from "./hooks/useSpeciesImagePrefetch";
 import { useAppUpdateNotifications } from "./hooks/useAppUpdateNotifications";
-import { reportInstallReferrer } from "./services/installReferrer";
+import {
+  initAnalyticsConsent,
+  useAnalyticsConsent,
+} from "./services/analyticsConsent";
+import AnalyticsConsentScreen from "./screens/AnalyticsConsentScreen";
 import { incrementLaunchCount } from "./util/storageHelper";
 import { checkForOtaUpdate } from "./services/otaUpdate";
 
@@ -65,6 +65,10 @@ initObserve();
 initGoogleSignIn();
 
 const appInitPromise: Promise<void> = (async () => {
+  // First: on an installation that predates the question Firebase starts in the
+  // "on" state it remembers, and this is what switches it off. Never throws.
+  await initAnalyticsConsent();
+
   try {
     await runMigrations();
   } catch (e) {
@@ -87,18 +91,7 @@ const appInitPromise: Promise<void> = (async () => {
   }
   startPersistingQueryCache();
 
-  try {
-    await setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__);
-  } catch (e) {
-    Sentry.captureException(e, {
-      tags: { context: "analytics-init" },
-      level: "warning",
-    });
-  }
-
-  // After the collection switch, so the event is not sent into a disabled
-  // collector; not awaited — neither may hold the splash screen.
-  void reportInstallReferrer();
+  // Not awaited: it must not hold the splash screen.
   void incrementLaunchCount();
 
   await checkForOtaUpdate();
@@ -139,7 +132,7 @@ const Root = () => {
   const { language } = useLanguage();
   const { save, settings } = useAlertSettings();
   const didAutoSave = useRef(false);
-
+  const analyticsConsent = useAnalyticsConsent();
 
   usePushNotifications(isAuthenticated);
   useObservationSync(isAuthenticated);
@@ -209,7 +202,10 @@ const Root = () => {
     <>
       <StatusBar style={theme === "dark" ? "light" : "dark"} />
       <BottomSheetModalProvider>
-        <Navigation />
+        {/* Instead of the navigator, not above it: a screen mounted underneath
+            would report its first events before there is an answer. A link or a
+            push that started the app waits for the navigator as usual. */}
+        {analyticsConsent === null ? <AnalyticsConsentScreen /> : <Navigation />}
         <GlobalBottomSheet />
       </BottomSheetModalProvider>
       {/* After the provider, not inside it: the provider draws the sheet in a

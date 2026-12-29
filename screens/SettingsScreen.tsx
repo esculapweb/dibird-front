@@ -26,6 +26,10 @@ import { deleteMyProfile } from "../util/fetches";
 import { useApiError } from "../hooks/useApiError";
 import api from "../services/api";
 import { logError } from "../services/errors";
+import {
+  answerAnalyticsConsent,
+  useAnalyticsConsent,
+} from "../services/analyticsConsent";
 import { isE2eProfile } from "../util/e2eAccounts";
 
 const APP_REVIEW_PROFILE_ID = 9386;
@@ -46,6 +50,8 @@ const SettingsScreen = () => {
 
   const { status: onboardingStatus, restart: restartOnboarding } =
     useOnboarding();
+
+  const analyticsConsent = useAnalyticsConsent();
 
   const userEmail = profile?.user_data?.email ?? "";
 
@@ -245,6 +251,17 @@ const SettingsScreen = () => {
           testID="private-records-switch"
           onValueChange={(value) => {
             void savePrivacy({ private_diary: value });
+          }}
+        />
+        {/* Not a profile field: the answer belongs to this installation. Guests
+            have the same switch in their drawer (AuthStack). */}
+        <RowSwitch
+          icon="stats-chart-outline"
+          label={t("settings_analytics")}
+          value={analyticsConsent === true}
+          testID="analytics-switch"
+          onValueChange={(value) => {
+            void answerAnalyticsConsent(value);
           }}
         />
       </Section>

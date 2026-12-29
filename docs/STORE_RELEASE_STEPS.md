@@ -303,6 +303,11 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
      functionality» (`VOICE_INPUT_PLAN.md` § «Почему без сетевого фолбэка»);
    - **Install Referrer** — значения передаются в Firebase как событие и
      покрываются App interactions, отдельного типа не нужно.
+   - **С 27.01.0 (#536)** аналитика собирается только с согласия. После выхода
+     версии всем пользователям поменять на **optional**: App interactions,
+     Device or other IDs, Approximate location. Crash logs и Diagnostics
+     остаются required из-за Sentry. App Privacy у Apple не меняется: там
+     отвечают, что собирается, а не всегда ли.
 2. **Content rating (IARC) — разово.** Переответить: пользователи
    обмениваются контентом и изображениями, есть взаимодействие между
    пользователями. Рейтинг может измениться.

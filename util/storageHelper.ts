@@ -379,6 +379,37 @@ export const markInstallReferrerReported = async (): Promise<void> => {
   }
 };
 
+/**
+ * The answer to the analytics question (services/analyticsConsent.ts): when it
+ * was given and to which version of the question. Outside Logout()'s
+ * multiRemove: the question is about this installation, and guests answer it too.
+ */
+const CONSENT_KEY = "analytics_consent";
+
+export interface ConsentRecord {
+  granted: boolean;
+  version: number;
+  /** ISO 8601. */
+  answeredAt: string;
+}
+
+export const loadConsentRecord = async (): Promise<ConsentRecord | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(CONSENT_KEY);
+    const record: Partial<ConsentRecord> | null = raw ? JSON.parse(raw) : null;
+    // Anything but a clear answer means "ask": consent cannot be assumed.
+    if (typeof record?.granted !== "boolean") return null;
+    return record as ConsentRecord;
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${CONSENT_KEY}`, e);
+    return null;
+  }
+};
+
+/** Unlike its neighbours it throws: a lost refusal has to be reported. */
+export const saveConsentRecord = (record: ConsentRecord): Promise<void> =>
+  AsyncStorage.setItem(CONSENT_KEY, JSON.stringify(record));
+
 export const initGlobalFilters = async (profileTerritory: number | null): Promise<void> => {
   const alreadyInited = await AsyncStorage.getItem("filters_inited");
   if (alreadyInited) return;

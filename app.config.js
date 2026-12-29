@@ -298,6 +298,9 @@ export default {
       "./plugins/withDevMenuDefaults",
       "@react-native-firebase/app",
       "./plugins/withFirebaseConfigure",
+      // Off until the person agrees (services/analyticsConsent.ts); the Firebase
+      // half of the same default is in firebase.json.
+      ["expo-observe", { consent: "not-granted" }],
       [
         // The plugin is applied by autolinking even without this entry — it is
         // here only to switch the extras off. The picker takes photos from the

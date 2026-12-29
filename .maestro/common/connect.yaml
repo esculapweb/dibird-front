@@ -84,6 +84,31 @@ appId: ${APP_ID}
     commands:
       - evalScript: ${output.jsStarted = true}
 
+# The analytics question replaces the whole navigator until it is answered
+# (screens/AnalyticsConsentScreen.tsx), so after every clearState, and once on
+# an installation that has not seen it, it stands in front of any flow. Here and
+# not in bootstrap.yaml: the guest flows need it answered too. It is drawn in
+# the same render as toast-container above, so no wait of its own; and it is
+# asked "is it absent?", because that is the answer that comes at once (see
+# "What a miss costs" in bootstrap.yaml).
+- evalScript: ${output.consentAsked = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "analytics-consent-decline"
+    commands:
+      - evalScript: ${output.consentAsked = false}
+- runFlow:
+    when:
+      true: ${output.consentAsked}
+    commands:
+      - tapOn:
+          id: "analytics-consent-decline"
+      - extendedWaitUntil:
+          notVisible:
+            id: "analytics-consent-decline"
+          timeout: 10000
+
 # Nothing to dismiss: plugins/withDevMenuDefaults.js ships the dev menu's
 # defaults with the build, so on neither platform does it open itself at launch
 # (with its "Continue" onboarding) or draw its floating gear. This flow used to

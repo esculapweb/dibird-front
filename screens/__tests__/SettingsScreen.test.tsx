@@ -56,6 +56,10 @@ jest.mock("../../util/fetches", () => ({ deleteMyProfile: jest.fn() }));
 jest.mock("../../hooks/useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
 jest.mock("../../services/api", () => ({ post: jest.fn() }));
 jest.mock("../../services/errors", () => ({ logError: jest.fn() }));
+jest.mock("../../services/analyticsConsent", () => ({
+  answerAnalyticsConsent: jest.fn(async () => {}),
+  useAnalyticsConsent: jest.fn(() => false),
+}));
 
 import { Platform, Alert } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -70,6 +74,10 @@ import { BottomSheet } from "../../services/bottomSheet";
 import { deleteMyProfile } from "../../util/fetches";
 import api from "../../services/api";
 import { logError } from "../../services/errors";
+import {
+  answerAnalyticsConsent,
+  useAnalyticsConsent,
+} from "../../services/analyticsConsent";
 import { createNavigationMock } from "../test-utils";
 import SettingsScreen from "../SettingsScreen";
 
@@ -343,6 +351,20 @@ describe("privacy section", () => {
 
     expect(screen.getByTestId("private-profile-switch").props.disabled).toBe(true);
     expect(screen.getByTestId("private-records-switch").props.disabled).toBe(true);
+  });
+
+  // The answer belongs to the installation, so it does not wait for a profile.
+  it.each([true, false])("shows the analytics answer (%s) and changes it", async (granted) => {
+    (useAnalyticsConsent as jest.Mock).mockReturnValue(granted);
+    mockProfileCtx({ profile: null });
+    await render(<SettingsScreen />);
+
+    const analyticsSwitch = screen.getByTestId("analytics-switch");
+    expect(analyticsSwitch.props.value).toBe(granted);
+    expect(analyticsSwitch.props.disabled).toBe(false);
+
+    await fireEvent(analyticsSwitch, "valueChange", !granted);
+    expect(answerAnalyticsConsent).toHaveBeenCalledWith(!granted);
   });
 });
 

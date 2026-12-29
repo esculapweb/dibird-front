@@ -297,7 +297,14 @@ export const track = <K extends AnalyticsEventName>(
   }
 };
 
+// The contexts report who the person is once, on start, and that may come before
+// the answer to the analytics question — into a collector that is off and drops
+// it. Kept here so that resendIdentity can repeat it after a "yes".
+let lastUserId: string | null | undefined;
+let lastUserProps: Partial<UserProps> = {};
+
 export const setUserProps = (props: Partial<UserProps>): void => {
+  lastUserProps = { ...lastUserProps, ...props };
   try {
     setUserProperties(getAnalytics(), props).catch(
       swallow("analytics:userProps"),
@@ -309,9 +316,16 @@ export const setUserProps = (props: Partial<UserProps>): void => {
 
 /** `null` is a sign-out: further events must not stick to the previous id. */
 export const setAnalyticsUserId = (userId: string | null): void => {
+  lastUserId = userId;
   try {
     setUserId(getAnalytics(), userId).catch(swallow("analytics:userId"));
   } catch (e) {
     logError(e, "analytics:userId");
   }
+};
+
+/** Called once collection is switched on, see services/analyticsConsent.ts. */
+export const resendIdentity = (): void => {
+  if (lastUserId !== undefined) setAnalyticsUserId(lastUserId);
+  if (Object.keys(lastUserProps).length > 0) setUserProps(lastUserProps);
 };
