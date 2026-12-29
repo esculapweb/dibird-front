@@ -328,7 +328,14 @@ it("offers no sort until there is something to compare", async () => {
   mockUseQuery.mockReturnValue(queryResult({ data: undefined }));
 
   await render(<TerritoryCompareScreen />);
-  expect(headerProps().onSortPress).toBeUndefined();
+  expect(screen.queryByTestId("sort-button")).not.toBeOnTheScreen();
+});
+
+it("opens the sort sheet from the line above the species", async () => {
+  await render(<TerritoryCompareScreen />);
+  await fireEvent.press(screen.getByTestId("sort-button"));
+
+  expect(mockOpenSortSheet).toHaveBeenCalled();
 });
 
 it("filters locally by name, on top of the active tab", async () => {

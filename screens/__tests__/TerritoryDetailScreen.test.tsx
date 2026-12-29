@@ -275,15 +275,14 @@ it("narrows the country's species list by the filters picked in the sheet", asyn
 });
 
 it("offers a sort only on the flat list — the tree is taxonomic by definition", async () => {
+  // The tree is a component of its own and takes no sort.
   await render(<TerritoryDetailScreen />);
-  expect(headerProps().onSortPress).toBeUndefined();
+  expect(screen.queryByTestId("flat-species-list")).not.toBeOnTheScreen();
+  expect(mockChecklistProps).not.toHaveProperty("onSortPress");
 
   await fireEvent.press(screen.getByTestId("species-view-flat"));
-  expect(headerProps().onSortPress).toEqual(expect.any(Function));
-
-  // ...and not while the country page is the one on screen.
-  await fireEvent.press(screen.getByTestId("tab-info"));
-  expect(headerProps().onSortPress).toBeUndefined();
+  expect(screen.getByTestId("flat-species-list")).toBeOnTheScreen();
+  expect(mockFlatListProps.onSortPress).toEqual(expect.any(Function));
 });
 
 it("says so instead of showing an empty list when a stale cache has no territory id", async () => {
@@ -452,7 +451,7 @@ describe("photo grid", () => {
     expect(screen.getByTestId("flat-species-list")).toBeOnTheScreen();
     expect(mockFlatListProps.layout).toBe("photos");
     expect(mockFlatListProps.fixedTraits).toEqual({ territory: 52 });
-    expect(headerProps().onSortPress).toEqual(expect.any(Function));
+    expect(mockFlatListProps.onSortPress).toEqual(expect.any(Function));
     expect(headerProps().onFilterPress).toEqual(expect.any(Function));
     expect(screen.getByTestId("species-captions-toggle")).toBeOnTheScreen();
   });

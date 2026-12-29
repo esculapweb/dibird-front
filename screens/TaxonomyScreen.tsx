@@ -113,7 +113,6 @@ const TaxonomyScreen = () => {
       title: title ?? (extinct ? t("extinct_species") : t(RANK_TITLE_KEY[rank])),
       headerRight: () => (
         <IconsHeader
-          onSortPress={openSortSheet}
           hasActiveFilters={hasTraitFilters(traits)}
           headerRightEnd={[
             overflowButton([
@@ -147,7 +146,6 @@ const TaxonomyScreen = () => {
     rank,
     extinct,
     t,
-    openSortSheet,
     traits,
     canFilter,
     sharePath,
@@ -209,6 +207,7 @@ const TaxonomyScreen = () => {
         }
         extinct={extinct}
         sort={sort}
+        onSortPress={openSortSheet}
         traits={traits}
         onClearTraits={() => setTraits({})}
         onChangeTraits={setTraits}

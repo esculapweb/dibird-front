@@ -13,6 +13,7 @@ import {
 } from "../../util/fetches";
 import { useLanguage } from "../../store/language-context";
 import { roundCoords, formatDateLong } from "../../util/helpers";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import SpeciesOptionRow from "../ui/SpeciesOptionRow";
 import Input from "../ui/Input";
 import Section from "../ui/Section";
@@ -199,6 +200,11 @@ const ObservationForm = ({
     setErrors((prev) => ({ ...prev, species: undefined }));
   };
 
+  const removeSpecies = (id: SpeciesDropdownItem["value"]) =>
+    applySpeciesSelection(multiSpeciesIds.filter((v) => v !== id));
+  const removeSpeciesLabel = (option: SpeciesDropdownItem) =>
+    `${t("remove")}: ${option.name_lang ?? option.label}`;
+
   const renderMultiSpecies = (open: () => void) => (
     <Pressable
       onPress={open}
@@ -206,6 +212,13 @@ const ObservationForm = ({
         styles.multiSpecies,
         { borderColor: Colors.border, backgroundColor: Colors.primary100 },
       ]}
+      {...nestedActions(
+        multiSpecies.map((option) => ({
+          name: `remove-${option.value}`,
+          label: removeSpeciesLabel(option),
+          onPress: () => removeSpecies(option.value),
+        })),
+      )}
       testID="multi-species-summary"
     >
       <View style={styles.multiSpeciesHeader}>
@@ -229,10 +242,9 @@ const ObservationForm = ({
                 {option.name_lang ?? option.label}
               </Text>
               <Pressable
-                onPress={() =>
-                  applySpeciesSelection(multiSpeciesIds.filter((v) => v !== id))
-                }
+                onPress={() => removeSpecies(id)}
                 hitSlop={8}
+                {...nestedButton(removeSpeciesLabel(option))}
                 testID={`multi-species-remove-${id}`}
               >
                 <Ionicons

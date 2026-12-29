@@ -160,6 +160,7 @@ const ObservationDetailScreen = () => {
           }),
         icon: "create-outline" as const,
         disabled: !observation || updateMutation.isPending,
+        accessibilityLabel: t("edit"),
         testID: "observation-edit-button",
       },
     ],

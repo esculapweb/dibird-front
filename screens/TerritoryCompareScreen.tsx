@@ -12,6 +12,7 @@ import Layout from "../components/ui/Layout";
 import Tabs from "../components/ui/Tabs";
 import ItemsList from "../components/ui/ItemsList";
 import SearchInput from "../components/ui/SearchInput";
+import SortLine from "../components/Sort/SortLine";
 import IconsHeader from "../components/ui/IconsHeader";
 import { overflowButton } from "../components/ui/overflowMenu";
 import EmptyState from "../components/Empty/EmptyState";
@@ -114,7 +115,6 @@ const TerritoryCompareScreen = () => {
       title: t("compare_territories"),
       headerRight: () => (
         <IconsHeader
-          onSortPress={bothChosen ? openSortSheet : undefined}
           headerRightEnd={[
             overflowButton([
               {
@@ -148,7 +148,6 @@ const TerritoryCompareScreen = () => {
     bothChosen,
     segments[0],
     segments[1],
-    openSortSheet,
     tabMode,
     sort,
     search,
@@ -303,12 +302,15 @@ const TerritoryCompareScreen = () => {
         {territoryCard(1)}
       </View>
       {bothChosen && !!data && (
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          onClear={() => setSearch("")}
-          placeholder={t("search_species_hint")}
-        />
+        <>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            onClear={() => setSearch("")}
+            placeholder={t("search_species_hint")}
+          />
+          <SortLine sort={sort} onPress={openSortSheet} />
+        </>
       )}
     </>
   );

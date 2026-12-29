@@ -11,6 +11,7 @@ import {
   groupLabel,
 } from "../../hooks/useTaxonGroupOptions";
 import { fetchTraitFilters, fetchMyCountries } from "../../util/fetches";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { StaleTime } from "../../constants/staleTime";
 import { GROUPS, matchesBucket, vocabLabels } from "./taxonTraitConfig";
 import { TaxonTraitFilters, TraitFilterOptions } from "../../types";
@@ -152,6 +153,13 @@ const TaxonFilterChips = ({
             ]}
             onPress={onEdit ? () => onEdit(chip.id) : undefined}
             disabled={!onEdit}
+            {...nestedActions([
+              {
+                name: "remove",
+                label: t("remove_filter"),
+                onPress: () => onChange(chip.clear(traits)),
+              },
+            ])}
             testID={`edit-taxon-filter-${chip.id}`}
           >
             <Text
@@ -166,6 +174,7 @@ const TaxonFilterChips = ({
               <Pressable
                 onPress={() => onChange(chip.clear(traits))}
                 hitSlop={8}
+                {...nestedButton(t("remove_filter"))}
                 testID={`remove-taxon-filter-${chip.id}`}
               >
                 <Ionicons

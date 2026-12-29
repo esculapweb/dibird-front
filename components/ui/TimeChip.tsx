@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { BottomSheet } from "../../services/bottomSheet";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import {
   formatTimeString,
   timeStringToDate,
@@ -194,6 +195,14 @@ const TimeChip = ({
       <Pressable
         onPress={handlePress}
         disabled={disabled}
+        {...nestedActions([
+          !!value &&
+            !disabled && {
+              name: "clear",
+              label: t("clear_time"),
+              onPress: handleClear,
+            },
+        ])}
         testID={testID}
         style={({ pressed }) => [
           styles.chip,
@@ -217,6 +226,7 @@ const TimeChip = ({
           <Pressable
             onPress={handleClear}
             hitSlop={8}
+            {...nestedButton(t("clear_time"))}
             testID={testID ? `${testID}-clear` : undefined}
           >
             <Ionicons

@@ -384,9 +384,9 @@ it("offers no share action while picking a country", async () => {
   ).toThrow();
 });
 
-it("opens the sort sheet from the header", async () => {
+it("opens the sort sheet from the line above the countries", async () => {
   await render(<TerritoryListScreen />);
-  (headerProps().onSortPress as () => void)();
+  await fireEvent.press(screen.getByTestId("sort-button"));
 
   expect(mockOpenSortSheet).toHaveBeenCalled();
 });

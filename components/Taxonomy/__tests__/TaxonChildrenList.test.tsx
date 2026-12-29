@@ -164,6 +164,27 @@ it("passes the trait filters to the fetch function", async () => {
   });
 });
 
+it("names its order only for a host that can change it", async () => {
+  const onSortPress = jest.fn();
+  await renderList();
+  expect(screen.queryByTestId("sort-button")).not.toBeOnTheScreen();
+
+  await screen.unmount();
+  await render(
+    <TaxonChildrenList
+      speciesSource="catalog"
+      rank={5}
+      errorTitle="taxonomy_unavailable"
+      emptyMessage="no_species_found"
+      sort="-name"
+      onSortPress={onSortPress}
+    />,
+  );
+  expect(screen.getByText("sort_name_desc")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("sort-button"));
+  expect(onSortPress).toHaveBeenCalledTimes(1);
+});
+
 it("puts the filters in the query key, or react-query serves the unfiltered pages", async () => {
   // useList builds its key from screenName/filters/sort/search only — the
   // trait filters live inside fetchTaxonList's closure, invisible to it.

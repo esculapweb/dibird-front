@@ -6,6 +6,7 @@ import { normalizeValue } from "../util/helpers";
 import { parseDeepLinkParams } from "../util/parseDeepLinkParams";
 import { useFilters } from "../store/filters-context";
 import { sortOptionsList } from "../util/sortOptionsList";
+import { sortLabelKey } from "../util/sortLabel";
 import { useDebounce } from "./useDebounce";
 import { track } from "../services/analytics";
 import { useLocation } from "../store/location-context";
@@ -172,11 +173,16 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
     }
   };
 
+  // The key whose order is in `sort`; null until there is one, which is how a
+  // screen mounted with allowSort off (the checklist tree) stays.
+  const loadedSortKeyRef = useRef<string | null>(null);
+
   const loadAndApplySort = async () => {
     if (!allowSort) {
       setSortReady(true);
       return;
     }
+    loadedSortKeyRef.current = sortKey;
 
     const storedSort = (await loadSort(sortKey)) as string | null;
     const resolved = normalizeValue(
@@ -212,6 +218,19 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
     }
   };
 
+  // A link's order wins over the saved one. Without an order, or with one the
+  // app has no name for, the list opens as it would without the link: leaving
+  // the choice to the server meant a list that can't say how it is sorted.
+  const applyLinkSort = async (linkSort: string | null | undefined) => {
+    if (!linkSort || !sortLabelKey(linkSort)) {
+      await loadAndApplySort();
+      return;
+    }
+    loadedSortKeyRef.current = sortKey;
+    setSort(linkSort);
+    setSortReady(true);
+  };
+
   useEffect(() => {
     const initFilters = async () => {
       if (params?.filtersOverride && !initFiltersRef.current) {
@@ -221,12 +240,7 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
         setIgnoreContextSync(true);
         initFiltersRef.current = true;
 
-        if (params?.o) {
-          setSort(params.o);
-          setSortReady(true);
-        } else {
-          await loadAndApplySort();
-        }
+        await applyLinkSort(params?.o);
 
         navigation.setParams({ filtersOverride: undefined });
         setTimeout(() => {
@@ -254,8 +268,7 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
         overrideAppliedRef.current = true;
         setFilters({ ...deepFilters } as Filters);
         setIgnoreContextSync(true);
-        if (deepSort) setSort(deepSort);
-        setSortReady(true);
+        await applyLinkSort(deepSort);
         setFiltersLoaded(true);
         return;
       }
@@ -277,14 +290,16 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
   }, [filtersReady, params]);
 
   // The initial sort is loaded by initFilters above; this is only for a
-  // sortKey that changes on a mounted screen (a tab switch).
-  const loadedSortKeyRef = useRef(sortKey);
+  // mounted screen: a sortKey that changes (a tab switch), or sorting that
+  // becomes available (the checklist always opens as a tree, and its list used
+  // to come up with no order at all, the saved one ignored).
   useEffect(() => {
-    if (loadedSortKeyRef.current === sortKey) return;
-    loadedSortKeyRef.current = sortKey;
+    if (!sortReady || !allowSort || loadedSortKeyRef.current === sortKey)
+      return;
     userChangedSortRef.current = false;
     loadAndApplySort();
-  }, [sortKey]);
+    // sortReady: a tab switched before the first order was in is caught up with.
+  }, [sortKey, allowSort, sortReady]);
 
   useFocusEffect(
     useCallback(() => {
@@ -361,7 +376,10 @@ export const useSyncedFilters = <RouteName extends ScreenWithFiltersOnly>({
     sort,
     setSort: handleSetSort,
     sortOptions,
-    sortReady,
+    // Not ready while a list that has just become sortable reads its order: it
+    // would be fetched without one first.
+    sortReady:
+      sortReady && (!allowSort || sort !== null || sortOptions.length === 0),
     search,
     setSearch,
     debouncedSearch,

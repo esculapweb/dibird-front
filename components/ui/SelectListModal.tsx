@@ -234,7 +234,7 @@ const SelectListModal = ({
           {sortMenuVisible && !showMap && (
             <View style={styles.sortMenu}>
               <RadioGroup
-                label={`${t("sort_by")}:`}
+                label={t("sorting")}
                 value={sortOrder}
                 onChange={handleSortChange}
                 direction="column"

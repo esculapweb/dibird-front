@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { MODAL_SUPPORTED_ORIENTATIONS } from "../../constants/modalOrientations";
 
 import IconButton from "./IconButton";
@@ -35,6 +36,7 @@ const ModalWrapper = ({
   onSort,
   showSortIcon,
 }: ModalWrapperProps) => {
+  const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
 
@@ -62,6 +64,7 @@ const ModalWrapper = ({
           <View style={styles.header}>
             <IconButton
               onPress={onClose}
+              accessibilityLabel={t("close")}
               testID="modal-close-button"
               icon="close-circle"
               size={BUTTON_SIZE}
@@ -78,6 +81,7 @@ const ModalWrapper = ({
               <View style={styles.sortWrapper}>
                 <IconButton
                   onPress={onSort}
+                  accessibilityLabel={t("sorting")}
                   icon="swap-vertical"
                   size={ICON_SIZE}
                   tintColor={Colors.textSecondary}
@@ -88,6 +92,7 @@ const ModalWrapper = ({
             {onApply && (
               <IconButton
                 onPress={onApply}
+                accessibilityLabel={t("apply")}
                 icon="checkmark-circle"
                 size={BUTTON_SIZE}
                 tintColor={Colors.main100}

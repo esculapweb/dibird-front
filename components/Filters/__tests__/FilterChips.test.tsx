@@ -236,3 +236,22 @@ describe("effectiveTerritory resolution", () => {
     expect(mockUseFilterLabels).toHaveBeenCalledWith(null, { speciesName: "Robin" }, { place: null, species: 3 });
   });
 });
+
+it("lets VoiceOver remove a filter through an action of the chip", async () => {
+  await render(
+    <FilterChips
+      filters={{ territory: 5 }}
+      onRemove={mockOnRemove}
+      onEdit={mockOnEdit}
+      hints={{}}
+      allowed={ALL_ALLOWED}
+    />,
+  );
+  const chip = screen.getByTestId("edit-filter-territory");
+  expect(chip.props.accessibilityActions).toHaveLength(1);
+
+  await fireEvent(chip, "accessibilityAction", {
+    nativeEvent: { actionName: "remove" },
+  });
+  expect(mockOnRemove).toHaveBeenCalledWith("territory");
+});

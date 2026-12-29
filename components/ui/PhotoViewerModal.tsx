@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import {
   Gesture,
   GestureDetector,
@@ -186,6 +187,7 @@ const PhotoViewerModal = ({
   onMorePress,
   actions,
 }: PhotoViewerModalProps) => {
+  const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoomed, setZoomed] = useState(false);
@@ -249,6 +251,7 @@ const PhotoViewerModal = ({
           size={30}
           tintColor="#fff"
           style={styles.closeButton}
+          accessibilityLabel={t("close")}
           testID="photo-viewer-close"
         />
 
@@ -259,6 +262,7 @@ const PhotoViewerModal = ({
             size={24}
             tintColor="#fff"
             style={styles.moreButton}
+            accessibilityLabel={t("more_actions")}
             testID="photo-viewer-more"
           />
         )}

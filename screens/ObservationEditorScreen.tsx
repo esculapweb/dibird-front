@@ -489,6 +489,7 @@ const ObservationEditor = ({
           ? updateObservationMutation.isPending
           : createObservationMutation.isPending ||
             createObservationsMutation.isPending,
+        accessibilityLabel: t("save"),
         testID: "observation-save-button",
       },
     ],

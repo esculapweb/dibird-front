@@ -65,7 +65,6 @@ const TaxonGroupDetailScreen = () => {
       title: data?.name_lang ?? t("species"),
       headerRight: () => (
         <IconsHeader
-          onSortPress={openSortSheet}
           headerRightEnd={[
             overflowButton([
               {
@@ -91,7 +90,7 @@ const TaxonGroupDetailScreen = () => {
         />
       ),
     });
-  }, [navigation, data?.name_lang, rank, segment, t, openSortSheet, sort]);
+  }, [navigation, data?.name_lang, rank, segment, t, sort]);
 
   useEffect(() => {
     if (data?.redirect) {
@@ -211,6 +210,7 @@ const TaxonGroupDetailScreen = () => {
           rank={3}
           parent={{ segment, rank }}
           sort={sort}
+          onSortPress={openSortSheet}
           errorTitle={t("taxonomy_unavailable")}
           emptyMessage={t("no_families_found")}
           listHeader={listHeader}
@@ -222,6 +222,7 @@ const TaxonGroupDetailScreen = () => {
           descendants={data.descendants ?? []}
           showGroupHeaders={rank === 3}
           sort={sort}
+          onSortPress={openSortSheet}
           emptyMessage={t("no_species_found")}
           listHeader={listHeader}
           onRefresh={refetch}

@@ -5,6 +5,7 @@ import SortSheetContent from "../components/Sort/SortSheetContent";
 import { BottomSheet } from "../services/bottomSheet";
 import { useSavedSort } from "./useSavedSort";
 import { sortOptionsList } from "../util/sortOptionsList";
+import { sortLabelKey } from "../util/sortLabel";
 
 // A saved sort preference plus the sheet that changes it, shared by every
 // screen of one catalogue section (see useTaxonomySort for the taxonomy one)
@@ -14,10 +15,13 @@ import { sortOptionsList } from "../util/sortOptionsList";
 // without touching the saved preference. It's an override, not a seed: the
 // first time the user picks a sort themselves it's dropped, so the control
 // keeps working (otherwise the pinned route param would mask every change).
+// A pin the app has no name for is ignored — the list says what order it is in.
 export const useScreenSort = (screen: string, pinnedSort?: string) => {
   const { t } = useTranslation();
   const { sort: savedSort, onChange } = useSavedSort(screen);
-  const [override, setOverride] = useState<string | null>(pinnedSort ?? null);
+  const [override, setOverride] = useState<string | null>(
+    sortLabelKey(pinnedSort) ? (pinnedSort ?? null) : null,
+  );
 
   const sort = override ?? savedSort;
 
@@ -31,7 +35,7 @@ export const useScreenSort = (screen: string, pinnedSort?: string) => {
 
   const openSortSheet = useCallback(() => {
     BottomSheet.showContent({
-      title: t("sort_by"),
+      title: t("sorting"),
       renderContent: (dismiss: () => void) => (
         <SortSheetContent
           screen={screen}

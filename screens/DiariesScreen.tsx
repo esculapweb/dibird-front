@@ -187,6 +187,7 @@ const DiariesScreen = () => {
         errorTitle={t("diaries_unavailable")}
         onFiltersChange={async (val) => setCurrentFilters(val)}
         onAdd={handleAdd}
+        addLabel={t("add_diary")}
         title={t("diaries")}
         staleTime={StaleTime.TWO_MINUTES}
         topEl={viewSwitch}
@@ -236,6 +237,7 @@ const DiariesScreen = () => {
       errorTitle={t("diaries_unavailable")}
       onFiltersChange={async (val) => setCurrentFilters(val)}
       onAdd={handleAdd}
+      addLabel={t("add_diary")}
       renderItem={renderItem}
       noItems={noItems}
       title={t("diaries")}

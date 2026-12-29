@@ -13,6 +13,7 @@ const IconButton = ({
   size = 22,
   disabled,
   loading,
+  accessibilityLabel,
   testID,
 }: IconButtonProps) => {
   const { Colors } = useTheme();
@@ -20,7 +21,12 @@ const IconButton = ({
 
   if (loading)
     return (
-      <View style={[styles.container, style]}>
+      <View
+        style={[styles.container, style]}
+        accessible
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ busy: true }}
+      >
         <ActivityIndicator size="small" color={Colors.textMain} />
       </View>
     );
@@ -35,6 +41,9 @@ const IconButton = ({
       ]}
       onPress={disabled ? undefined : onPress}
       hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled }}
       testID={testID}
     >
       <Ionicons name={icon} size={size} color={tintColor ?? Colors.textMain} />

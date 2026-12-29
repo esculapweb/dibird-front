@@ -5,6 +5,7 @@ import { useNavigation } from "@react-navigation/native";
 
 import ItemsList from "../ui/ItemsList";
 import SearchInput from "../ui/SearchInput";
+import SortLine from "../Sort/SortLine";
 import ErrorOverlay from "../Error/ErrorOverlay";
 import { ListSkeleton } from "../ui/Skeleton";
 import TaxonRow from "./TaxonRow";
@@ -35,6 +36,8 @@ interface TaxonChildrenListProps {
   emptyMessage: string;
   listHeader?: ReactNode;
   sort?: string | null;
+  // Opens the host's sort sheet; without it the list doesn't name its order.
+  onSortPress?: () => void;
   traits?: TaxonTraitFilters | null;
   // Filters the page itself imposes (a country's own species list) — they go
   // into the query like `traits`, but carry no chip and can't be cleared:
@@ -79,6 +82,7 @@ const TaxonChildrenList = ({
   emptyMessage,
   listHeader,
   sort = "name",
+  onSortPress,
   traits,
   fixedTraits,
   onClearTraits,
@@ -244,6 +248,7 @@ const TaxonChildrenList = ({
               {t("found")}: {total}
             </Text>
           )}
+          {onSortPress && <SortLine sort={sort} onPress={onSortPress} />}
         </>
       }
     />

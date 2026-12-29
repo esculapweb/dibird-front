@@ -1,8 +1,10 @@
 import { ScrollView, View, Pressable, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { useFilterLabels } from "../../hooks/useFilterLabels";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { AllowedFilterKey, Filters, AllFiltersKey } from "../../types";
 
 interface FilterChipsProps {
@@ -28,6 +30,7 @@ const FilterChips = ({
   hints,
   allowed,
 }: FilterChipsProps) => {
+  const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const effectiveTerritory =
@@ -83,6 +86,13 @@ const FilterChips = ({
               ]}
               onPress={onEdit ? () => onEdit(key) : undefined}
               disabled={!onEdit}
+              {...nestedActions([
+                {
+                  name: "remove",
+                  label: t("remove_filter"),
+                  onPress: () => onRemove(key),
+                },
+              ])}
               testID={`edit-filter-${key}`}
             >
               <Text
@@ -97,6 +107,7 @@ const FilterChips = ({
                 <Pressable
                   onPress={() => onRemove(key)}
                   hitSlop={8}
+                  {...nestedButton(t("remove_filter"))}
                   testID={`remove-filter-${key}`}
                 >
                   <Ionicons

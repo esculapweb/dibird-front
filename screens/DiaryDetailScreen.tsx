@@ -416,6 +416,7 @@ const DiaryDetailScreen = () => {
         onPress: handleOpenEdit,
         icon: "create-outline" as const,
         disabled: !diary || updateMutation.isPending,
+        accessibilityLabel: t("edit"),
         testID: "diary-edit-button",
       },
     ],
@@ -484,6 +485,7 @@ const DiaryDetailScreen = () => {
       onSortChange={async (val) => setCurrentSort(val)}
       errorTitle={t("observations_unavailable")}
       onAdd={diary.is_owner ? handleAdd : undefined}
+      addLabel={t("add_observation")}
       secondaryFab={
         voiceEnabled
           ? {

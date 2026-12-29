@@ -11,6 +11,7 @@ import IconsHeader from "../components/ui/IconsHeader";
 import { overflowButton } from "../components/ui/overflowMenu";
 import ItemsList from "../components/ui/ItemsList";
 import SearchInput from "../components/ui/SearchInput";
+import SortLine from "../components/Sort/SortLine";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import TerritoryRow from "../components/Territory/TerritoryRow";
@@ -91,7 +92,6 @@ const TerritoryListScreen = () => {
       title: title ?? t("countries"),
       headerRight: () => (
         <IconsHeader
-          onSortPress={openSortSheet}
           headerRightEnd={[
             overflowButton([
               {
@@ -116,7 +116,7 @@ const TerritoryListScreen = () => {
     // region and search belong here: the share button captures them, so
     // without them it keeps handing out the URL of the list as it was when
     // the screen opened.
-  }, [navigation, title, t, openSortSheet, pickerKey, sort, region, search]);
+  }, [navigation, title, t, pickerKey, sort, region, search]);
 
   const items = data?.pages.flatMap((page) => page.results) ?? [];
 
@@ -210,6 +210,7 @@ const TerritoryListScreen = () => {
               placeholder={t("search_country_hint")}
             />
             <RegionFilterChips value={region} onChange={setRegion} />
+            <SortLine sort={sort} onPress={openSortSheet} />
           </>
         }
       />

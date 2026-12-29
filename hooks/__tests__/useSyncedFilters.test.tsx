@@ -153,6 +153,25 @@ describe("deep link params (no filtersOverride)", () => {
     expect(result.current.filtersLoaded).toBe(true);
   });
 
+  // The server used to pick the order then, and the list couldn't name it.
+  it.each([
+    ["no order", { territory: "5" }],
+    ["an order the app has no name for", { territory: "5", o: "nonsense" }],
+  ])("falls back to the saved order for a link with %s", async (_, params) => {
+    (loadSort as jest.Mock).mockResolvedValue("date_time");
+    const { result } = await renderSyncedFilters(params as never);
+
+    expect(result.current.filters).toEqual(expect.objectContaining({ territory: 5 }));
+    expect(result.current.sort).toBe("date_time");
+    expect(result.current.sortReady).toBe(true);
+    expect(result.current.filtersLoaded).toBe(true);
+  });
+
+  it("falls back to the default order when none was ever saved", async () => {
+    const { result } = await renderSyncedFilters({ territory: "5" } as never);
+    expect(result.current.sort).toBe("-date_time");
+  });
+
   it("does not re-apply an identical deep link on a later render", async () => {
     const params = { territory: "5", o: "-date_time" } as ScreenWithFilters;
     const { result, rerender } = await renderSyncedFilters(params);
@@ -473,5 +492,49 @@ describe("sortKey", () => {
     expect(loadSort).toHaveBeenLastCalledWith("PhotoCollectionMissing");
     expect(result.current.sort).toBe("name");
     expect(result.current.sortOptions[0].value).toBe("-observations");
+  });
+});
+
+// The checklist opens as a tree (no sorting) and turns into a list in place.
+describe("sorting that becomes available on a mounted screen", () => {
+  const checklist = (allowSort: boolean) =>
+    ({ screenName: "Checklist", allowSort }) as Partial<Props>;
+
+  it("loads the saved order, and isn't ready to fetch before it is in", async () => {
+    let resolveSort: (value: string) => void = () => {};
+    (loadSort as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSort = resolve;
+      }),
+    );
+    const { result, rerender } = await renderSyncedFilters(undefined, checklist(false));
+    expect(result.current.sortReady).toBe(true);
+
+    await rerender(buildProps(undefined, checklist(true)));
+    expect(result.current.sort).toBeNull();
+    expect(result.current.sortReady).toBe(false);
+
+    await act(async () => resolveSort("-name"));
+    expect(result.current.sort).toBe("-name");
+    expect(result.current.sortReady).toBe(true);
+  });
+
+  it("keeps the order a link brought", async () => {
+    const params = { territory: "5", o: "name" } as ScreenWithFilters;
+    const { result, rerender } = await renderSyncedFilters(params, checklist(false));
+    await rerender(buildProps(params, checklist(true)));
+
+    expect(result.current.sort).toBe("name");
+    expect(loadSort).not.toHaveBeenCalled();
+  });
+
+  it("keeps the user's order across the tree and back", async () => {
+    const { result, rerender } = await renderSyncedFilters(undefined, checklist(true));
+    await act(async () => result.current.setSort("-name"));
+
+    await rerender(buildProps(undefined, checklist(false)));
+    await rerender(buildProps(undefined, checklist(true)));
+
+    expect(result.current.sort).toBe("-name");
   });
 });

@@ -127,10 +127,6 @@ const TerritoryDetailScreen = () => {
       title: data?.name ?? t("countries"),
       headerRight: () => (
         <IconsHeader
-
-          onSortPress={
-            tab === "species" && isFlatData ? openSortSheet : undefined
-          }
           hasActiveFilters={hasTraitFilters(filters)}
           onFilterPress={
             // The tree comes from the checklist endpoint, which takes no
@@ -181,7 +177,6 @@ const TerritoryDetailScreen = () => {
     data?.name,
     segment,
     t,
-    openSortSheet,
     tab,
     isFlatData,
     filters,
@@ -408,6 +403,7 @@ const TerritoryDetailScreen = () => {
         onEditTraits={openTraitSheet}
         onClearTraits={() => setFilters({})}
         sort={sort}
+        onSortPress={openSortSheet}
         errorTitle={t("taxonomy_unavailable")}
         emptyMessage={t("no_species_found")}
         searchPlaceholder={t("search_species_hint")}

@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Bone, ListSkeleton, SkeletonGroup } from "../components/ui/Skeleton";
 import FilterSheetContent from "../components/Filters/FilterSheetContent";
+import SortLine from "../components/Sort/SortLine";
 import SortSheetContent from "../components/Sort/SortSheetContent";
 import IconsHeader from "../components/ui/IconsHeader";
 import FilterChips from "../components/Filters/FilterChips";
@@ -62,6 +63,8 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
   allowedFilters?: AllowedFilterKey[];
   errorTitle: string;
   onAdd?: () => void;
+  // What `onAdd` adds, for a screen reader: the button is a bare icon.
+  addLabel?: string;
   renderItem: ListRenderItem<T>;
   noItems: EmptyStateProps;
   showSearch?: boolean;
@@ -159,9 +162,9 @@ interface ListScreenProps<T, RouteName extends ScreenWithFiltersOnly> {
 }
 
 // FlatList accepts both an element and a component as its header. Next to the
-// controls the header becomes a plain child, where a component is not a valid
-// one ("Functions are not valid as a React child") and renders nothing — the
-// diary passes a component and lost its card in phone landscape.
+// controls or the sort line the header becomes a plain child, where a component
+// is not a valid one ("Functions are not valid as a React child") and renders
+// nothing — the diary passes a component and lost its card in phone landscape.
 const renderListHeader = (
   ListHeader: FlatListProps<unknown>["ListHeaderComponent"],
 ): ReactNode => {
@@ -177,6 +180,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   allowedFilters = ["territory", "place", "date", "species"],
   errorTitle,
   onAdd,
+  addLabel,
   renderItem,
   noItems,
   showSearch = false,
@@ -409,7 +413,6 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
   const iconCount = [
     ...(headerRightBeginning || []),
-    allowSort ? 1 : 0,
     1,
     ...(headerRightEnd || []),
   ].filter(Boolean).length;
@@ -446,7 +449,7 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
 
   const openSortSheet = () =>
     BottomSheet.showContent({
-      title: t("sort_by"),
+      title: t("sorting"),
       renderContent: (dismiss: () => void) => (
         <SortSheetContent
           screen={sortKey ?? screenName}
@@ -464,25 +467,22 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   // rebuilt on every single render — every dependency list below that named an
   // unmemoised callback (handleClearFilters is a fresh function each render)
   // saw a change each time. A button replaced under the finger swallows the
-  // tap, which is what "the sort sheet just doesn't open" looked like.
+  // tap, which is what "the sheet just doesn't open" looked like.
   //
-  // The two openers can't be memoised — they close over filters/search/sort and
-  // would go stale the moment the effect stopped re-running — so they live in
-  // refs, refreshed on each render, behind the stable callbacks the header and
+  // The opener can't be memoised — it closes over filters/search and would go
+  // stale the moment the effect stopped re-running — so it lives in a ref,
+  // refreshed on each render, behind the stable callbacks the header and
   // onOpenFilterModal actually receive. Assigning during render rather than in
   // an effect keeps a press that lands before the effect flushes from opening
   // the sheet on the previous render's values.
   const openFilterSheetRef = useRef(openFilterSheet);
-  const openSortSheetRef = useRef(openSortSheet);
   openFilterSheetRef.current = openFilterSheet;
-  openSortSheetRef.current = openSortSheet;
 
   const handleFilterPress = useCallback(() => openFilterSheetRef.current(), []);
   const handleFilterEdit = useCallback(
     (key: AllFiltersKey) => openFilterSheetRef.current(key),
     [],
   );
-  const handleSortPress = useCallback(() => openSortSheetRef.current(), []);
 
   useEffect(() => {
     onOpenFilterModal?.(handleFilterPress);
@@ -501,7 +501,6 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
         <IconsHeader
           key={`header-icons-${iconCount}`}
           hasActiveFilters={hasActiveFilters}
-          onSortPress={allowSort ? handleSortPress : undefined}
           onFilterPress={handleFilterPress}
           headerRightBeginning={headerRightBeginning}
           headerRightEnd={headerRightEnd}
@@ -511,12 +510,10 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
   }, [
     navigation,
     hasActiveFilters,
-    allowSort,
     iconCount,
     headerRightBeginning,
     headerRightEnd,
     handleFilterPress,
-    handleSortPress,
   ]);
 
   // Keyed by what the header shows rather than by `data`: the title and the
@@ -626,6 +623,8 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
             <Pressable
               style={styles.fab}
               onPress={onAdd}
+              accessibilityRole="button"
+              accessibilityLabel={addLabel}
               testID="list-add-button"
             >
               <Ionicons
@@ -688,10 +687,11 @@ const ListScreen = <T, RouteName extends ScreenWithFiltersOnly>({
           noItems={emptyState}
           keyboardDismissMode={searchPlaceholder ? "on-drag" : undefined}
           listHeader={
-            controlsInList ? (
+            controlsInList || allowSort ? (
               <>
-                {controls}
+                {controlsInList && controls}
                 {renderListHeader(listHeader)}
+                {allowSort && <SortLine sort={sort} onPress={openSortSheet} />}
               </>
             ) : (
               listHeader

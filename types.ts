@@ -1129,6 +1129,8 @@ export interface PlaceItem extends PlaceItemBase {
 
 export interface IconButtonProps {
   icon: IconType;
+  // What the button does, for VoiceOver and TalkBack: it has no text of its own.
+  accessibilityLabel: string;
   onPress?: () => void | undefined;
   tintColor?: string;
   active?: boolean;

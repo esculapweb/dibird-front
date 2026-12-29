@@ -61,6 +61,8 @@ const FloatingNavbar = ({
             })
           }
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={t("search_species")}
           testID="navbar-species-search"
         >
           <Ionicons name="search" size={22} color={Colors.textMain} />
@@ -70,6 +72,12 @@ const FloatingNavbar = ({
           style={styles.bell}
           onPress={() => navigation.navigate("Notifications")}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            unreadCount > 0
+              ? `${t("notifications")}, ${unreadCount}`
+              : t("notifications")
+          }
           testID="navbar-notifications-button"
         >
           <Ionicons

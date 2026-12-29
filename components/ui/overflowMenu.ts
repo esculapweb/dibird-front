@@ -1,3 +1,4 @@
+import i18n from "../../services/i18n";
 import { BottomSheet, MenuItem } from "../../services/bottomSheet";
 import { IconButtonConfig } from "../../types";
 
@@ -30,7 +31,7 @@ interface OverflowOptions {
  *
  * What belongs here: everything that is not an everyday tool of the screen —
  * sharing, reporting, blocking, deleting, comparing. What stays an icon:
- * editing, saving, sorting, filtering. The icons keep no labels, so anything
+ * editing, saving, sorting, filtering. The icons show no text, so anything
  * whose pictogram needs explaining belongs in the menu, where it has one.
  */
 export const overflowButton = (
@@ -44,6 +45,7 @@ export const overflowButton = (
   return {
     condition: visible.length > 0,
     icon: "ellipsis-horizontal",
+    accessibilityLabel: i18n.t("more_actions"),
     testID: options.testID ?? "overflow-button",
     onPress: () =>
       BottomSheet.showMenu({

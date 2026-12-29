@@ -65,6 +65,7 @@ const PhotoRatingScreen = () => {
         condition: true,
         icon: "images-outline" as const,
         onPress: () => openCollection(),
+        accessibilityLabel: t("my_photo_collection"),
         testID: "photo-rating-my-collection",
       },
     ],

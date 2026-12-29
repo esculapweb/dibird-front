@@ -442,6 +442,8 @@ const SpeciesDetailScreen = () => {
               { bottom: tabsHeight + 16, right: 20 + insets.right },
             ]}
             onPress={handleAddObservation}
+            accessibilityRole="button"
+            accessibilityLabel={t("add_observation")}
             testID="add-observation-fab"
           >
             <Ionicons name="binoculars" size={24} color={Colors.textOpposite} />

@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Image } from "expo-image";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { Config } from "../../constants/config";
 import { BirdSVG } from "./Svgs";
 import { useOpenSpecies } from "../../hooks/useOpenSpecies";
@@ -48,6 +49,9 @@ const SpeciesDropdown = ({
     onPress();
   };
 
+  const handleOpenSpecies = () =>
+    openSpecies(speciesData?.segment as string, "observation_editor");
+
   const ImagePart = () => {
     if (query.isLoading)
       return (
@@ -73,10 +77,9 @@ const SpeciesDropdown = ({
             cachePolicy="disk"
           />
           <Pressable
-            onPress={() =>
-              openSpecies(speciesData.segment as string, "observation_editor")
-            }
+            onPress={handleOpenSpecies}
             style={styles.imageCornerBtn}
+            {...nestedButton(t("species_details"))}
           >
             <Ionicons
               name="information-circle-outline"
@@ -92,10 +95,9 @@ const SpeciesDropdown = ({
         <View style={[styles.image, styles.imagePlaceholder]}>
           <BirdSVG size={44} color={Colors.textSecondary} />
           <Pressable
-            onPress={() =>
-              openSpecies(speciesData.segment as string, "observation_editor")
-            }
+            onPress={handleOpenSpecies}
             style={styles.imageCornerBtn}
+            {...nestedButton(t("species_details"))}
           >
             <Ionicons
               name="information-circle-outline"
@@ -165,6 +167,15 @@ const SpeciesDropdown = ({
 
   return (
     <Pressable
+      {...nestedActions([
+        !!(speciesData && value) &&
+          !query.isLoading &&
+          !query.isError && {
+            name: "details",
+            label: t("species_details"),
+            onPress: handleOpenSpecies,
+          },
+      ])}
       onPress={handlePress}
       disabled={disabled}
       testID="species-dropdown-trigger"

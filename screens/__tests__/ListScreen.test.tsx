@@ -89,8 +89,7 @@ jest.mock("../../components/ui/IconsHeader", () => {
   const { TouchableOpacity, Text } = require("react-native");
   return {
     __esModule: true,
-    default: ({ onSortPress, onFilterPress, headerRightEnd = [] }: {
-      onSortPress?: () => void;
+    default: ({ onFilterPress, headerRightEnd = [] }: {
       onFilterPress?: () => void;
       headerRightEnd?: Array<{
         condition: boolean;
@@ -99,11 +98,6 @@ jest.mock("../../components/ui/IconsHeader", () => {
       }>;
     }) => (
       <>
-        {onSortPress && (
-          <TouchableOpacity testID="sort-btn" onPress={onSortPress}>
-            <Text>sort</Text>
-          </TouchableOpacity>
-        )}
         <TouchableOpacity testID="filter-btn" onPress={onFilterPress}>
           <Text>filter</Text>
         </TouchableOpacity>
@@ -154,7 +148,7 @@ const mockFilters = (overrides: Record<string, unknown> = {}) => {
     hasActiveFilters: false,
     removeFilter: mockRemoveFilter,
     filterHints: {},
-    sort: null,
+    sort: "-date_time",
     setSort: mockSetSort,
     sortOptions: [],
     sortReady: true,
@@ -347,8 +341,10 @@ const filterSheetPayload = () => {
 describe("FAB", () => {
   it("renders and wires onAdd when provided", async () => {
     const onAdd = jest.fn();
-    await render(<ListScreen {...defaultProps()} onAdd={onAdd} />);
-    await fireEvent.press(screen.getByTestId("list-add-button"));
+    await render(
+      <ListScreen {...defaultProps()} onAdd={onAdd} addLabel="Add diary" />,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Add diary" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
@@ -435,22 +431,43 @@ describe("header badge", () => {
   });
 });
 
-describe("header actions", () => {
-  it("sort button opens the sort bottom sheet", async () => {
+describe("sort line", () => {
+  const list = () => within(screen.getByTestId("items-list"));
+
+  it("names the order inside the list and opens the sort sheet", async () => {
     await render(<ListScreen {...defaultProps()} />);
-    await renderHeaderRight();
-    await fireEvent.press(screen.getByTestId("sort-btn"));
+
+    expect(list().getByText("sort_date_newest")).toBeOnTheScreen();
+    await fireEvent.press(list().getByTestId("sort-button"));
     expect(BottomSheet.showContent).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "sort_by" }),
+      expect.objectContaining({ title: "sorting" }),
     );
   });
 
-  it("sort button is absent when allowSort is false", async () => {
+  it("is absent when allowSort is false", async () => {
     await render(<ListScreen {...defaultProps()} allowSort={false} />);
-    await renderHeaderRight();
-    expect(screen.queryByTestId("sort-btn")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("sort-button")).not.toBeOnTheScreen();
   });
 
+  it("stays over an empty list", async () => {
+    mockListQuery({ data: { pages: [page([])] } });
+    await render(<ListScreen {...defaultProps()} />);
+    expect(list().getByTestId("sort-button")).toBeOnTheScreen();
+  });
+
+  // Portrait used to hand the header to FlatList untouched; next to the line
+  // it is a child, and a component is not a valid one (the diary passes one).
+  it.each([
+    ["an element", <Text key="header">list-header</Text>],
+    ["a component", () => <Text>list-header</Text>],
+  ])("goes under a list header given as %s", async (_, listHeader) => {
+    await render(<ListScreen {...defaultProps()} listHeader={listHeader} />);
+    expect(list().getByText("list-header")).toBeOnTheScreen();
+    expect(list().getByTestId("sort-button")).toBeOnTheScreen();
+  });
+});
+
+describe("header actions", () => {
   it("filter button opens the filter bottom sheet, wired to handleClearFilters as its reset", async () => {
     await render(<ListScreen {...defaultProps()} />);
     await renderHeaderRight();
@@ -515,7 +532,7 @@ describe("header actions", () => {
     expect(sheet.renderContent(jest.fn()).props.filters).toEqual({ territory: 7 });
   });
 
-  it("renders the screen's own trailing buttons after sort and filter", async () => {
+  it("renders the screen's own trailing buttons after the filter one", async () => {
     // Where the "⋯" menu goes on every screen that has one — sharing,
     // deleting and reporting all live behind it now (see overflowMenu).
     const onPress = jest.fn();
@@ -523,7 +540,13 @@ describe("header actions", () => {
       <ListScreen
         {...defaultProps()}
         headerRightEnd={[
-          { condition: true, onPress, icon: "ellipsis-horizontal", testID: "overflow-button" },
+          {
+            condition: true,
+            onPress,
+            icon: "ellipsis-horizontal",
+            accessibilityLabel: "More actions",
+            testID: "overflow-button",
+          },
         ]}
       />,
     );

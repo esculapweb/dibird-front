@@ -194,6 +194,8 @@ const Avatar = () => {
         style={styles.container}
         onPress={onPress}
         disabled={loading}
+        accessibilityRole="button"
+        accessibilityLabel={avatar ? t("change_photo") : t("add_photo")}
         testID="profile-avatar-button"
       >
         <ProfileAvatar

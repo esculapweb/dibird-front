@@ -209,6 +209,7 @@ const ObservationsScreen = () => {
         errorTitle={t("observations_unavailable")}
         onFiltersChange={async (val) => setCurrentFilters(val)}
         onAdd={handleAdd}
+        addLabel={t("add_observation")}
         title={t("observations")}
         staleTime={StaleTime.TWO_MINUTES}
         // The note rides above the map rather than in bottomEl: it comes and
@@ -258,6 +259,7 @@ const ObservationsScreen = () => {
       errorTitle={t("observations_unavailable")}
       onFiltersChange={async (val) => setCurrentFilters(val)}
       onAdd={handleAdd}
+      addLabel={t("add_observation")}
       renderItem={renderItem}
       noItems={noItems}
       title={t("observations")}

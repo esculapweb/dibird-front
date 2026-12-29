@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import * as Haptics from "expo-haptics";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { toDateOnly } from "../../util/helpers";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { StyleType } from "../../types";
 
 const nativeGesture = Gesture.Native().shouldCancelWhenOutside(false);
@@ -174,6 +175,8 @@ const DateInput = ({
 
   const minDateObj = minimumDate ? toPickerDate(minimumDate) : undefined;
 
+  const canClear = !!(allowClear && value && !disabled);
+
   const isOpen = Platform.OS === "ios" ? iosOpen : false;
 
   return (
@@ -194,6 +197,13 @@ const DateInput = ({
             pressed && !disabled && styles.inputPressed,
           ]}
           disabled={disabled}
+          {...nestedActions([
+            canClear && {
+              name: "clear",
+              label: t("clear_date"),
+              onPress: handleClear,
+            },
+          ])}
         >
           <Text
             style={[
@@ -208,8 +218,12 @@ const DateInput = ({
           </Text>
 
           <View style={styles.icons}>
-            {allowClear && value && !disabled && (
-              <Pressable onPress={handleClear} hitSlop={8}>
+            {canClear && (
+              <Pressable
+                onPress={handleClear}
+                hitSlop={8}
+                {...nestedButton(t("clear_date"))}
+              >
                 <Ionicons
                   name="close-circle"
                   size={18}

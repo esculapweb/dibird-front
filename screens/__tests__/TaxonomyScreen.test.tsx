@@ -95,6 +95,7 @@ it("passes the saved sort down to the list", async () => {
   await render(<TaxonomyScreen />);
 
   expect(mockListProps.sort).toBe("ioc_id");
+  expect(mockListProps.onSortPress).toEqual(expect.any(Function));
   expect(mockListProps.rank).toBe(2);
 });
 

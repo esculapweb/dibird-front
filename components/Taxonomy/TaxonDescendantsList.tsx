@@ -16,6 +16,7 @@ import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
 
 import SearchInput from "../ui/SearchInput";
+import SortLine from "../Sort/SortLine";
 import { createSearchMatcher } from "../../util/speciesSearch";
 import EmptyState from "../Empty/EmptyState";
 import TaxonRow from "./TaxonRow";
@@ -41,6 +42,8 @@ interface TaxonDescendantsListProps {
   // applied locally: the whole subtree is already here, and it arrives in
   // taxonomic order, so "ioc_id" is simply the order it came in.
   sort?: string | null;
+  // Opens the host's sort sheet; without it the list doesn't name its order.
+  onSortPress?: () => void;
   emptyMessage: string;
   listHeader?: ReactNode;
   // The subtree comes from the parent screen's query, so refreshing it is
@@ -112,6 +115,7 @@ const TaxonDescendantsList = ({
   descendants,
   showGroupHeaders = false,
   sort = null,
+  onSortPress,
   emptyMessage,
   listHeader,
   onRefresh,
@@ -216,6 +220,7 @@ const TaxonDescendantsList = ({
             onClear={() => setSearch("")}
             placeholder={t("search")}
           />
+          {onSortPress && <SortLine sort={sort} onPress={onSortPress} />}
         </>
       }
       renderSectionHeader={({ section }) => {

@@ -180,6 +180,7 @@ const PlaceDetailScreen = () => {
         onPress: () => navigation.navigate("PlaceEditor", { place }),
         icon: "create-outline" as const,
         disabled: !place || updateMutation.isPending,
+        accessibilityLabel: t("edit"),
         testID: "place-edit-button",
       },
     ],
