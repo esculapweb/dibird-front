@@ -354,6 +354,35 @@ export const saveReviewPromptAt = async (timestamp: number): Promise<void> => {
 };
 
 /**
+ * The profile that has already seen the "show your photos on species pages?"
+ * sheet on this device (hooks/Profile/useCatalogPhotosConsent.ts). The answer
+ * itself lives in the profile; this only keeps a sheet that was swiped away
+ * from coming back after every photo. Outside Logout()'s multiRemove, keyed by
+ * the profile instead: signing in again is no reason to ask again.
+ */
+const CATALOG_PHOTOS_ASKED_KEY = "catalog_photos_asked";
+
+export const wasCatalogPhotosAsked = async (userId: number): Promise<boolean> => {
+  try {
+    const raw = await AsyncStorage.getItem(CATALOG_PHOTOS_ASKED_KEY);
+    return raw === String(userId);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${CATALOG_PHOTOS_ASKED_KEY}`, e);
+    // Same as the review prompt: a repeated question costs more than a missed
+    // one — the photo collection still offers it.
+    return true;
+  }
+};
+
+export const markCatalogPhotosAsked = async (userId: number): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(CATALOG_PHOTOS_ASKED_KEY, String(userId));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${CATALOG_PHOTOS_ASKED_KEY}`, e);
+  }
+};
+
+/**
  * The Play install referrer is read once per installation
  * (services/installReferrer.ts): it never changes after the install, and a
  * second event would count the same install twice. Outside Logout()'s

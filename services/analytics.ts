@@ -72,6 +72,9 @@ export type AlertsEnabledSource = "settings" | "main_card";
 /** Where the donation page was opened from. */
 export type DonateSource = "settings";
 
+/** Where the permission to show photos on species pages was answered. */
+export type CatalogPhotosSource = "settings" | "after_photo" | "collection";
+
 /** What a complaint is about — mirrors ReportTarget in types.ts. */
 export type ReportTargetKind = "observation" | "photo" | "profile";
 
@@ -208,6 +211,8 @@ type EventParams = {
   photo_rating_viewed: undefined;
   /** `own` — the viewer's own collection rather than someone else's. */
   photo_collection_viewed: { own: boolean };
+  /** Permission to show one's photos on species pages. */
+  catalog_photos_answered: { answer: "yes" | "no"; source: CatalogPhotosSource };
   /** `kind` — by observations or by photos (two photographers). */
   rating_compared: { kind: "observations" | "photos" };
   /** The user switched a list to the map — not a restored map mode. */

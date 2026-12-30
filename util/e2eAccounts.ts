@@ -9,6 +9,8 @@
 //   pre-prompt comes up right after a save, in the middle of whichever flow
 //   happens to create the third observation of a fresh install, and covers the
 //   screen that flow checks next.
+// - hooks/Profile/useCatalogPhotosConsent.ts does not open its sheet after a
+//   photo is saved, for the same reason.
 export const E2E_IOS_PROFILE_ID = 8262;
 export const E2E_ANDROID_PROFILE_ID = 8263;
 

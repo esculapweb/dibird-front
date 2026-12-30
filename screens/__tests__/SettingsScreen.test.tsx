@@ -59,6 +59,14 @@ jest.mock("../../util/fetches", () => ({
 }));
 jest.mock("../../hooks/useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
 jest.mock("../../services/api", () => ({ post: jest.fn() }));
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+// Pulls in the navigation container, which this suite does without.
+jest.mock("../../services/promptMoment", () => ({
+  currentRoute: jest.fn(),
+  promptAfterLeaving: jest.fn(),
+}));
 jest.mock("../../services/errors", () => ({
   logError: jest.fn(),
   reportWarning: jest.fn(),
@@ -316,6 +324,43 @@ it("reports a rejected rating push change instead of leaving an unhandled reject
   await waitFor(() =>
     expect(mockShowErrorToast).toHaveBeenCalledWith(error, "updateProfile"),
   );
+});
+
+describe("catalog photos switch", () => {
+  it("is off for a profile that has not answered yet", async () => {
+    await render(<SettingsScreen />);
+    expect(screen.getByTestId("catalog-photos-switch").props.value).toBe(false);
+  });
+
+  // The label alone does not say what is allowed; the sheet does.
+  it("asks in a sheet before turning on, and saves only the confirmed answer", async () => {
+    const updateProfile = jest.fn().mockResolvedValue(undefined);
+    mockProfileCtx({ updateProfile });
+    await render(<SettingsScreen />);
+
+    await fireEvent(screen.getByTestId("catalog-photos-switch"), "valueChange", true);
+    expect(updateProfile).not.toHaveBeenCalled();
+
+    const sheet = (BottomSheet.show as jest.Mock).mock.calls.at(-1)![0];
+    expect(sheet.description).toBe("catalog_photos_text");
+    await sheet.onConfirm();
+    expect(updateProfile).toHaveBeenCalledWith({ catalog_photos: true });
+  });
+
+  it("turns off at once", async () => {
+    const updateProfile = jest.fn().mockResolvedValue(undefined);
+    mockProfileCtx({
+      profile: { user: 42, user_data: {}, catalog_photos: true },
+      updateProfile,
+    });
+    await render(<SettingsScreen />);
+    const toggle = screen.getByTestId("catalog-photos-switch");
+    expect(toggle.props.value).toBe(true);
+
+    await fireEvent(toggle, "valueChange", false);
+    expect(BottomSheet.show).not.toHaveBeenCalled();
+    expect(updateProfile).toHaveBeenCalledWith({ catalog_photos: false });
+  });
 });
 
 describe("privacy section", () => {

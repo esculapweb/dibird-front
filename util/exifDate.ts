@@ -24,6 +24,31 @@ const readTag = (exif: ExifRecord, tag: string): string | null => {
 const EXIF_DATE = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
 const OFFSET = /^[+-]\d{2}:\d{2}$/;
 
+// DateTimeDigitized is the fallback for scanners and some editors that drop
+// DateTimeOriginal; plain DateTime is the last *modification* and is not
+// read on purpose — an edited old photo would pass as new.
+const readDateParts = (
+  exif: ExifRecord | null | undefined,
+): RegExpExecArray | null => {
+  if (!exif) return null;
+  const raw =
+    readTag(exif, "DateTimeOriginal") ?? readTag(exif, "DateTimeDigitized");
+  const match = raw ? EXIF_DATE.exec(raw.trim()) : null;
+  // Cameras with an unset clock write "0000:00:00 00:00:00".
+  return match && Number(match[1]) && Number(match[2]) && Number(match[3])
+    ? match
+    : null;
+};
+
+// The calendar day as the camera wrote it, "YYYY-MM-DD" — what the date field
+// of an observation holds (see PickedPhoto.takenDay).
+export const exifTakenDay = (
+  exif: ExifRecord | null | undefined,
+): string | null => {
+  const match = readDateParts(exif);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
+};
+
 // ISO 8601 instant, or null when the photo carries no usable shooting date.
 // The time is taken as the device's local time unless EXIF has an
 // OffsetTimeOriginal — older cameras do not write one, and a phone shot that
@@ -32,18 +57,10 @@ const OFFSET = /^[+-]\d{2}:\d{2}$/;
 export const exifTakenAt = (
   exif: ExifRecord | null | undefined,
 ): string | null => {
-  if (!exif) return null;
-
-  // DateTimeDigitized is the fallback for scanners and some editors that drop
-  // DateTimeOriginal; plain DateTime is the last *modification* and is not
-  // read on purpose — an edited old photo would pass as new.
-  const raw = readTag(exif, "DateTimeOriginal") ?? readTag(exif, "DateTimeDigitized");
-  const match = raw ? EXIF_DATE.exec(raw.trim()) : null;
-  if (!match) return null;
+  const match = readDateParts(exif);
+  if (!exif || !match) return null;
 
   const [, y, mo, d, h, mi, s] = match.map(Number);
-  // Cameras with an unset clock write "0000:00:00 00:00:00".
-  if (!y || !mo || !d) return null;
 
   const offset = readTag(exif, "OffsetTimeOriginal");
   const date =

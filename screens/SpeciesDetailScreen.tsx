@@ -24,7 +24,7 @@ import { track } from "../services/analytics";
 import Layout from "../components/ui/Layout";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
 import SpeciesDetailSkeleton from "../components/Taxonomy/SpeciesDetailSkeleton";
-import PhotoViewerModal from "../components/ui/PhotoViewerModal";
+import SpeciesGallery from "../components/Taxonomy/SpeciesGallery";
 import Section from "../components/ui/Section";
 import IconsHeader from "../components/ui/IconsHeader";
 import { overflowButton, shareButton } from "../components/ui/overflowMenu";
@@ -38,6 +38,7 @@ import { isoToFlagEmoji } from "../util/helpers";
 import { buildSpeciesDetailUrl } from "../util/taxonShareLink";
 import {
   resolveTaxonImage,
+  speciesGallery,
   iucnColors,
   countryStatusKey,
 } from "../util/taxonomy";
@@ -46,7 +47,6 @@ import { htmlRenderers } from "../components/ui/HtmlImage";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { useContentWidth } from "../hooks/useContentWidth";
-import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
 import { useDefaultTerritory } from "../hooks/useDefaultTerritory";
 import { useRequireAuth } from "../hooks/useRequireAuth";
 import { useProfile } from "../store/profile-context";
@@ -64,7 +64,6 @@ const SpeciesDetailScreen = () => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
   const width = useContentWidth();
-  const isCompactHeight = useIsCompactHeight();
   const { language } = useLanguage();
   const navigation = useNavigation<CatalogNavigationProp>();
   const route = useRoute<CatalogRouteProp<"SpeciesDetail">>();
@@ -72,7 +71,6 @@ const SpeciesDetailScreen = () => {
   const { profile, profileLoading, error: profileError } = useProfile();
   const insets = useSafeAreaInsets();
   const styles = stylesFn(Colors);
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [activeSoundId, setActiveSoundId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<SpeciesDetailTab>(
     route.params.initialTab ?? "overview",
@@ -476,47 +474,7 @@ const SpeciesDetailScreen = () => {
         }
       >
         <View style={styles.header}>
-          {data.photos.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.gallery}
-              contentContainerStyle={styles.galleryContent}
-            >
-              {data.photos.map((photo, i) => (
-                <Pressable
-                  key={`${photo.url}-${i}`}
-                  // In phone landscape a 150pt gallery plus the header and
-                  // tabs filled the screen and pushed the tab content below it.
-                  style={[
-                    styles.photoWrap,
-                    isCompactHeight && styles.photoWrapCompact,
-                  ]}
-                  onPress={() => setViewerIndex(i)}
-                  testID={`species-photo-${i}`}
-                >
-                  <Image
-                    source={{ uri: resolveTaxonImage(photo.thumb) ?? undefined }}
-                    style={styles.photo}
-                    contentFit="cover"
-                    cachePolicy="disk"
-                  />
-                  {!!photo.ownername && (
-                    <View style={styles.photoCreditBar}>
-                      <Ionicons name="camera-outline" size={11} color="#fff" />
-                      <Text style={styles.photoCredit} numberOfLines={1}>
-                        {photo.ownername}
-                      </Text>
-                    </View>
-                  )}
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : (
-            <View style={styles.photoPlaceholder}>
-              <BirdSVG size={64} color={Colors.textSecondary} />
-            </View>
-          )}
+          <SpeciesGallery photos={speciesGallery(data)} />
 
           <TaxonBreadcrumbs parents={data.parents} />
 
@@ -875,15 +833,6 @@ const SpeciesDetailScreen = () => {
         )}
       </ScrollView>
 
-      <PhotoViewerModal
-        visible={viewerIndex !== null}
-        photos={data.photos.map((photo) => ({
-          uri: resolveTaxonImage(photo.url) ?? "",
-          credit: photo.ownername,
-        }))}
-        initialIndex={viewerIndex ?? 0}
-        onClose={() => setViewerIndex(null)}
-      />
       {/* TTI (OBSERVE_PLAN.md §3): first frame past the skeleton, i.e. with
           the species card from cache or from the network, whichever came first. */}
       <ObserveInteractiveMarker />
@@ -940,38 +889,6 @@ const stylesFn = (Colors: ThemeColors) =>
       shadowRadius: 6,
       shadowOffset: { width: 0, height: 2 },
       elevation: 4,
-    },
-    gallery: { marginHorizontal: -12, marginBottom: 12 },
-    galleryContent: { paddingHorizontal: 12, gap: 8 },
-    photoWrap: {
-      width: 150,
-      height: 150,
-      borderRadius: 14,
-      overflow: "hidden",
-      backgroundColor: Colors.imageBg,
-    },
-    photoWrapCompact: { width: 100, height: 100 },
-    photo: { width: "100%", height: "100%" },
-    photoCreditBar: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3,
-      paddingHorizontal: 6,
-      paddingVertical: 4,
-      backgroundColor: "rgba(0,0,0,0.45)",
-    },
-    photoCredit: { flex: 1, fontSize: 10, color: "#fff" },
-    photoPlaceholder: {
-      height: 150,
-      borderRadius: 14,
-      backgroundColor: Colors.primary200,
-      justifyContent: "center",
-      alignItems: "center",
-      marginBottom: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
     titleTexts: { flex: 1 },

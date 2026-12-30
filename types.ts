@@ -222,6 +222,9 @@ export interface Profile {
   // The daily "you were overtaken" push for the rating and the photo year.
   // Optional: a server that predates it does not send it.
   rating_push?: boolean;
+  // May the author's photos be shown on species pages. Null — never answered,
+  // which is what the app asks on (hooks/Profile/useCatalogPhotosConsent.ts).
+  catalog_photos?: boolean | null;
   user: number | null;
   registration_ip: string;
   timezone: string;
@@ -594,6 +597,27 @@ export interface TaxonPhoto {
   ownername: string;
 }
 
+interface SpeciesGalleryPhotoBase {
+  thumb: string;
+  image: string;
+  author: string;
+}
+
+export interface SpeciesFlickrPhoto extends SpeciesGalleryPhotoBase {
+  source: "flickr";
+}
+
+// A user's photo picked for the species page in the admin, with its author's
+// permission. Paths are media-relative, like every observation photo's.
+export interface SpeciesUserPhoto extends SpeciesGalleryPhotoBase {
+  source: "user";
+  photo_id: number;
+  observation_id: number;
+  profile_id: number;
+}
+
+export type SpeciesGalleryPhoto = SpeciesFlickrPhoto | SpeciesUserPhoto;
+
 export interface TaxonSound {
   xeno_id: number;
   type: string;
@@ -724,7 +748,11 @@ export interface TaxonSpeciesDetail extends TaxonDetailBase {
   nonbreeding_region_text?: string | null;
   parents: TaxonParentCrumb[];
   subspecies: TaxonSubspecies[];
+  // Flickr only; read it through speciesGallery() (util/taxonomy.ts).
   photos: TaxonPhoto[];
+  // Flickr and users' photos, the main one first. Absent on responses cached
+  // before the field existed.
+  gallery?: SpeciesGalleryPhoto[];
   sounds: TaxonSound[];
   related: TaxonRelated;
   countries: TaxonCountry[];
@@ -857,6 +885,7 @@ export interface ProfileFormData {
   private: boolean;
   private_diary: boolean;
   rating_push?: boolean;
+  catalog_photos?: boolean | null;
 }
 
 export interface EditorFormData {
@@ -941,6 +970,8 @@ export interface ObservationPhoto {
   local_uri?: string;
   // EXIF shooting date (ISO), when the photo had one — see util/exifDate.ts.
   taken_at?: string | null;
+  // Client-only, for a photo just picked: PickedPhoto.takenDay.
+  taken_day?: string | null;
   // Photo year: whether this photo earns its species a point, and if not, why.
   // Sent to the owner only (null for everyone else and for a photo that is
   // still local). See PHOTO_YEAR_PLAN.md.
@@ -961,6 +992,10 @@ export type PhotoRatingStatus =
 export interface PickedPhoto {
   uri: string;
   takenAt: string | null;
+  // The same date as a "YYYY-MM-DD" on the camera's own calendar. Not derived
+  // from takenAt: that is an instant, and a morning in Tokyo is still the
+  // previous day for a traveller sorting the photos out back in Europe.
+  takenDay: string | null;
 }
 
 /**

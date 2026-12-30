@@ -3,6 +3,7 @@ import {
   latinPart,
   iucnColors,
   territoryStatusNote,
+  speciesGallery,
 } from "../taxonomy";
 
 describe("resolveTaxonImage", () => {
@@ -105,5 +106,23 @@ describe("territoryStatusNote", () => {
       key: "country_status_endemic",
       raw: "Endemic",
     });
+  });
+});
+
+describe("speciesGallery", () => {
+  const photos = [{ thumb: "t.jpg", url: "/image_taxon/p", ownername: "Jane" }];
+
+  it("falls back to the Flickr photos when the answer predates the gallery", () => {
+    expect(speciesGallery({ photos })).toEqual([
+      { source: "flickr", thumb: "t.jpg", image: "/image_taxon/p", author: "Jane" },
+    ]);
+  });
+
+  it("takes the gallery as it is, even an empty one", () => {
+    expect(speciesGallery({ photos, gallery: [] })).toEqual([]);
+  });
+
+  it("survives a partial answer", () => {
+    expect(speciesGallery(undefined)).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@ import { BottomSheet } from "../../services/bottomSheet";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { MAX_OBSERVATION_PHOTOS } from "../../constants/config";
 import { ObservationPhoto, PickedPhoto } from "../../types";
-import { exifTakenAt } from "../../util/exifDate";
+import { exifTakenAt, exifTakenDay } from "../../util/exifDate";
 
 // Long side of a stored photo. An observation photo is looked at, not printed,
 // and every one of them has to survive in documentDirectory until the network
@@ -72,12 +72,13 @@ const ObservationPhotoPicker = ({
       const picked: PickedPhoto[] = [];
       for (const asset of result.assets.slice(0, remaining)) {
         const takenAt = exifTakenAt(asset.exif);
+        const takenDay = exifTakenDay(asset.exif);
         const manipulated = await ImageManipulator.manipulateAsync(
           asset.uri,
           [{ resize: { width: MAX_DIMENSION } }],
           { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
         );
-        picked.push({ uri: manipulated.uri, takenAt });
+        picked.push({ uri: manipulated.uri, takenAt, takenDay });
       }
 
       onPicked(picked);

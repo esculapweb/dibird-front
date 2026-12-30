@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import ListScreen from "./ListScreen";
 import Tabs from "../components/ui/Tabs";
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
+import CatalogPhotosCard from "../components/Profile/CatalogPhotosCard";
 import { shareButton } from "../components/ui/overflowMenu";
 import { Config } from "../constants/config";
 import { useProfile } from "../store/profile-context";
@@ -16,6 +17,7 @@ import { useTheme, ThemeColors } from "../store/theme-context";
 import { useApiError } from "../hooks/useApiError";
 import { useMutationWithTranslation } from "../hooks/useMutationWithTranslation";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
+import { useCatalogPhotosConsent } from "../hooks/Profile/useCatalogPhotosConsent";
 import { track } from "../services/analytics";
 import { formatDateLong } from "../util/helpers";
 import { sharePhotoCollection } from "../util/share";
@@ -354,6 +356,11 @@ const PhotoCollectionScreen = () => {
   const ownerId = profileId ?? profile?.user;
   const isPrivate = isOwn && !!profile?.private;
 
+  // For those who added their photos before the question existed: the sheet
+  // only comes up after a new one (useCatalogPhotosConsent).
+  const { needsAnswer, answer } = useCatalogPhotosConsent();
+  const showConsent = isOwn && needsAnswer && !!page?.photographed_count;
+
   const headerRightEnd = useMemo(
     () => [
       shareButton({
@@ -388,6 +395,13 @@ const PhotoCollectionScreen = () => {
           <Text style={styles.headerRank}>
             {t("photo_collection_rank", { rank: page.rank })}
           </Text>
+        )}
+        {showConsent && (
+          <CatalogPhotosCard
+            onAnswer={(allowed) => {
+              void answer(allowed, "collection");
+            }}
+          />
         )}
       </View>
     );

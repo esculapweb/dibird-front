@@ -63,6 +63,30 @@ describe("rating_push", () => {
   });
 });
 
+describe("catalog_photos", () => {
+  // "Not asked yet" has to survive the mirror: read back as "no", it would
+  // silently cancel the question.
+  it("stays unanswered when the server does not send it, or sends null", () => {
+    profileRepository.upsertProfileFromServer(SERVER_PROFILE);
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBeNull();
+
+    profileRepository.upsertProfileFromServer({ ...SERVER_PROFILE, catalog_photos: null });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBeNull();
+  });
+
+  it.each([true, false])("round-trips the answer %s", (answer) => {
+    profileRepository.upsertProfileFromServer({ ...SERVER_PROFILE, catalog_photos: answer });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBe(answer);
+  });
+
+  it.each([true, false])("keeps an answer %s given offline", (answer) => {
+    profileRepository.upsertProfileFromServer(SERVER_PROFILE);
+    profileRepository.applyLocalPatch({ catalog_photos: answer });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBe(answer);
+    expect(mutationsFor("profile")).toHaveLength(1);
+  });
+});
+
 describe("applyLocalPatch", () => {
   it("merges the patch over the existing row and enqueues a profile mutation", () => {
     profileRepository.upsertProfileFromServer(SERVER_PROFILE);

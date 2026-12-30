@@ -89,6 +89,11 @@ jest.mock("../../util/photoFiles", () => ({
 jest.mock("../../hooks/repositories/observationRepository", () => ({
   getPendingSpeciesForDiary: jest.fn(() => new Set()),
 }));
+// The question itself is tested in hooks/Profile/__tests__; here only that the
+// screen asks it, and when.
+jest.mock("../../hooks/Profile/useCatalogPhotosConsent", () => ({
+  useCatalogPhotosConsent: () => ({ askAfterPhotos: mockAskAfterPhotos }),
+}));
 jest.mock("../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
 }));
@@ -148,7 +153,9 @@ jest.mock("../../components/Observation/ObservationForm", () => {
       openSpeciesSignal?: number;
       setMultiSpecies?: (items: { value: number; label: string }[]) => void;
       photos: { id: number; local_uri?: string }[];
-      onPickPhotos: (photos: { uri: string; takenAt: string | null }[]) => void;
+      onPickPhotos: (
+        photos: { uri: string; takenAt: string | null; takenDay: string | null }[],
+      ) => void;
       onRemovePhoto: (photo: { id: number }) => void;
     }) => (
       <>
@@ -156,7 +163,11 @@ jest.mock("../../components/Observation/ObservationForm", () => {
           testID="pick-photos"
           onPress={() =>
             onPickPhotos([
-              { uri: "file:///cache/a.jpg", takenAt: "2026-05-10T05:30:00.000Z" },
+              {
+                uri: "file:///cache/a.jpg",
+                takenAt: "2026-05-10T05:30:00.000Z",
+                takenDay: "2026-05-10",
+              },
             ])
           }
         >
@@ -228,6 +239,7 @@ import { createNavigationMock, createRouteMock } from "../test-utils";
 import ObservationEditorScreen from "../ObservationEditorScreen";
 
 const mockShowErrorToast = jest.fn();
+const mockAskAfterPhotos = jest.fn();
 const mockNavigation = createNavigationMock();
 let mockRoute: ReturnType<typeof createRouteMock>;
 
@@ -866,5 +878,64 @@ describe("staged photos", () => {
 
     await screen.unmount();
     expect(deleteLocalPhotos).toHaveBeenCalledWith(["file:///cache/a.jpg"]);
+  });
+});
+
+// The permission to show photos on species pages is asked about photos anyone
+// can already see, so only after a public observation that has just got one.
+describe("asking to show the photos on species pages", () => {
+  const createWith = async (created: Record<string, unknown>, pick = true) => {
+    await render(<ObservationEditorScreen />);
+    if (pick) await fireEvent.press(screen.getByTestId("pick-photos"));
+    await pressSave();
+    await act(async () => {
+      await mockCreateMutate.mock.calls[0][1].onSuccess({
+        id: -5,
+        date_time: "2026-01-01",
+        ...created,
+      });
+    });
+  };
+
+  it("asks after a public observation is created with a photo", async () => {
+    await createWith({ private: false });
+    expect(mockAskAfterPhotos).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask when there was no photo", async () => {
+    await createWith({ private: false }, false);
+    expect(mockAskAfterPhotos).not.toHaveBeenCalled();
+  });
+
+  it("does not ask about a private observation", async () => {
+    await createWith({ private: true });
+    expect(mockAskAfterPhotos).not.toHaveBeenCalled();
+  });
+
+  const editWith = async (
+    item: Record<string, unknown>,
+    formData: Record<string, unknown>,
+  ) => {
+    mockRoute = createRouteMock("ObservationEditor", { observation: item });
+    mockEditorForm({
+      itemWithParsedDate: { date_time: "2026-01-01", ...item },
+      formData: { date_time: "2026-01-01", ...formData },
+    });
+    await render(<ObservationEditorScreen />);
+    await fireEvent.press(screen.getByTestId("pick-photos"));
+    await pressSave();
+    await act(async () => {
+      await mockUpdateMutate.mock.calls[0][1].onSuccess();
+    });
+  };
+
+  it("goes by the privacy just saved when an observation is edited", async () => {
+    await editWith({ id: 99, private: true, photos: [] }, { private: false });
+    expect(mockAskAfterPhotos).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask when the edit has just made the observation private", async () => {
+    await editWith({ id: 99, private: false, photos: [] }, { private: true });
+    expect(mockAskAfterPhotos).not.toHaveBeenCalled();
   });
 });

@@ -104,6 +104,16 @@ const mockOpenSpecies = jest.fn();
 jest.mock("../../hooks/useOpenSpecies", () => ({
   useOpenSpecies: () => mockOpenSpecies,
 }));
+// The question itself is tested in hooks/Profile/__tests__; here only that the
+// screen asks it, and when.
+jest.mock("../../hooks/Profile/useCatalogPhotosConsent", () => ({
+  useCatalogPhotosConsent: () => ({
+    needsAnswer: mockNeedsAnswer,
+    answer: mockConsentAnswer,
+  }),
+}));
+let mockNeedsAnswer = false;
+const mockConsentAnswer = jest.fn();
 const mockShowErrorToast = jest.fn();
 jest.mock("../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
@@ -192,6 +202,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSynced = { sort: "-date", search: "" };
   mockProfile = { user: 1 };
+  mockNeedsAnswer = false;
   mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {});
   (fetchPhotoCollection as jest.Mock).mockResolvedValue(collection);
   (fetchPhotoCollectionMissing as jest.Mock).mockResolvedValue({
@@ -691,5 +702,48 @@ describe("PhotoCollectionScreen", () => {
     expect(fetchPhotoCollection).toHaveBeenCalledWith(undefined, expect.anything());
     expect(screen.getByTestId("tab-missing")).toBeTruthy();
     expect(track).toHaveBeenCalledWith("photo_collection_viewed", { own: true });
+  });
+});
+
+// For those who added their photos before the question existed, and those who
+// swiped the sheet away.
+describe("the question about showing the photos on species pages", () => {
+  it("is a card on one's own collection, and passes the answer on", async () => {
+    mockNeedsAnswer = true;
+    await renderScreen();
+
+    await fireEvent.press(await screen.findByTestId("catalog-photos-allow"));
+    expect(mockConsentAnswer).toHaveBeenLastCalledWith(true, "collection");
+
+    await fireEvent.press(screen.getByTestId("catalog-photos-decline"));
+    expect(mockConsentAnswer).toHaveBeenLastCalledWith(false, "collection");
+  });
+
+  it("is gone once answered", async () => {
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
+  });
+
+  it("is not asked on someone else's collection", async () => {
+    mockNeedsAnswer = true;
+    mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {
+      profileId: 77,
+    });
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
+  });
+
+  it("is not asked while there are no photos to show", async () => {
+    mockNeedsAnswer = true;
+    (fetchPhotoCollection as jest.Mock).mockResolvedValue({
+      count: 0,
+      rank: null,
+      results: [],
+    });
+    await renderScreen();
+    await act(async () => {});
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
   });
 });

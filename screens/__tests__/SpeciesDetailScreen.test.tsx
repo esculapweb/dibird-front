@@ -23,10 +23,6 @@ jest.mock("react-i18next", () => ({
 }));
 // Mutable so a test can put the screen in landscape, next to a side cutout.
 let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
-let mockCompactHeight = false;
-jest.mock("../../hooks/useIsCompactHeight", () => ({
-  useIsCompactHeight: () => mockCompactHeight,
-}));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
 }));
@@ -91,13 +87,15 @@ jest.mock("react-native-render-html", () => {
 
 jest.mock("../../services/analytics", () => ({ track: jest.fn() }));
 // Both are tested on their own; here only what the screen hands them.
-jest.mock("../../components/ui/PhotoViewerModal", () => ({
-  __esModule: true,
-  default: (props: Record<string, unknown>) => {
-    mockPhotoViewerProps(props);
-    return null;
-  },
-}));
+jest.mock("../../components/Taxonomy/SpeciesGallery", () => {
+  const { Text } = require("react-native");
+  return {
+    __esModule: true,
+    default: ({ photos }: { photos: { source: string; author: string }[] }) => (
+      <Text>{`gallery:${photos.map((p) => `${p.source}/${p.author}`).join(",")}`}</Text>
+    ),
+  };
+});
 jest.mock("../../components/Taxonomy/TaxonSoundRow", () => {
   const { Pressable, Text } = require("react-native");
   return {
@@ -111,7 +109,7 @@ jest.mock("../../components/Taxonomy/TaxonSoundRow", () => {
 });
 
 import { Share } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { fetchTaxonDetail, fetchTaxonSegmentById } from "../../util/fetches";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -127,7 +125,6 @@ import SpeciesDetailScreen from "../SpeciesDetailScreen";
 import { TaxonSpeciesDetail } from "../../types";
 
 let mockRoute: ReturnType<typeof createRouteMock>;
-const mockPhotoViewerProps = jest.fn();
 const mockNavigation = createNavigationMock();
 const mockUseQuery = useQuery as jest.Mock;
 const mockProfile: {
@@ -882,46 +879,6 @@ it("replaces the screen with the previous species from the paging strip", async 
   });
 });
 
-describe("photo gallery", () => {
-  const PHOTOS = [
-    { thumb: "t1.jpg", url: "p1.jpg", ownername: "Ann" },
-    { thumb: "t2.jpg", url: "p2.jpg", ownername: "" },
-  ];
-
-  it("opens the viewer on the tapped photo, with every photo's credit, and closes it", async () => {
-    mockQueries({ detail: detailResult({ data: { ...baseDetail, photos: PHOTOS } }) });
-    await render(<SpeciesDetailScreen />);
-
-    expect(mockPhotoViewerProps.mock.calls.at(-1)[0].visible).toBe(false);
-    await fireEvent.press(screen.getByText("Ann"));
-
-    const props = mockPhotoViewerProps.mock.calls.at(-1)[0];
-    expect(props.visible).toBe(true);
-    expect(props.initialIndex).toBe(0);
-    expect(props.photos).toEqual([
-      { uri: expect.stringContaining("p1.jpg"), credit: "Ann" },
-      { uri: expect.stringContaining("p2.jpg"), credit: "" },
-    ]);
-
-    await act(async () => props.onClose());
-    expect(mockPhotoViewerProps.mock.calls.at(-1)[0].visible).toBe(false);
-  });
-
-  it("shrinks the photos in phone landscape so the tab content fits on screen", async () => {
-    mockQueries({ detail: detailResult({ data: { ...baseDetail, photos: PHOTOS } }) });
-    await render(<SpeciesDetailScreen />);
-    expect(screen.getByTestId("species-photo-0")).toHaveStyle({ height: 150 });
-
-    mockCompactHeight = true;
-    try {
-      await render(<SpeciesDetailScreen />);
-      expect(screen.getByTestId("species-photo-0")).toHaveStyle({ height: 100 });
-    } finally {
-      mockCompactHeight = false;
-    }
-  });
-});
-
 // Only one recording plays at a time; the last one played keeps its scrub bar.
 it("makes the recording that was played the active one", async () => {
   const sound = (xeno_id: number) => ({ xeno_id, type: "song", recorder: "R", country: "UK", license: null });
@@ -933,4 +890,21 @@ it("makes the recording that was played the active one", async () => {
   await fireEvent.press(screen.getByTestId("sound-2"));
   expect(screen.getByText("sound-2:active")).toBeOnTheScreen();
   expect(screen.getByText("sound-1:idle")).toBeOnTheScreen();
+});
+
+it("shows every photo of the species in one gallery", async () => {
+  mockQueries({
+    detail: detailResult({
+      data: {
+        ...baseDetail,
+        photos: [{ thumb: "t.jpg", url: "p.jpg", ownername: "Jane" }],
+        gallery: [
+          { source: "user", thumb: "u.jpg", image: "u.jpg", author: "Ann", photo_id: 1, observation_id: 2, profile_id: 3 },
+          { source: "flickr", thumb: "t.jpg", image: "p.jpg", author: "Jane" },
+        ],
+      },
+    }),
+  });
+  await render(<SpeciesDetailScreen />);
+  expect(screen.getByText("gallery:user/Ann,flickr/Jane")).toBeOnTheScreen();
 });

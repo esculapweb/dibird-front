@@ -14,6 +14,7 @@ import {
 import { useLanguage } from "../../store/language-context";
 import { roundCoords, formatDateLong } from "../../util/helpers";
 import { nestedActions, nestedButton } from "../../util/nestedButton";
+import { suggestDateFromPhotos } from "../../util/photoDateSuggestion";
 import SpeciesOptionRow from "../ui/SpeciesOptionRow";
 import Input from "../ui/Input";
 import Section from "../ui/Section";
@@ -274,6 +275,19 @@ const ObservationForm = ({
       testID="observation-time-chip"
     />
   );
+
+  // Photo year: a photo more than three days off the observation's date does
+  // not count, and the author used to learn it only after saving. Offered, not
+  // applied: the photo may be the one that is wrong. A diary owns the date of
+  // its observations, so there is nothing to change there.
+  const photoDay = hideDiaryFields
+    ? null
+    : suggestDateFromPhotos(photos, formData.date_time);
+
+  const applyPhotoDay = () => {
+    setFormData((prev) => ({ ...prev, date_time: photoDay }));
+    setErrors((prev) => ({ ...prev, date_time: undefined }));
+  };
 
   // formatDateLong parses with Date(), which reads a bare "YYYY-MM-DD" as UTC
   // and lands on the previous day west of Greenwich — the explicit local
@@ -541,6 +555,35 @@ const ObservationForm = ({
             onPicked={onPickPhotos}
             onRemove={onRemovePhoto}
           />
+          {photoDay && (
+            <Pressable
+              onPress={applyPhotoDay}
+              style={({ pressed }) => [
+                styles.photoDay,
+                {
+                  borderColor: Colors.border,
+                  backgroundColor: Colors.primary300,
+                },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              testID="observation-photo-date-hint"
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={Colors.main100}
+              />
+              <View style={styles.photoDayTexts}>
+                <Text style={{ color: Colors.textMain }}>
+                  {t("photo_date_hint", { date: formatDateLong(photoDay) })}
+                </Text>
+                <Text style={[styles.photoDayAction, { color: Colors.main100 }]}>
+                  {t("photo_date_apply")}
+                </Text>
+              </View>
+            </Pressable>
+          )}
         </Section>
       )}
 
@@ -643,6 +686,25 @@ const styles = StyleSheet.create({
   diaryDateText: {
     flex: 1,
     fontSize: 16,
+  },
+  photoDay: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+  photoDayTexts: {
+    flex: 1,
+    gap: 2,
+  },
+  photoDayAction: {
+    fontWeight: "600",
+  },
+  pressed: {
+    opacity: 0.6,
   },
   divider: {
     width: StyleSheet.hairlineWidth,

@@ -9,6 +9,7 @@ import { Row, RowSwitch, Section } from "../components/Settings/SettingsList";
 import LanguageSwitcher from "../components/Language/LanguageSwitcher";
 import ThemeSwitcher from "../components/Theme/ThemeSwitcher";
 import { useProfile } from "../store/profile-context";
+import { useCatalogPhotosConsent } from "../hooks/Profile/useCatalogPhotosConsent";
 import { useAuth } from "../store/auth-context";
 import { useOnboarding } from "../store/onboarding-context";
 import {
@@ -57,6 +58,7 @@ const SettingsScreen = () => {
   const { showErrorToast } = useApiError();
   const { logout } = useAuth();
   const { profile, updateProfile } = useProfile();
+  const catalogPhotos = useCatalogPhotosConsent();
   const invalidateProfile = useInvalidateProfile();
   const navigation = useNavigation<AppDrawerNavigationProp>();
   const {
@@ -316,6 +318,20 @@ const SettingsScreen = () => {
           testID="private-records-switch"
           onValueChange={(value) => {
             void savePrivacy({ private_diary: value });
+          }}
+        />
+        {/* Turning it on goes through the sheet that says what is allowed: a
+            permission given on a bare label is not an informed one. Turning it
+            off needs no questions. */}
+        <RowSwitch
+          icon="images-outline"
+          label={t("settings_catalog_photos")}
+          value={profile?.catalog_photos ?? false}
+          disabled={!profile}
+          testID="catalog-photos-switch"
+          onValueChange={(value) => {
+            if (value) catalogPhotos.ask("settings");
+            else void catalogPhotos.answer(false, "settings");
           }}
         />
         {/* Not a profile field: the answer belongs to this installation. Guests

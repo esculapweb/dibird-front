@@ -20,6 +20,7 @@ import m0015 from './0015_next_tattoo.sql';
 import m0016 from './0016_tranquil_titania.sql';
 import m0017 from './0017_swift_eddie_brock.sql';
 import m0018 from './0018_salty_havok.sql';
+import m0019 from './0019_rapid_anthem.sql';
 
   export default {
     journal,
@@ -42,7 +43,8 @@ m0014,
 m0015,
 m0016,
 m0017,
-m0018
+m0018,
+m0019
     }
   }
   

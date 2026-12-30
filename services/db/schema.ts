@@ -15,6 +15,9 @@ export const profileTable = sqliteTable("profile", {
   // like on the server, so a row written before the column existed reads the
   // same as a fresh account.
   ratingPush: integer("rating_push", { mode: "boolean" }).notNull().default(true),
+  // The author's answer about photos on species pages. Nullable on purpose:
+  // null is "never answered", and only that makes the app ask.
+  catalogPhotos: integer("catalog_photos", { mode: "boolean" }),
   registrationIp: text("registration_ip"),
   timezone: text("timezone"),
   territory: integer("territory"),

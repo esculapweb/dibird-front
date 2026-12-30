@@ -77,6 +77,8 @@ export const useModeration = () => {
     // "Community" is the prefix of both keys — the feed list (useList keys by
     // the screen name) and the card (useItem keys by the item type).
     queryClient.invalidateQueries({ queryKey: ["Community"] });
+    // User photos on species pages obey the same reports and blocks.
+    queryClient.invalidateQueries({ queryKey: ["TaxonSpeciesDetail"] });
   }, [queryClient]);
 
   const reportMutation = useMutationWithTranslation({

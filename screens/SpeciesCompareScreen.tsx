@@ -18,7 +18,7 @@ import Section from "../components/ui/Section";
 import EmptyState from "../components/Empty/EmptyState";
 import { BirdSVG } from "../components/ui/Svgs";
 import { fetchTaxonDetail } from "../util/fetches";
-import { resolveTaxonImage, iucnColors } from "../util/taxonomy";
+import { resolveTaxonImage, speciesGallery, iucnColors } from "../util/taxonomy";
 import { setNavigationCallback } from "../util/navigationCallbacks";
 import { StaleTime } from "../constants/staleTime";
 import { useLanguage } from "../store/language-context";
@@ -118,7 +118,7 @@ const SpeciesCompareScreen = () => {
   }, [queryA.data, queryB.data]);
 
   const speciesCard = (side: Side, detail?: TaxonSpeciesDetail) => {
-    const thumb = resolveTaxonImage(detail?.photos?.[0]?.thumb);
+    const thumb = resolveTaxonImage(speciesGallery(detail)[0]?.thumb);
     const status = iucnColors(detail?.status?.status_id);
 
     return (
