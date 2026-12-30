@@ -25,7 +25,7 @@ appId: ${APP_ID}
     when:
       platform: Android
     commands:
-      - runFlow: bootstrap.yaml
+      - runFlow: start.yaml
       - runFlow: sign-out.yaml
 - extendedWaitUntil:
     visible: ".*Continue with email.*"

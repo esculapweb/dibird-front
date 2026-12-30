@@ -17,12 +17,8 @@ tags:
   - ios
   - android
 ---
-- setPermissions:
-    appId: ${APP_ID}
-    permissions:
-      all: allow
 - evalScript: ${output.subject = "E2E feedback " + Date.now()}
-- runFlow: common/bootstrap.yaml
+- runFlow: common/start.yaml
 
 # ---- signed in ----
 - tapOn:

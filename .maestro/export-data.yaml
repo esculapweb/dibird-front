@@ -17,11 +17,7 @@ tags:
   - ios
   - android
 ---
-- setPermissions:
-    appId: ${APP_ID}
-    permissions:
-      all: allow
-- runFlow: common/bootstrap.yaml
+- runFlow: common/start.yaml
 
 - tapOn:
     id: "burger-menu-button"

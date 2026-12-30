@@ -273,8 +273,12 @@ fi
 # `[AUTH API ERROR] {"code": "TIMEOUT"}` in logcat, and finding that by hand cost
 # an afternoon. Cleared before each flow so the dump belongs to that flow alone,
 # and written only on failure so a green batch leaves nothing behind.
+#
+# The second argument is WARM_START for common/start.yaml: whether the flow may
+# take over the app as the previous one left it instead of restarting it.
 run_maestro() {
   local flow="$1"
+  local warm="$2"
   local status=0
 
   # Backend state a flow needs and neither the API nor Maestro's runScript can
@@ -302,6 +306,7 @@ run_maestro() {
     --env TEST_EMAIL="$TEST_EMAIL" \
     --env TEST_PASSWORD="$TEST_PASSWORD" \
     --env PLATFORM="$PLATFORM" \
+    --env WARM_START="$warm" \
     --env EXTRA_EMAIL="e2e-extra-$PLATFORM@example.com" \
     "$flow" || status=$?
 
@@ -373,8 +378,18 @@ if [ "$PLATFORM" != "android" ] || [ "$TARGET_PATH" != ".maestro" ]; then
       fi
     done
   fi
+  # Off for a flow run on its own: what is on screen then is anybody's guess.
+  # On for the whole iOS directory, which is one process with no say between the
+  # flows — hence the app is stopped here, so that the first flow starts cold.
+  # Set WARM_START to override either (`WARM_START=false npm run e2e:ios`: is it
+  # the missing restart that breaks a flow?).
+  warm="${WARM_START:-false}"
+  if [ "$TARGET_PATH" = ".maestro" ]; then
+    warm="${WARM_START:-true}"
+    xcrun simctl terminate "$TARGET" "$APP_ID" >/dev/null 2>&1 || true
+  fi
   exec_status=0
-  run_maestro "$TARGET_PATH" || exec_status=$?
+  run_maestro "$TARGET_PATH" "$warm" || exec_status=$?
   exit $exec_status
 fi
 
@@ -386,12 +401,25 @@ if [ -z "$FLOWS" ]; then
   exit 1
 fi
 
+# Cold for the first flow, after a failure (the app may be stuck), and after an
+# offline-* flow: an airplane-mode cycle breaks the app's HTTP stack until it is
+# restarted (RELEASE_CHECKLIST.md §1). WARM_START=false makes the whole batch
+# cold.
 FAILED=""
+warm="false"
 for flow in $FLOWS; do
   echo ""
   echo "=== $(basename "$flow") ==="
   adb -s "$TARGET" shell cmd connectivity airplane-mode disable || true
-  run_maestro "$flow" || FAILED="$FAILED $(basename "$flow")"
+  if run_maestro "$flow" "$warm"; then
+    warm="${WARM_START:-true}"
+  else
+    FAILED="$FAILED $(basename "$flow")"
+    warm="false"
+  fi
+  case "$(basename "$flow")" in
+    offline-*) warm="false" ;;
+  esac
 done
 
 # The last flow's own crash can leave the device offline for whatever runs

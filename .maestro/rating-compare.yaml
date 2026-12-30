@@ -10,11 +10,7 @@ tags:
   - ios
   - android
 ---
-- setPermissions:
-    appId: ${APP_ID}
-    permissions:
-      all: allow
-- runFlow: common/bootstrap.yaml
+- runFlow: common/start.yaml
 
 - scrollUntilVisible:
     element:
