@@ -211,6 +211,11 @@ type EventParams = {
   photo_rating_viewed: undefined;
   /** `own` — the viewer's own collection rather than someone else's. */
   photo_collection_viewed: { own: boolean };
+  achievements_viewed: undefined;
+  /** A level the app has just told the user about, one event per level. */
+  achievement_earned: { chain: string; level: number };
+  /** The nearest-goal card on the main screen. */
+  next_goal_tapped: { chain: string };
   /** Permission to show one's photos on species pages. */
   catalog_photos_answered: { answer: "yes" | "no"; source: CatalogPhotosSource };
   /** `kind` — by observations or by photos (two photographers). */

@@ -121,17 +121,22 @@ const stylesFn = (Colors: ThemeColors) =>
       marginTop: 1,
     },
     actions: { flexDirection: "row", gap: 8, marginTop: 12 },
+    // Wider for the longer label, not equal halves: "My photo collection" in
+    // Russian did not fit into a half of a 375pt screen.
     action: {
-      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
       paddingVertical: 10,
+      paddingHorizontal: 10,
       borderRadius: 10,
       backgroundColor: Colors.main300,
     },
     actionText: {
+      flexShrink: 1,
       fontSize: 13,
       fontWeight: "600",
       color: Colors.main100,

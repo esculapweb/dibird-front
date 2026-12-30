@@ -108,6 +108,10 @@ jest.mock("../../components/Main/CatalogCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>CatalogCard</Text> };
 });
+jest.mock("../../components/Main/NextGoalCard", () => {
+  const { Text } = require("react-native");
+  return { __esModule: true, default: (props: Record<string, unknown>) => <Text>{`NextGoalCard:${JSON.stringify(props)}`}</Text> };
+});
 jest.mock("../../components/Main/PhotoYearCard", () => {
   const { Text } = require("react-native");
   return { __esModule: true, default: () => <Text>PhotoYearCard</Text> };
@@ -294,6 +298,21 @@ it("puts logging a sighting above the content blocks", async () => {
     order.indexOf("Sparkline"),
   );
   expect(order.indexOf("Stats")).toBeLessThan(order.indexOf("QuickActions"));
+});
+
+it("keeps the goal by the quick actions, apart from the checklist", async () => {
+  await render(<MainScreen />);
+
+  const order = screen
+    .getAllByText(/^(QuickActions|NextGoalCard:|Sparkline:|ChecklistHero)/)
+    .map((node) => String(node.props.children).split(":")[0]);
+
+  expect(order).toEqual([
+    "QuickActions",
+    "NextGoalCard",
+    "Sparkline",
+    "ChecklistHero",
+  ]);
 });
 
 it("offers a retry instead of dropping the stats when their query fails", async () => {

@@ -329,15 +329,16 @@ describe("date filter labels", () => {
     expect(format({ type: "all" })).toBe(i18n.t("all_period"));
   });
 
-  // The two differ only in what they say for "no filter" and "this year".
+  // The two differ only in what they say for "this year".
   it("formatDateFilterMain names the whole period and this year in words", () => {
     expect(formatDateFilterMain(null)).toBe(i18n.t("all_period"));
     expect(formatDateFilterMain(undefined)).toBe(i18n.t("all_period"));
     expect(formatDateFilterMain({ type: "this_year" })).toBe(i18n.t("this_year"));
   });
 
-  it("formatDateFilterCheckboxHero says nothing without a filter and shows this year as a number", () => {
-    expect(formatDateFilterCheckboxHero(null)).toBe("");
+  it("formatDateFilterCheckboxHero names the whole period and shows this year as a number", () => {
+    // Regression: an empty string left the card with "Checklist · France · ".
+    expect(formatDateFilterCheckboxHero(null)).toBe(i18n.t("all_period"));
     expect(formatDateFilterCheckboxHero({ type: "this_year" })).toBe(String(new Date().getFullYear()));
   });
 });

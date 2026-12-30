@@ -1,4 +1,5 @@
 import { DateFilter } from "../types";
+import { filterYear } from "./filterYear";
 
 // Name of the photo year card on the main screen for the period it shows
 // (decision 2026-12-18, PHOTO_YEAR_PLAN.md). The rating screen's own header is
@@ -13,12 +14,7 @@ export const photoRatingTitle = (
   date: DateFilter | null | undefined,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string => {
-  const year =
-    date?.type === "this_year"
-      ? new Date().getFullYear()
-      : date?.type === "year" && date.year
-        ? date.year
-        : null;
+  const year = filterYear(date);
 
   return year != null ? t("photo_year_title", { year }) : t("photo_rating");
 };

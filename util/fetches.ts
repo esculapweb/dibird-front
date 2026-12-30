@@ -79,6 +79,7 @@ const MAP_PLACES_PER_PAGE = 2000;
 // cache key is built from it, so it has to be stable.
 const MAP_PLACES_ORDER = "name";
 import {
+  AchievementsResponse,
   Filters,
   DateFilter,
   PaginatedResponse,
@@ -717,6 +718,10 @@ export const fetchSpecies = (
 
   // Order is kept last so a prefix match (territory + date filter, any order)
   // can be done offline below without it — see readCache.
+  //
+  // No language in the key, unlike the other lists: with it, a language switch
+  // made offline would leave the picker empty and no observation could be
+  // logged. The names are translated on read instead — speciesInCurrentLanguage.
   const cacheKey = `species|${territory}|${stableStringify(dateFilter ?? {})}|${order}`;
 
   return cachedRead(
@@ -726,7 +731,7 @@ export const fetchSpecies = (
         speciesDropdownCacheTable,
         cacheKey,
       );
-      if (cached) return cached;
+      if (cached) return speciesInCurrentLanguage(cached, order);
 
       // Same territory/date filter, but cached under a different sort order —
       // still useful offline (e.g. the user just switched sort with no
@@ -735,7 +740,12 @@ export const fetchSpecies = (
         speciesDropdownCacheTable,
         `species|${territory}|${stableStringify(dateFilter ?? {})}|`,
       );
-      if (relaxed) return resortSpeciesDropdownItems(relaxed, order);
+      if (relaxed) {
+        return resortSpeciesDropdownItems(
+          speciesInCurrentLanguage(relaxed, null),
+          order,
+        );
+      }
 
       return null;
     },
@@ -1320,6 +1330,29 @@ const speciesDropdownSortValue = (
     default:
       return null;
   }
+};
+
+// The cached list carries the language it was fetched in, and the names in every
+// app language next to it. Puts the current one in place, the way the server
+// writes it (`sp_name` is "name / Latin", or the Latin alone when there is no
+// other name), and restores the alphabetical order if anything changed.
+// Entries older than the per-language names keep what they have.
+export const speciesInCurrentLanguage = (
+  items: SpeciesDropdownItem[],
+  order: string | null,
+): SpeciesDropdownItem[] => {
+  let changed = false;
+  const translated = items.map((item) => {
+    const name = i18n.language === "ru" ? item.name_ru : item.name_en;
+    if (!name || name === item.name_lang) return item;
+    changed = true;
+    return {
+      ...item,
+      name_lang: name,
+      label: item.name && item.name !== name ? `${name} / ${item.name}` : name,
+    };
+  });
+  return changed ? resortSpeciesDropdownItems(translated, order) : items;
 };
 
 export const resortSpeciesDropdownItems = <T extends SpeciesDropdownItem>(
@@ -2235,7 +2268,8 @@ const fetchPhotoCollectionPart = <T>(
 ) => {
   const { date, ...restFilters } = filters ?? {};
   const allParams = { ...params, ...restFilters, ...buildDateParams(date) };
-  const cacheKey = `${cacheName}|${stableStringify(allParams as Record<string, unknown>)}`;
+  // The language is in the key: species and family names are the server's.
+  const cacheKey = `${cacheName}|${i18n.language}|${stableStringify(allParams as Record<string, unknown>)}`;
 
   return cachedRead<T>(
     cacheName,
@@ -2288,6 +2322,27 @@ export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
     {},
     filters,
   );
+
+// The language is in the key: the texts are the server's.
+export const fetchAchievements = (): Promise<AchievementsResponse> => {
+  const cacheKey = `achievements|${i18n.language}`;
+
+  return cachedRead(
+    "fetchAchievements",
+    () =>
+      getCachedListResponse<AchievementsResponse>(ratingCacheTable, cacheKey) ??
+      null,
+    async () => {
+      const res = await api.get<AchievementsResponse>("/myapi/achievements/");
+      cacheListResponse(ratingCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
+    },
+  );
+};
+
+export const markAchievementsSeen = async (codes: string[]): Promise<void> => {
+  await api.post("/myapi/achievements/seen/", { codes });
+};
 
 // `kind: "photos"` compares two photographers (PHOTO_YEAR_PLAN.md): the same
 // endpoints, narrowed on the server to species with a counted photo.

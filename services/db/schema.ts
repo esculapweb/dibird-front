@@ -52,6 +52,11 @@ export const mutationQueueTable = sqliteTable("mutation_queue", {
 export const countryTable = sqliteTable("country", {
   value: integer("value").primaryKey(),
   label: text("label").notNull(),
+  // `label` is in the language of the request that filled the table; these two
+  // are what an offline read shows after the language was switched. Null in rows
+  // cached before the backend started sending them.
+  nameEn: text("name_en"),
+  nameRu: text("name_ru"),
   code: text("code").notNull(),
   favourite: integer("favourite", { mode: "boolean" }).notNull(),
 });

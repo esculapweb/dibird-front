@@ -152,6 +152,19 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
           )}
         />
 
+        {/* Achievements — next to the profile: this too is about the user */}
+        <DrawerItem
+          label={t("achievements")}
+          labelStyle={{ color: Colors.textMain }}
+          onPress={() => {
+            navigation.closeDrawer();
+            navigation.navigate("Achievements");
+          }}
+          icon={({ color, size }) => (
+            <Ionicons name="ribbon-outline" color={color} size={size} />
+          )}
+        />
+
         {/* Community — navigated through the Stack */}
         <DrawerItem
           label={t("community")}

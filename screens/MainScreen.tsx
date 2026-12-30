@@ -15,6 +15,7 @@ import NewSpecies from "../components/Main/NewSpecies";
 import QuickActions from "../components/Main/QuickActions";
 import Sections from "../components/Main/Sections";
 import CatalogCard from "../components/Main/CatalogCard";
+import NextGoalCard from "../components/Main/NextGoalCard";
 import PhotoYearCard from "../components/Main/PhotoYearCard";
 import WelcomeCard from "../components/Main/WelcomeCard";
 import WidgetError from "../components/Main/WidgetError";
@@ -206,6 +207,10 @@ const MainScreen = () => {
         <QuickActions filters={filters} />
 
         {isNewUser && <WelcomeCard />}
+
+        {/* Right under the buttons: a goal is a reason to press them. And away
+            from ChecklistHero, which is about what is already seen. */}
+        <NextGoalCard isFocused={isFocused} />
 
         <Sparkline filters={filters} chartType="bar" isFocused={isFocused} />
 

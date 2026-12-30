@@ -60,6 +60,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
     update: [
       ["Observations"],
@@ -83,6 +84,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
     delete: [
       ["Observations"],
@@ -105,6 +107,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
   },
   Diary: {
@@ -134,6 +137,7 @@ export const INVALIDATION_MAP = {
       ["RatingCompareHeader"],
       ["DashboardStat"],
       ["BirdOfDay"],
+      ["Achievements"],
     ],
   },
   Profile: {

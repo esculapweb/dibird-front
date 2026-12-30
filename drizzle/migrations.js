@@ -21,6 +21,7 @@ import m0016 from './0016_tranquil_titania.sql';
 import m0017 from './0017_swift_eddie_brock.sql';
 import m0018 from './0018_salty_havok.sql';
 import m0019 from './0019_rapid_anthem.sql';
+import m0020 from './0020_happy_nova.sql';
 
   export default {
     journal,
@@ -44,7 +45,8 @@ m0015,
 m0016,
 m0017,
 m0018,
-m0019
+m0019,
+m0020
     }
   }
   

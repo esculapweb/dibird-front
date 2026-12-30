@@ -53,6 +53,7 @@ const Sparkline = ({
   const data = activity?.data ?? [];
   const meta = activity?.meta ?? ({} as ActivityResponse["meta"]);
 
+  // The size of a dot; the slots themselves share the width.
   const INNER_W = width - H_PAD * 2 - 32;
   const barW = Math.max(
     Math.floor((INNER_W - (data.length || 1) * 2) / (data.length || 1)),
@@ -72,7 +73,7 @@ const Sparkline = ({
     chartType === "dot" ? (
       <View
         style={{
-          width: barW,
+          flex: 1,
           height: SPARK_H,
           justifyContent: "flex-end",
           alignItems: "center",
@@ -90,7 +91,7 @@ const Sparkline = ({
       </View>
     ) : (
       <View
-        style={[styles.bar, { width: barW, height: h, backgroundColor: bg }]}
+        style={[styles.bar, { height: h, backgroundColor: bg }]}
       />
     );
   const allZero = data.every((v) => v === 0);
@@ -223,7 +224,11 @@ const stylesFn = (Colors: ThemeColors, mainColor: string, mutedColor: string) =>
       height: SPARK_H,
       gap: 2,
     },
+    // The bars share the width: a whole number of points per bar left up to a
+    // point of each unused, and with the 53 weeks of a year the chart ended
+    // 45pt short of the edge.
     bar: {
+      flex: 1,
       borderRadius: 3,
     },
 

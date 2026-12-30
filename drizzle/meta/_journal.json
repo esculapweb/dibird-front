@@ -141,6 +141,13 @@
       "when": 1798654019263,
       "tag": "0019_rapid_anthem",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798662359259,
+      "tag": "0020_happy_nova",
+      "breakpoints": true
     }
   ]
 }

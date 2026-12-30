@@ -1,0 +1,87 @@
+# Achievements (docs/ACHIEVEMENTS_PLAN.md, Notion #102): the goal card on Main
+# leads to the screen, and the two agree with each other and with the records.
+#
+# The rules themselves — what counts, which goal is the main one — are covered
+# by the backend's tests, and the screen's states by unit tests against a
+# mocked answer. What only a run shows is the real answer reaching both.
+#
+# The account is seeded with 24 species, see common/achievements.pre.sh. So
+# run this through `npm run e2e:*`, not bare `maestro test`.
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow:
+    file: common/switch-account.yaml
+    env:
+      EMAIL: e2e-achievements-${PLATFORM}@dibird.test
+      PASSWORD: e2e-second-local-only
+
+# ---- Main: the main goal ----
+- scrollUntilVisible:
+    element:
+      id: "next-goal-card"
+    direction: DOWN
+    timeout: 20000
+# Regex: on iOS the card is one accessibility element, its label merges the
+# title and the hint.
+- assertVisible: ".*25 species.*"
+- tapOn:
+    id: "next-goal-card"
+
+# ---- the screen: the same goal, and what is earned already ----
+- extendedWaitUntil:
+    visible:
+      id: "achievements-list"
+    timeout: 15000
+- assertVisible:
+    id: "goal-species"
+- assertVisible:
+    id: "goal-year_species"
+- scrollUntilVisible:
+    element:
+      id: "achievement-species:10"
+    direction: DOWN
+    timeout: 10000
+
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "next-goal-card"
+    timeout: 10000
+
+# ---- the other way in: the drawer ----
+- scrollUntilVisible:
+    element:
+      id: "burger-menu-button"
+    direction: UP
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+# Regex: iOS merges the icon and the label, see onboarding.yaml. No ".*" at the
+# end: matching ignores case, and the drawer shows the name of this account,
+# e2e_achievements-<platform>.
+- tapOn: ".*Achievements"
+- extendedWaitUntil:
+    visible:
+      id: "achievements-list"
+    timeout: 15000
+- runFlow: common/back.yaml
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

@@ -905,6 +905,10 @@ export interface EditorFormData {
 export interface CountryItem {
   territory_id: number;
   name: string;
+  // The name in each app language, for the offline copy (Notion #572). Absent
+  // from a backend older than these fields.
+  name_en?: string | null;
+  name_ru?: string | null;
   code: string;
   favourite: boolean;
 }
@@ -1251,6 +1255,42 @@ export interface PhotoFrame {
 export interface PhotoFramesResponse {
   count: number;
   results: PhotoFrame[];
+}
+
+// myapi/services/achievements.py on the backend. Titles and hints come ready to
+// print, in the language of the request: a chain added there needs no release
+// here.
+export interface AchievementGoal {
+  code: string;
+  chain: string;
+  level: number;
+  value: number;
+  title: string;
+  hint: string;
+}
+
+export interface Achievement {
+  code: string;
+  chain: string;
+  level: number;
+  title: string;
+  // The date of the observation that reached the level.
+  achieved_at: string;
+  // Not shown to the user yet.
+  is_new: boolean;
+}
+
+export interface AchievementsResponse {
+  // The next level of every unfinished chain, those not started yet last.
+  goals: AchievementGoal[];
+  // The goal of the year in one country: by the id of the country, "any" for
+  // those with nothing recorded this year, null where every level is behind.
+  country_goals?: Record<string, AchievementGoal | null>;
+  // The code of the goal with the least left to do; null without observations.
+  // What the app shows first also depends on the filter: util/mainGoal.ts.
+  nearest: string | null;
+  // Latest first.
+  achieved: Achievement[];
 }
 
 export interface PhotoMissingItem {
