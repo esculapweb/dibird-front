@@ -621,6 +621,7 @@
   "private_only": "Только приватные",
   "profile": "Профиль",
   "profile_private": "Профиль виден только вам",
+  "profile_private_share_hint_photo_collection": "Сделайте ваш профиль публичным, чтобы поделиться фотоколлекцией",
   "profile_private_share_hint_rating": "Сделайте ваш профиль публичным, чтобы поделиться результатами сравнения",
   "profile_private_share_hint_stat": "Сделайте ваш профиль публичным, чтобы поделиться статистикой",
   "profile_review_later": "Позже",

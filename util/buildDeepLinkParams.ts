@@ -21,6 +21,20 @@ export const buildDeepLinkParams = (filters: Filters | null = {}, sort: string |
   if (filters?.date) {
     if (filters.date.type === "year") {
       params.year = filters.date.year;
+    } else if (filters.date.type === "this_year") {
+      // The relative periods go out as fixed ones: a link has no notion of
+      // them, and left out they opened the all-time numbers for the reader.
+      // A fixed period also keeps showing what was shared after New Year.
+      params.year = new Date().getFullYear();
+    } else if (filters.date.type === "today") {
+      // The device's calendar date, which formatWebDate reads in UTC. Both
+      // ends are inclusive in a link.
+      const now = new Date();
+      const today = formatWebDate(
+        new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())),
+      );
+      params.date_time_min = today;
+      params.date_time_max = today;
     } else if (filters.date.type === "range") {
       if (filters.date.from) params.date_time_min = formatWebDate(filters.date.from);
       if (filters.date.to) params.date_time_max = formatWebDate(filters.date.to);

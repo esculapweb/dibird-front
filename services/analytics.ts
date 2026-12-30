@@ -26,6 +26,8 @@ export type ShareType =
   | "community_observation"
   | "rating"
   | "rating_compare"
+  | "photo_rating"
+  | "photo_collection"
   | "stat"
   | "user_stat"
   | "app";

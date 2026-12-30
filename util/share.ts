@@ -52,3 +52,39 @@ export const shareDiary = async (
   track("share_tapped", { type: "diary" });
   await shareUrl(buildShareUrl(`my/diary/${item.id}/`, filters, sort));
 };
+
+// Only what the photo year lists filter by: a list's filters also carry the
+// shared place and species, which would narrow nothing there.
+const photoFilters = (filters: Filters | null): Filters => ({
+  territory: filters?.territory ?? null,
+  date: filters?.date ?? null,
+});
+
+export const sharePhotoRating = async (
+  filters: Filters | null,
+  sort: string | null,
+) => {
+  track("share_tapped", { type: "photo_rating" });
+  await shareUrl(buildShareUrl("users/photo/", photoFilters(filters), sort));
+};
+
+export const sharePhotoCollection = async (
+  owner: { id: number; private?: boolean },
+  t: TFunction,
+  filters: Filters | null,
+  sort: string | null,
+) => {
+  if (owner.private) {
+    Toast.show({
+      type: "info",
+      text1: t("profile_private"),
+      text2: t("profile_private_share_hint_photo_collection"),
+    });
+    return;
+  }
+
+  track("share_tapped", { type: "photo_collection" });
+  await shareUrl(
+    buildShareUrl(`users/photo/${owner.id}/`, photoFilters(filters), sort),
+  );
+};

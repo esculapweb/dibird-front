@@ -15,9 +15,11 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../store/theme-context", () => ({
   useTheme: () => require("../mockTheme").mockUseTheme(),
 }));
+let mockProfile: { user: number; private?: boolean } = { user: 1 };
 jest.mock("../../store/profile-context", () => ({
-  useProfile: () => ({ profile: { user: 1 } }),
+  useProfile: () => ({ profile: mockProfile }),
 }));
+jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 jest.mock("../../store/language-context", () => ({
   useLanguage: () => ({ language: "en" }),
 }));
@@ -51,8 +53,13 @@ jest.mock("../../hooks/useSyncedFilters", () => ({
 jest.mock("../../services/sync/networkStatus", () => ({
   subscribeToReconnect: () => () => {},
 }));
+const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
-  BottomSheet: { showContent: jest.fn() },
+  BottomSheet: {
+    showContent: jest.fn(),
+    showMenu: (payload: unknown) => mockShowMenu(payload),
+    hide: jest.fn(),
+  },
 }));
 jest.mock("../../components/Filters/FilterSheetContent", () => ({
   __esModule: true,
@@ -116,6 +123,8 @@ jest.mock("@react-navigation/native", () => ({
   useFocusEffect: () => {},
 }));
 
+import { Platform, Share } from "react-native";
+import Toast from "react-native-toast-message";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
@@ -128,7 +137,12 @@ import {
   setPhotoAsCover,
 } from "../../util/fetches";
 import { track } from "../../services/analytics";
-import { createNavigationMock, createRouteMock } from "../test-utils";
+import {
+  createNavigationMock,
+  createRouteMock,
+  openOverflow,
+  overflowRow,
+} from "../test-utils";
 
 const mockNavigation = createNavigationMock();
 // Place and species are shared filters too, but not this screen's.
@@ -179,6 +193,7 @@ const renderScreen = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockSynced = { sort: "-date", search: "" };
+  mockProfile = { user: 1 };
   mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {});
   (fetchPhotoCollection as jest.Mock).mockResolvedValue(collection);
   (fetchPhotoCollectionMissing as jest.Mock).mockResolvedValue({
@@ -301,6 +316,76 @@ describe("PhotoCollectionScreen", () => {
 
     await act(async () => viewerAction("photo-viewer-species").onPress(0));
     expect(mockOpenSpecies).toHaveBeenCalledWith("cuckoo", "photo_collection");
+  });
+
+  describe("sharing", () => {
+    const originalOS = Platform.OS;
+    let shareSpy: jest.SpyInstance;
+    beforeEach(() => {
+      Platform.OS = "ios";
+      shareSpy = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction" } as never);
+    });
+    afterEach(() => {
+      Platform.OS = originalOS;
+    });
+    // ListScreen hands the header to the navigator through setOptions.
+    const headerRightEnd = () =>
+      (mockNavigation.setOptions as jest.Mock).mock.calls
+        .map(([options]) => options.headerRight)
+        .filter(Boolean)
+        .at(-1)().props.headerRightEnd;
+    const pressShare = () =>
+      act(async () =>
+        overflowRow(openOverflow(headerRightEnd(), mockShowMenu), "share").onPress(),
+      );
+
+    it("names the owner in the link to one's own collection", async () => {
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(shareSpy).toHaveBeenCalledWith({
+        url: expect.stringMatching(
+          /\/users\/photo\/1\/\?territory=7&o=-date&share=1$/,
+        ),
+      });
+    });
+
+    it("shares someone else's collection even from a private profile", async () => {
+      mockProfile = { user: 1, private: true };
+      mockRoute = createRouteMock("PhotoCollection", { profileId: 2 });
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(shareSpy).toHaveBeenCalledWith({
+        url: expect.stringContaining("/users/photo/2/"),
+      });
+    });
+
+    it("explains instead of sharing one's own while the profile is private", async () => {
+      mockProfile = { user: 1, private: true };
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({ text1: "profile_private" }),
+      );
+      expect(shareSpy).not.toHaveBeenCalled();
+    });
+
+    it("has nothing to share on the owner-only tab", async () => {
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await fireEvent.press(screen.getByTestId("tab-missing"));
+
+      expect(headerRightEnd()).toEqual([
+        expect.objectContaining({ condition: false }),
+      ]);
+    });
   });
 
   describe("a species seen but not photographed", () => {

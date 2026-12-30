@@ -1,3 +1,10 @@
+const mockShowMenu = jest.fn();
+jest.mock("../../services/bottomSheet", () => ({
+  BottomSheet: {
+    showMenu: (payload: unknown) => mockShowMenu(payload),
+    hide: jest.fn(),
+  },
+}));
 jest.mock("../../store/theme-context", () => ({
   useTheme: () => require("../mockTheme").mockUseTheme(),
 }));
@@ -40,8 +47,14 @@ jest.mock("../ListScreen", () => ({
   },
 }));
 
+import { Platform, Share } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { createNavigationMock, createRouteMock } from "../test-utils";
+import {
+  createNavigationMock,
+  createRouteMock,
+  openOverflow,
+  overflowRow,
+} from "../test-utils";
 import PhotoRatingScreen from "../PhotoRatingScreen";
 
 const mockNavigation = createNavigationMock();
@@ -128,4 +141,32 @@ it("still opens the photographer's collection on tap", async () => {
   expect(mockNavigation.navigate).toHaveBeenCalledWith("PhotoCollection", {
     profileId: 2,
   });
+});
+
+it("shares the link to the slice and order on screen", async () => {
+  const shareSpy = jest
+    .spyOn(Share, "share")
+    .mockResolvedValue({ action: "sharedAction" } as never);
+  const originalOS = Platform.OS;
+  Platform.OS = "ios";
+  await render(<PhotoRatingScreen />);
+  await act(async () => {
+    latestProps().onFiltersChange({
+      territory: 7,
+      date: { type: "year", year: 2025 },
+      place: 5,
+    });
+    latestProps().onSortChange("-observations");
+  });
+
+  overflowRow(
+    openOverflow(latestProps().headerRightEnd, mockShowMenu),
+    "share",
+  ).onPress();
+  Platform.OS = originalOS;
+
+  const { url } = shareSpy.mock.calls[0][0] as { url: string };
+  expect(url).toMatch(
+    /\/users\/photo\/\?territory=7&year=2025&o=-observations&share=1$/,
+  );
 });

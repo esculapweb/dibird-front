@@ -585,6 +585,7 @@
   "private_only": "Private only",
   "profile": "Profile",
   "profile_private": "Only you can see this profile",
+  "profile_private_share_hint_photo_collection": "Make your profile public to share your photo collection",
   "profile_private_share_hint_rating": "Make your profile public to share the comparison results",
   "profile_private_share_hint_stat": "Make your profile public to share stats",
   "profile_review_later": "Later",
