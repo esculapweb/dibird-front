@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { mutationQueueTable, profileTable } from "../../services/db/schema";
@@ -277,7 +277,12 @@ export const discardMutation = (id: number) => {
 
 export const clearProfile = () => {
   db.transaction((tx) => {
-    tx.delete(profileTable).run();
+    // The condition matches every row and is still required: SQLite empties a
+    // table without calling the update hook when a DELETE has no WHERE
+    // (truncate optimization). useLiveQuery in profile-context listens to that
+    // hook, so without it the signed-out user's name and e-mail stayed on
+    // screen until a restart (Notion #555).
+    tx.delete(profileTable).where(isNotNull(profileTable.user)).run();
     tx.delete(mutationQueueTable)
       .where(inArray(mutationQueueTable.entity, [...PROFILE_ENTITIES]))
       .run();

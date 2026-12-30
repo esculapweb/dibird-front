@@ -1,0 +1,32 @@
+# Welcome, with nobody signed in — where login.yaml and the guest flows start.
+#
+# iOS starts from a clean install, and clearKeychain is needed on top of
+# clearState: the session lives in the Keychain (expo-secure-store), which
+# clearState does not wipe, and a leftover one lands on MainScreen.
+#
+# Android signs out instead. `pm clear` would do for the session, but it also
+# throws away the cached thumbnails, and the app downloading hundreds of them
+# again is what brings this emulator down (RELEASE_CHECKLIST.md §1). A clean
+# Android install is what guest-deeplink-no-session.yaml and onboarding.yaml
+# start from.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - clearKeychain
+      - launchApp:
+          clearState: true
+      - runFlow: connect.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow: bootstrap.yaml
+      - runFlow: sign-out.yaml
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 20000

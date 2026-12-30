@@ -2,11 +2,9 @@
 # that do need one ask for it instead of failing.
 #
 # This is the funnel this release exists for — install → look at a bird → hit
-# a reason to sign up — so it starts from a genuinely clean install.
-# clearKeychain in addition to clearState: the session token lives in the iOS
-# Keychain (expo-secure-store), which clearState does not wipe, and a leftover
-# session from any earlier flow would land on MainScreen and quietly test
-# nothing. The opposite of create-observation.yaml's deliberate session reuse.
+# a reason to sign up — so it starts with nobody signed in (see
+# common/guest-start.yaml): a leftover session would land on MainScreen and
+# quietly test nothing.
 #
 # Deliberately never logs in: everything below has to work with no account at
 # all. If a screen here starts needing one, this fails rather than the
@@ -17,17 +15,13 @@
 # in every IOC list — this flow is about guest access, not about which birds
 # the seed data happens to hold.
 #
-# appId matches the dev-client build (com.dibird.app.dev).
-# tags: ios — see login.yaml.
-appId: com.dibird.app.dev
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
 tags:
   - ios
+  - android
 ---
-- clearKeychain
-- launchApp:
-    clearState: true
-
-- runFlow: common/ios-bootstrap.yaml
+- runFlow: common/guest-start.yaml
 
 # Phase 1: the guest entry point exists on Welcome, below the sign-in buttons.
 - assertVisible: ".*Continue with email.*"
@@ -49,7 +43,7 @@ tags:
 # what fails ("Couldn't hide the keyboard"), intermittently, on this screen.
 # Return alone does the same job without the flaky postcondition: SearchInput
 # has no onSubmitEditing, so it only drops focus. Same class of workaround as
-# common/ios-credential-entry.yaml's tap on a static label (there a plain
+# common/credential-entry.yaml's tap on a static label (there a plain
 # Return could not be used at all — that form submits on it).
 - pressKey: Enter
 # Search is debounced and served by the backend (`/api/taxon/?name=`), so the
@@ -109,7 +103,5 @@ tags:
 - assertVisible:
     id: "species-scroll"
 # Back leads to Welcome, not a crash: the guest stack has no Main to sit under.
-- tapOn:
-    id: "BackButton"
-- waitForAnimationToEnd
+- runFlow: common/back.yaml
 - assertVisible: ".*Continue with email.*"

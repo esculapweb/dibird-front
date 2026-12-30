@@ -144,7 +144,8 @@ export const discardMutation = (id: number) => {
 
 export const clearAlertSettings = () => {
   db.transaction((tx) => {
-    tx.delete(alertSettingsTable).run();
+    // Not a bare DELETE: useLiveQuery would not notice it, see clearProfile.
+    tx.delete(alertSettingsTable).where(eq(alertSettingsTable.id, ROW_ID)).run();
     tx.delete(mutationQueueTable)
       .where(eq(mutationQueueTable.entity, "alertSettings"))
       .run();

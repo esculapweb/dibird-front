@@ -1,0 +1,41 @@
+# MainScreen → SECTION → the map (SWITCH is the testID prefix of its List/Map
+# switch) → a tap in the middle of it, where the only place of the account is.
+# Ends on the sheet of that place, with BUTTON in it.
+#
+# The dot is in the middle of the map, not of the screen: how far down depends
+# on what is above it, the filter chips and the note about observations without
+# a place, and Maestro cannot ask where an element is. So the taps go down the
+# middle in steps smaller than the dot's own touch area; one that misses falls
+# on the bare map and does nothing. More than one round of them, because nothing
+# says when the dot is there: the map view, its tiles and the points come one
+# after another, all of them invisible to Maestro.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element:
+      id: "section-${SECTION}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-${SECTION}"
+- extendedWaitUntil:
+    visible:
+      id: "${SWITCH}-map"
+    timeout: 15000
+- tapOn:
+    id: "${SWITCH}-map"
+- waitForAnimationToEnd:
+    timeout: 3000
+- evalScript: ${output.mapTap = 0}
+- retry:
+    maxRetries: 11
+    commands:
+      - evalScript: ${output.mapY = [61, 63, 59, 65][output.mapTap++ % 4]}
+      - tapOn:
+          point: "50%,${output.mapY}%"
+      - extendedWaitUntil:
+          visible:
+            id: "${BUTTON}"
+          timeout: 2500

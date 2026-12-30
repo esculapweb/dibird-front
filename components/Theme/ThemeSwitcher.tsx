@@ -50,6 +50,11 @@ const ThemeSwitcher = ({ variant = "drawer" }: ThemeSwitcherProps) => {
             <Pressable
               key={option.value ?? "auto"}
               onPress={() => toggleTheme(option.value)}
+              // The sun and the moon have no text to be read out.
+              accessibilityRole="button"
+              accessibilityLabel={option.label}
+              accessibilityState={{ selected: isSelected }}
+              testID={`theme-${variant}-${option.value ?? "auto"}`}
               style={({ pressed }) => [
                 styles.button,
                 isSelected && { backgroundColor: Colors.main100 },

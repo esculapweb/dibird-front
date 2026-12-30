@@ -1,0 +1,82 @@
+# Registration by e-mail, start to finish: the form, the letter, the link from
+# it, the first sign-in and the onboarding a new account gets.
+#
+# onboarding.yaml walks through the onboarding itself, but can only start it by
+# the debug row in Settings. The real trigger is the `onboarding_pending` flag
+# set by the registration (util/auth.ts), read after a trip through the mail
+# client and a separate sign-in — this flow is the only one that takes that way.
+# It leaves the onboarding by "Skip" and checks that it does not come back.
+#
+# The letter is read from the local mail catcher, see common/mail-link.js. The
+# address is a new one every time, common/account-signup.pre.sh removes the
+# accounts of earlier runs. The backend allows 60 registrations an hour locally
+# (10 in production).
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- evalScript: ${output.stamp = PLATFORM + "-" + Date.now()}
+- evalScript: ${output.newEmail = "e2e-signup-" + output.stamp + "@dibird.test"}
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
+- runFlow: common/sign-out.yaml
+- evalScript: ${output.secondSignedIn = true}
+
+- runFlow:
+    file: common/signup.yaml
+    env:
+      EMAIL: ${output.newEmail}
+      USERNAME: ${"e2e_signup_" + output.stamp}
+      PASSWORD: "e2e-second-local-only"
+
+# ---- the onboarding, by itself ----
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-step-1"
+    timeout: 30000
+- tapOn:
+    id: "onboarding-skip"
+# "Check your profile", once after the first sign-in and only when the onboarding
+# is over (hooks/useProfileReviewPrompt.ts).
+- extendedWaitUntil:
+    visible: ".*Check your profile.*"
+    timeout: 20000
+- tapOn:
+    id: "bottom-sheet-cancel-button"
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 20000
+# A new account, not somebody else's session.
+- extendedWaitUntil:
+    visible:
+      id: "observations-stat-value"
+      text: "0"
+    timeout: 20000
+
+# ---- and only once ----
+- runFlow: common/connect.yaml
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 30000
+- assertNotVisible:
+    id: "onboarding-step-1"
+- assertNotVisible: ".*Check your profile.*"
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

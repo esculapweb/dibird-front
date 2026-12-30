@@ -1,0 +1,14 @@
+# MainScreen → Settings, scrolled to the theme buttons.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element:
+      id: "theme-settings-dark"
+    direction: DOWN
+    timeout: 20000

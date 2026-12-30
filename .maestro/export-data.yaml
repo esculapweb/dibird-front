@@ -1,0 +1,68 @@
+# "Export My Data": the request, the wait while the server packs the archive,
+# and the file handed to the system's share sheet.
+#
+# The archive is made by a celery task, so this needs the worker of the local
+# backend running (`docker compose ps celery`). Without it the row stays on
+# "Preparing export…" and the flow stops there.
+#
+# What the archive holds is the backend's own tests; here it only has to arrive
+# whole enough for the system to offer it: the app does not open the sheet on
+# anything but a 200 (util/exportDownload.ts).
+#
+# common/export-data.pre.sh removes the requests of earlier runs.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element: ".*Export My Data.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: ".*Export My Data.*"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 6000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+
+# The row asks the server every 5s.
+- extendedWaitUntil:
+    visible: ".*Export ready. Tap to download.*"
+    timeout: 60000
+- tapOn: ".*Export ready. Tap to download.*"
+
+# ---- the system's sheet, with the file in it ----
+- extendedWaitUntil:
+    visible: ".*dibird_export.*"
+    timeout: 30000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # No "Close" on this sheet any more; a tap above it is what puts it away.
+      - tapOn:
+          point: "50%,30%"
+
+# The row is ready for the next export: the sheet closing is what ends this one.
+- extendedWaitUntil:
+    visible: ".*Export My Data.*"
+    timeout: 15000

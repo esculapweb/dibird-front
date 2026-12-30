@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 
-import { createTestDb, loadRepos } from "../testDb";
+import { createTestDb, loadRepos, sqlSentBy } from "../testDb";
 import { alertSettingsTable, mutationQueueTable } from "../../../services/db/schema";
 import * as schema from "../../../services/db/schema";
 import { AlertSettings } from "../../../services/alertSettings";
@@ -162,5 +162,14 @@ describe("clearAlertSettings", () => {
 
     expect(rawRow()).toBeUndefined();
     expect(mutations()).toHaveLength(0);
+  });
+
+  // See the same test for clearProfile.
+  it("deletes the row in a way that live queries notice", () => {
+    const deletes = sqlSentBy(db, () =>
+      alertSettingsRepository.clearAlertSettings(),
+    ).filter((sql) => sql.startsWith('delete from "alert_settings"'));
+
+    expect(deletes).toEqual([expect.stringContaining(" where ")]);
   });
 });

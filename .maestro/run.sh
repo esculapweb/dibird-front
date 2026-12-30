@@ -282,7 +282,7 @@ run_maestro() {
   # the flow here, instead of a step later on with a misleading selector error.
   local pre=".maestro/common/$(basename "$flow" .yaml).pre.sh"
   if [ -f "$pre" ]; then
-    TARGET="$TARGET" bash "$pre" || return 1
+    TARGET="$TARGET" PLATFORM="$PLATFORM" bash "$pre" || return 1
   fi
 
   if [ "$PLATFORM" = "android" ]; then
@@ -301,6 +301,7 @@ run_maestro() {
     --env APP_ID="$APP_ID" \
     --env TEST_EMAIL="$TEST_EMAIL" \
     --env TEST_PASSWORD="$TEST_PASSWORD" \
+    --env PLATFORM="$PLATFORM" \
     --env EXTRA_EMAIL="e2e-extra-$PLATFORM@example.com" \
     "$flow" || status=$?
 
@@ -368,7 +369,7 @@ if [ "$PLATFORM" != "android" ] || [ "$TARGET_PATH" != ".maestro" ]; then
     for flow in $(grep -lE "^[[:space:]]*-[[:space:]]*$PLATFORM[[:space:]]*$" .maestro/*.yaml | sort); do
       pre=".maestro/common/$(basename "$flow" .yaml).pre.sh"
       if [ -f "$pre" ]; then
-        TARGET="$TARGET" bash "$pre" || exit 1
+        TARGET="$TARGET" PLATFORM="$PLATFORM" bash "$pre" || exit 1
       fi
     done
   fi

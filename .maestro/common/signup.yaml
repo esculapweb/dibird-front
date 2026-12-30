@@ -1,0 +1,118 @@
+# Registers EMAIL / PASSWORD and walks it all the way in: the form, the letter,
+# the link from it, the first sign-in. Shared by account-signup.yaml and
+# guest-signup-return.yaml, which differ only in where the person comes from and
+# where they end up.
+#
+# Expects "Continue with email" on screen (Welcome or the guest's sign-in
+# sheet), leaves the app right after the sign-in was submitted.
+#
+# env: EMAIL, PASSWORD, USERNAME; RESTART "true" — kill the app before opening
+# the link, the way a phone does while its owner is in the mail client.
+#
+# appId is inert here — see common/back.yaml.
+appId: ${APP_ID}
+---
+- tapOn: ".*Continue with email.*"
+- extendedWaitUntil:
+    visible:
+      id: "login-submit-button"
+    timeout: 10000
+- tapOn: ".*Create a new account.*"
+- extendedWaitUntil:
+    visible:
+      id: "signup-submit-button"
+    timeout: 10000
+
+# Unmasked before typing — see account-change-password.yaml on what iOS does to
+# a paste into a masked field.
+- tapOn:
+    id: "signup-password-input-toggle-visibility"
+- tapOn:
+    id: "signup-username-input"
+- runFlow: dismiss-autofill.yaml
+- setClipboard: ${USERNAME}
+- pasteText
+- tapOn:
+    id: "email-input"
+- runFlow: dismiss-autofill.yaml
+- setClipboard: ${EMAIL}
+- pasteText
+- tapOn:
+    id: "signup-password-input"
+- runFlow: dismiss-autofill.yaml
+- setClipboard: ${PASSWORD}
+- pasteText
+- assertVisible:
+    id: "signup-password-input"
+    text: ${PASSWORD}
+# The keyboard covers the last field on a small screen. A static label takes the
+# focus away — see common/credential-entry.yaml on why not hideKeyboard.
+- tapOn:
+    text: "Username"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "signup-password-confirm-input-toggle-visibility"
+    direction: DOWN
+- tapOn:
+    id: "signup-password-confirm-input-toggle-visibility"
+- tapOn:
+    id: "signup-password-confirm-input"
+- pasteText
+- assertVisible:
+    id: "signup-password-confirm-input"
+    text: ${PASSWORD}
+- tapOn:
+    text: "Confirm Password"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "signup-submit-button"
+    direction: DOWN
+- tapOn:
+    id: "signup-submit-button"
+- extendedWaitUntil:
+    visible: ".*Confirmation email sent to.*"
+    timeout: 20000
+
+# ---- the letter ----
+- runScript:
+    file: mail-link.js
+    env:
+      ACTION: "link"
+      PATH: "accounts/confirm-email/"
+- runFlow:
+    when:
+      true: ${RESTART === "true"}
+    commands:
+      - runFlow: connect.yaml
+- openLink: "dibird://${output.mailPath}"
+- extendedWaitUntil:
+    visible: ".*Email confirmed.*"
+    timeout: 30000
+
+# ---- the first sign-in: the address is filled in already ----
+- assertVisible:
+    id: "email-input"
+    text: ${EMAIL}
+- tapOn:
+    id: "password-input-toggle-visibility"
+- tapOn:
+    id: "password-input"
+- runFlow: dismiss-autofill.yaml
+- setClipboard: ${PASSWORD}
+- pasteText
+- tapOn:
+    text: ".*You can now log in.*"
+    optional: true
+- tapOn:
+    id: "login-submit-button"
+- waitForAnimationToEnd
+# iOS's own "Save Password?" — see common/credential-entry.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Not Now"
+          optional: true

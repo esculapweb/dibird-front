@@ -91,6 +91,10 @@ appId: ${APP_ID}
 # the same render as toast-container above, so no wait of its own; and it is
 # asked "is it absent?", because that is the answer that comes at once (see
 # "What a miss costs" in bootstrap.yaml).
+#
+# Declined, unless the caller has set output.consentAnswer to "allow" — only
+# analytics-consent.yaml does. output.consentAsked tells it whether the question
+# was there.
 - evalScript: ${output.consentAsked = true}
 - runFlow:
     when:
@@ -103,7 +107,7 @@ appId: ${APP_ID}
       true: ${output.consentAsked}
     commands:
       - tapOn:
-          id: "analytics-consent-decline"
+          id: ${"analytics-consent-" + (output.consentAnswer || "decline")}
       - extendedWaitUntil:
           notVisible:
             id: "analytics-consent-decline"

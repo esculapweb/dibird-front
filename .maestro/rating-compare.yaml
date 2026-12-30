@@ -1,0 +1,91 @@
+# The rating: into somebody's statistics, and two people side by side.
+#
+# Read only, on the platform's own account. Who is in the rating depends on the
+# local database, so nobody is named: the first two rows are taken, and
+# whatever they are called, they have to end up in the comparison.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+- scrollUntilVisible:
+    element:
+      id: "section-Rating"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-Rating"
+- extendedWaitUntil:
+    visible:
+      text: ".*Updated:.*"
+      index: 1
+    timeout: 15000
+
+# ---- somebody's statistics ----
+- tapOn:
+    text: ".*Updated:.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "tab-seen"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+    timeout: 15000
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible: ".*Select two participants to compare.*"
+    timeout: 6000
+
+# ---- two of them side by side ----
+# The checkbox is a button of its own for TalkBack; on iOS the row is a single
+# element with the checkbox somewhere at its right edge (util/nestedButton.ts).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "Select for comparison"
+          index: 0
+      - tapOn:
+          text: "Select for comparison"
+          index: 1
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: ".*Updated:.*"
+          index: 0
+          point: "94%,50%"
+      - tapOn:
+          text: ".*Updated:.*"
+          index: 1
+          point: "94%,50%"
+- extendedWaitUntil:
+    notVisible: ".*Select two participants to compare.*"
+    timeout: 6000
+- tapOn: "(.*, )?Compare"
+- extendedWaitUntil:
+    visible:
+      id: "tab-common"
+    timeout: 15000
+- tapOn:
+    id: "tab-different"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "tab-all"
+# Whichever two they are, each has seen something: a rating has nobody at zero.
+- extendedWaitUntil:
+    visible: "(.*, )?1\\.(, .*)?"
+    timeout: 15000

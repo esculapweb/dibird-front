@@ -19,7 +19,9 @@ const TaxonBreadcrumbs = ({ parents }: TaxonBreadcrumbsProps) => {
   return (
     <View style={styles.crumbs}>
       {parents.map((p, i) => (
-        <Fragment key={p.parent_segment}>
+        // By rank, which is unique within one trail. The segment is not: an order
+        // and its family can share one (owls: Strigiformes and Strigidae).
+        <Fragment key={p.depth}>
           {i > 0 && <Text style={styles.separator}>·</Text>}
           <Pressable
             onPress={() =>

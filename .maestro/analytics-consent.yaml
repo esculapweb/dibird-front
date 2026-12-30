@@ -1,0 +1,81 @@
+# The analytics question of a fresh install, answered "Allow" — every other
+# flow declines it (common/connect.yaml) — and the switch that takes the answer
+# back later: a guest's in the drawer, the signed-in user's in the settings.
+#
+# The answer belongs to the installation, not to the account, and is kept in
+# AsyncStorage (services/analyticsConsent). So: asked once, remembered over a
+# restart, and the two switches show the same thing.
+#
+# Ends with the answer "no", the one the rest of the batch runs with.
+#
+# clearState + clearKeychain: the question is only asked on a fresh install,
+# and the guest's drawer only exists without a session — see login.yaml.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - clearKeychain
+- launchApp:
+    clearState: true
+
+# connect.yaml answers the question as soon as it is drawn.
+- evalScript: ${output.consentAnswer = "allow"}
+- runFlow: common/connect.yaml
+- evalScript: ${output.consentAnswer = "decline"}
+- assertTrue: ${output.consentAsked}
+
+# ---- a guest: on after "Allow", and off by hand ----
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 20000
+- tapOn:
+    id: "burger-menu-button"
+- extendedWaitUntil:
+    visible:
+      id: "guest-analytics-switch"
+      checked: true
+    timeout: 6000
+- tapOn:
+    id: "guest-analytics-switch"
+- extendedWaitUntil:
+    visible:
+      id: "guest-analytics-switch"
+      checked: false
+    timeout: 6000
+
+# ---- signed in, after a restart: not asked again, still off ----
+- runFlow: common/bootstrap.yaml
+- assertTrue: ${!output.consentAsked}
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element:
+      id: "analytics-switch"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: "analytics-switch"
+    checked: false
+- tapOn:
+    id: "analytics-switch"
+- extendedWaitUntil:
+    visible:
+      id: "analytics-switch"
+      checked: true
+    timeout: 6000
+- tapOn:
+    id: "analytics-switch"
+- extendedWaitUntil:
+    visible:
+      id: "analytics-switch"
+      checked: false
+    timeout: 6000

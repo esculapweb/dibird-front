@@ -76,6 +76,7 @@ const AuthForm = ({
           isInvalid={userNameIsInvalid}
           textContentType="nickname"
           autoComplete="username"
+          testID="signup-username-input"
         />
       )}
       <Input
@@ -110,6 +111,7 @@ const AuthForm = ({
             isInvalid={passwordIsInvalid}
             textContentType="newPassword"
             autoComplete="new-password"
+            testID="signup-password-input"
           />
 
           <Input
@@ -123,6 +125,7 @@ const AuthForm = ({
             isInvalid={passwordsDontMatch}
             textContentType="none"
             autoComplete="off"
+            testID="signup-password-confirm-input"
           />
         </>
       )}

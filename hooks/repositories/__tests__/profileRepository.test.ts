@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 
-import { createTestDb, loadRepos } from "../testDb";
+import { createTestDb, loadRepos, sqlSentBy } from "../testDb";
 import { mutationQueueTable, profileTable } from "../../../services/db/schema";
 import * as schema from "../../../services/db/schema";
 import { Profile } from "../../../types";
@@ -325,6 +325,16 @@ describe("clearProfile", () => {
     expect(rawRow()).toBeUndefined();
     expect(mutationsFor("profile")).toHaveLength(0);
     expect(mutationsFor("avatar")).toHaveLength(0);
+  });
+
+  // SQLite does not call the update hook for a DELETE without WHERE, so the
+  // profile context kept the signed-out user on screen (Notion #555).
+  it("deletes the row in a way that live queries notice", () => {
+    const deletes = sqlSentBy(db, () => profileRepository.clearProfile()).filter(
+      (sql) => sql.startsWith('delete from "profile"'),
+    );
+
+    expect(deletes).toEqual([expect.stringContaining(" where ")]);
   });
 });
 

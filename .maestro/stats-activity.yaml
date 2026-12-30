@@ -1,0 +1,105 @@
+# The chart on the home screen, the full chart behind it and the statistics:
+# the numbers agree with one another and lead to the records they count.
+#
+# Each of these screens has its unit tests against a mocked answer. What only a
+# run shows is that they mean the same thing: a column of the chart opens a
+# list filtered to that column, and the list holds as many records as the
+# column said. The two modes count different things (species seen for the first
+# time, observations), so the account has three observations of two species —
+# see common/stats-activity.pre.sh.
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow:
+    file: common/switch-account.yaml
+    env:
+      EMAIL: e2e-lists-${PLATFORM}@dibird.test
+      PASSWORD: e2e-second-local-only
+
+# ---- the chart: new species ----
+- scrollUntilVisible:
+    element:
+      id: "sparkline-card"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "sparkline-card"
+- extendedWaitUntil:
+    visible:
+      id: "activity-total"
+      text: "2"
+    timeout: 15000
+# The latest column is the selected one, and everything was logged today. The
+# statistics' badge is "observed / all in the country".
+- tapOn:
+    id: "activity-selected"
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+      text: "2 / .*"
+    timeout: 15000
+- assertVisible:
+    id: "tab-seen"
+- runFlow: common/back.yaml
+
+# ---- the same chart by observations ----
+- extendedWaitUntil:
+    visible:
+      id: "activity-mode-observations"
+    timeout: 6000
+- tapOn:
+    id: "activity-mode-observations"
+- extendedWaitUntil:
+    visible:
+      id: "activity-total"
+      text: "3"
+    timeout: 15000
+- tapOn:
+    id: "activity-top-0"
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+      text: "3"
+    timeout: 15000
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
+
+# ---- the statistics: seen, not seen, all ----
+- scrollUntilVisible:
+    element:
+      id: "section-Stat"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-Stat"
+- extendedWaitUntil:
+    visible:
+      id: "tab-seen"
+    timeout: 15000
+- tapOn:
+    id: "tab-seen"
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+      text: "2 / .*"
+    timeout: 15000
+- runFlow: common/back.yaml
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

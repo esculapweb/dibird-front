@@ -1,0 +1,111 @@
+# The countries: the list with its search, a country's page, and two countries
+# side by side. As a guest — the reference is open without an account, and the
+# screens are the same ones the signed-in user gets (navigation/catalogScreens).
+#
+# France and Spain, because both are in every seed of the local database and
+# share plenty of birds.
+#
+# Signs out and stays signed out; common/bootstrap.yaml signs the next flow in.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow: common/sign-out.yaml
+
+# ---- the list ----
+# The name in the search box matches the name of the country too. On Android it
+# is the first match and the row the second; on iOS the row is one element with
+# everything in it, so there the text around the name tells them apart.
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Birds by country.*"
+- extendedWaitUntil:
+    visible:
+      id: "region-chips"
+    timeout: 15000
+- tapOn: ".*Search a country.*"
+- setClipboard: "France"
+- pasteText
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '${PLATFORM === "ios" ? ".*France, Region:.*" : "France"}'
+    timeout: 10000
+
+# ---- the page of the country ----
+- tapOn:
+    text: '${PLATFORM === "ios" ? ".*France, Region:.*" : "France"}'
+    index: '${PLATFORM === "ios" ? 0 : 1}'
+- extendedWaitUntil:
+    visible:
+      id: "species-view-flat"
+    timeout: 15000
+
+# ---- two countries: the first one comes from that page ----
+- tapOn:
+    id: "overflow-button"
+- extendedWaitUntil:
+    visible:
+      id: "compare-territory-button"
+    timeout: 6000
+- tapOn:
+    id: "compare-territory-button"
+- extendedWaitUntil:
+    visible:
+      id: "territory-pick-0"
+    timeout: 6000
+- assertVisible: ".*Pick two countries to see which birds they share.*"
+- tapOn:
+    id: "territory-pick-1"
+- extendedWaitUntil:
+    visible:
+      id: "region-chips"
+    timeout: 15000
+- tapOn: ".*Search a country.*"
+- setClipboard: "Spain"
+- pasteText
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '${PLATFORM === "ios" ? ".*Spain, Region:.*" : "Spain"}'
+    timeout: 10000
+- tapOn:
+    text: '${PLATFORM === "ios" ? ".*Spain, Region:.*" : "Spain"}'
+    index: '${PLATFORM === "ios" ? 0 : 1}'
+
+# ---- the comparison ----
+- extendedWaitUntil:
+    visible:
+      id: "presence-dot-0"
+    timeout: 30000
+- tapOn:
+    id: "tab-common"
+- extendedWaitUntil:
+    visible:
+      id: "presence-dot-1"
+    timeout: 6000
+- tapOn:
+    id: "tab-different"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "tab-all"
+- tapOn: ".*Search a species by name.*"
+- setClipboard: "Osprey"
+- pasteText
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*Pandion haliaetus.*"
+    timeout: 6000
+- tapOn: ".*Pandion haliaetus.*"
+- extendedWaitUntil:
+    visible:
+      id: "species-scroll"
+    timeout: 20000

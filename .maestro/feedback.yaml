@@ -1,0 +1,149 @@
+# "Write to Us": the form refuses an empty message, sends a filled one, and
+# the letter reaches the administrator with the sender's address to answer to.
+#
+# Twice: signed in, where the name and the address are filled in already, and
+# as a guest, for whom the form is the only way to say that the confirmation
+# letter never came.
+#
+# The letter is checked in the local mail catcher (common/contact-letter.js);
+# nothing leaves this machine. The form has a limit of its own, per hour — 60
+# letters on a local backend, so not something a batch runs into.
+#
+# Ends signed out; common/bootstrap.yaml signs the next flow in.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- evalScript: ${output.subject = "E2E feedback " + Date.now()}
+- runFlow: common/bootstrap.yaml
+
+# ---- signed in ----
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element: ".*About.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: ".*About.*"
+- extendedWaitUntil:
+    visible: ".*Write to Us.*"
+    timeout: 6000
+- tapOn: ".*Write to Us.*"
+- extendedWaitUntil:
+    visible:
+      id: "contact-subject-input"
+    timeout: 6000
+- assertVisible:
+    id: "contact-email-input"
+    text: ".*${TEST_EMAIL}.*"
+
+# Nothing to send yet: the form says so under the fields and stays.
+- scrollUntilVisible:
+    element:
+      id: "contact-submit-button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "contact-submit-button"
+- extendedWaitUntil:
+    visible: ".*Required field.*"
+    timeout: 6000
+
+- tapOn:
+    id: "contact-subject-input"
+- setClipboard: ${output.subject + " user"}
+- pasteText
+- tapOn:
+    id: "contact-message-input"
+- setClipboard: "A message from a signed-in user"
+- pasteText
+# A tap on the text above the form puts the keyboard away — see
+# common/credential-entry.yaml on why not hideKeyboard.
+- scrollUntilVisible:
+    element: ".*Found a mistake.*"
+    direction: UP
+    timeout: 10000
+- tapOn: ".*Found a mistake.*"
+- scrollUntilVisible:
+    element:
+      id: "contact-submit-button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "contact-submit-button"
+# The form closes itself once the server has taken the message.
+- extendedWaitUntil:
+    notVisible:
+      id: "contact-submit-button"
+    timeout: 15000
+- runScript:
+    file: common/contact-letter.js
+    env:
+      SUBJECT: ${output.subject + " user"}
+      BODY: "A message from a signed-in user"
+      EMAIL: ${TEST_EMAIL}
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
+
+# ---- as a guest ----
+- runFlow: common/sign-out.yaml
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Write to Us.*"
+- extendedWaitUntil:
+    visible:
+      id: "contact-name-input"
+    timeout: 6000
+# In the same process, without a restart: the name and the address of the user
+# who has just signed out used to stay in the form until one (Notion #555).
+- assertNotVisible:
+    id: "contact-email-input"
+    text: ".*${TEST_EMAIL}.*"
+- tapOn:
+    id: "contact-name-input"
+- setClipboard: "E2E Guest"
+- pasteText
+- tapOn:
+    id: "contact-email-input"
+- setClipboard: "e2e-guest@dibird.test"
+- pasteText
+- tapOn:
+    id: "contact-subject-input"
+- setClipboard: ${output.subject + " guest"}
+- pasteText
+- tapOn:
+    id: "contact-message-input"
+- setClipboard: "A message from a guest"
+- pasteText
+- scrollUntilVisible:
+    element: ".*Found a mistake.*"
+    direction: UP
+    timeout: 10000
+- tapOn: ".*Found a mistake.*"
+- scrollUntilVisible:
+    element:
+      id: "contact-submit-button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "contact-submit-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "contact-submit-button"
+    timeout: 15000
+- runScript:
+    file: common/contact-letter.js
+    env:
+      SUBJECT: ${output.subject + " guest"}
+      BODY: "A message from a guest"
+      EMAIL: "e2e-guest@dibird.test"

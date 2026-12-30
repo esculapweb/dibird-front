@@ -336,7 +336,15 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
       enableContentPanningGesture={!content?.disableContentPanning}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      // Despite "adjustResize" in the manifest: that value makes gorhom leave
+      // the sheet where it is and rely on the window shrinking, and an
+      // edge-to-edge window does not shrink for the keyboard, which then covered
+      // the whole sheet — the field and the buttons (Notion #554).
+      // With "adjustPan" gorhom lifts the sheet itself, as it does on iOS.
+      android_keyboardInputMode="adjustPan"
+      // Lifted by the keyboard, a tall sheet (the dictation list) goes up to the
+      // top of its container: keep that below the status bar.
+      topInset={insets.top}
       onChange={handleChange}
       onDismiss={handleDismiss}
       backdropComponent={(props) => (

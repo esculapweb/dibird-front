@@ -1,0 +1,114 @@
+# Device-level offline test: "mark all read" pressed without a network by one
+# user must not touch the notifications of the next user of the same device
+# (Notion #550).
+#
+# Both halves of it are local and carry no user id: the read marks (a cutoff
+# date — everything older looks read) and the queued request. Left behind after
+# a logout, the first hid the next user's notifications on screen, and the second
+# marked them read on the server. notificationRepository.clearAllLocal drops both
+# on every logout (store/profile-context.tsx).
+#
+# So the second user is checked twice: on screen, and on the server through
+# common/unread-notifications.js.
+#
+# common/offline-notifications-account-switch.pre.sh seeds one unread
+# notification for the first account and two OLDER ones for the second; its
+# header says why the order matters.
+#
+# Android only: toggleAirplaneMode has no iOS Simulator equivalent.
+appId: com.dibird.app
+tags:
+  - android
+env:
+  # Local-only account, see common/seed-account.sh.
+  SECOND_EMAIL: e2e-second@dibird.test
+  SECOND_PASSWORD: e2e-second-local-only
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+
+- runFlow: common/android-bootstrap.yaml
+
+# ---- FIRST USER: marks everything read, offline ----
+- extendedWaitUntil:
+    visible:
+      id: "navbar-notifications-badge"
+      text: "1"
+    timeout: 15000
+- tapOn:
+    id: "navbar-notifications-button"
+# On screen before going offline: the cutoff is the newest notification cached.
+- extendedWaitUntil:
+    visible: "E2E switch first user"
+    timeout: 10000
+- toggleAirplaneMode
+- tapOn:
+    id: "overflow-button"
+- tapOn:
+    id: "mark-all-read-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "notification-unread-dot"
+    timeout: 15000
+# Still queued: with the request already sent there would be nothing to leak.
+- runScript:
+    file: common/unread-notifications.js
+    env:
+      EXPECTED: "1"
+- back
+- runFlow: common/sign-out.yaml
+
+# ---- SECOND USER signs in on the same device ----
+- toggleAirplaneMode
+# The restart is for the emulator — see offline-diary-survives-relogin.yaml.
+- runFlow: common/connect.yaml
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 30000
+- evalScript: ${output.secondSignedIn = true}
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${SECOND_EMAIL}
+      TEST_PASSWORD: ${SECOND_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 25000
+
+# The badge is the server's count minus whatever is queued locally.
+- extendedWaitUntil:
+    visible:
+      id: "navbar-notifications-badge"
+      text: "2"
+    timeout: 15000
+- tapOn:
+    id: "navbar-notifications-button"
+- extendedWaitUntil:
+    visible: "E2E switch second user 2"
+    timeout: 10000
+# Both rows still have their dot.
+- assertVisible:
+    id: "notification-unread-dot"
+    index: 1
+# The queue is sent as soon as a session starts, so by now a leaked request
+# would have arrived.
+- runScript:
+    file: common/unread-notifications.js
+    env:
+      EXPECTED: "2"
+      TEST_EMAIL: ${SECOND_EMAIL}
+      TEST_PASSWORD: ${SECOND_PASSWORD}
+- back
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

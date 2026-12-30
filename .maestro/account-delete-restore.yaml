@@ -1,0 +1,231 @@
+# Deleting the account wipes the phone, and restoring it within the 30 days
+# brings back everything the server had (Notion #542).
+#
+# services/__tests__/localUserData.test.ts covers the wipe on a real SQLite and
+# SettingsScreen.test.tsx the order of the steps. What only a device shows is
+# the whole chain: sheet → delete-me → logout → wipe → a sign-in refused with
+# 409 → restore → the records downloaded again.
+#
+# Erased or merely hidden? An empty screen after the deletion could not tell,
+# and a sign-in downloads the server's records either way. What can is a record
+# the server never had. It survives an ordinary logout
+# (offline-diary-survives-relogin.yaml), so after the restore, as the same user,
+# it is back on screen unless the wipe really happened. Android only: getting a
+# record stuck takes airplane mode. The same record is what the sheet's "not
+# sent yet" warning is about, so iOS checks that the warning is absent instead.
+#
+# The account is a throwaway one, common/account-delete-restore.pre.sh seeds it
+# with a diary and an observation. Never the platform's own: the sheet asks for
+# the e-mail, and the flow types the throwaway one, which on any other account
+# leaves the button disabled.
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- evalScript: ${output.secondEmail = "e2e-delete-" + PLATFORM + "@dibird.test"}
+- evalScript: ${output.secondPassword = "e2e-second-local-only"}
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
+
+- runFlow: common/sign-out.yaml
+- evalScript: ${output.secondSignedIn = true}
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${output.secondEmail}
+      TEST_PASSWORD: ${output.secondPassword}
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: "1"
+    timeout: 25000
+
+# ---- Android: a record the server will never have ----
+# The one from offline-orphaned-observation-fails.yaml, where every step is
+# explained: an observation in an unsent diary, and the diary is thrown away.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - toggleAirplaneMode
+      - tapOn:
+          id: "quick-action-diary"
+      - tapOn: ".*Add a note.*"
+      - setClipboard: "Doomed E2E Diary"
+      - pasteText
+      - tapOn: ".*Location.*"
+      - tapOn:
+          id: "diary-save-button"
+      - runFlow:
+          file: common/fresh-diary-species-list.yaml
+          env:
+            WAIT_MS: 25000
+      - tapOn:
+          id: "option-row-0"
+      - tapOn:
+          id: "select-multiple-done"
+      - tapOn:
+          id: "observation-save-button"
+      - extendedWaitUntil:
+          visible:
+            id: "diary-edit-button"
+          timeout: 8000
+      - tapOn:
+          id: "overflow-button"
+      - tapOn:
+          id: "diary-delete-button"
+      - extendedWaitUntil:
+          visible:
+            id: "bottom-sheet-confirm-button"
+          timeout: 4000
+      - tapOn:
+          id: "bottom-sheet-confirm-button"
+      - extendedWaitUntil:
+          visible:
+            id: "quick-action-observation"
+          timeout: 10000
+      - toggleAirplaneMode
+      # A new process, because the deletion needs a request: an airplane-mode
+      # cycle kills HTTP on this emulator (offline-diary-survives-relogin.yaml).
+      - runFlow: common/bootstrap.yaml
+      - scrollUntilVisible:
+          element:
+            id: "section-Observations"
+          direction: DOWN
+      - tapOn:
+          id: "section-Observations"
+      - extendedWaitUntil:
+          visible:
+            id: "observation-sync-error-icon"
+          timeout: 20000
+      - back
+
+# ---- DELETE ----
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element: ".*Delete account.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: ".*Delete account.*"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 6000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ".*have not been sent yet.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertNotVisible: ".*have not been sent yet.*"
+
+# The placeholder of the confirmation field is the address itself.
+- tapOn: ${output.secondEmail}
+- setClipboard: ${output.secondEmail}
+- pasteText
+# With the keyboard still up: on Android it used to cover the whole sheet, the
+# field and the button (Notion #554).
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+
+- extendedWaitUntil:
+    visible: ".*Your account has been closed.*"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 20000
+- runScript:
+    file: common/account-api.js
+    env:
+      ACTION: "expect-pending"
+      EMAIL: ${output.secondEmail}
+      PASSWORD: ${output.secondPassword}
+
+# ---- RESTORE: signing in offers it ----
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${output.secondEmail}
+      TEST_PASSWORD: ${output.secondPassword}
+- extendedWaitUntil:
+    visible: ".*Restore your account.*"
+    timeout: 20000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+# iOS offers to save the password only now: at the sign-in above the app stayed
+# on the form, with the sheet over it (common/credential-entry.yaml looks for
+# the offer there).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Not Now"
+          timeout: 15000
+          optional: true
+      - tapOn:
+          text: "Not Now"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 25000
+
+# ---- everything the server had is back, and nothing else ----
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: "1"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "observations-stat-value"
+      text: "1"
+    timeout: 20000
+- tapOn: "(.*, )?Diaries"
+- extendedWaitUntil:
+    visible: ".*Delete E2E Diary.*"
+    timeout: 20000
+- runFlow: common/back.yaml
+
+- scrollUntilVisible:
+    element:
+      id: "section-Observations"
+    direction: DOWN
+- tapOn:
+    id: "section-Observations"
+# The list has loaded before anything is said about what is not in it.
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+      text: "1"
+    timeout: 20000
+- waitForAnimationToEnd
+# The point of the flow (see the header): the stuck record did not come back.
+- assertNotVisible:
+    id: "observation-sync-error-icon"
+- runFlow: common/back.yaml
+
+# ---- hand the usual session back to the next flow ----
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

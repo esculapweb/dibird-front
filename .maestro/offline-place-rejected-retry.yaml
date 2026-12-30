@@ -1,0 +1,152 @@
+# Device-level offline test: a record the server refused goes through after "Try
+# again", once the reason is gone.
+#
+# offline-orphaned-observation-fails.yaml shows the other button, Discard, on a
+# record that can never be sent. This one can: a place is created offline, and
+# meanwhile the same account gets a place of the same name on the server — from
+# the website, say. Names are unique per account, so the sync is answered 400.
+# The namesake is then deleted, and the retry has to send the very same record.
+#
+# The namesake is created and deleted through the API (common/place-by-name.js),
+# which works while the emulator is in airplane mode.
+#
+# Android only: toggleAirplaneMode has no iOS Simulator equivalent.
+appId: com.dibird.app
+tags:
+  - android
+env:
+  PLACE_NAME: Taken E2E Place
+  FIX_LAT: "48.8566"
+  FIX_LNG: "2.3522"
+onFlowComplete:
+  - runScript:
+      file: common/place-by-name.js
+      env:
+        ACTION: "delete"
+        NAME: ${PLACE_NAME}
+---
+- runScript:
+    file: common/place-by-name.js
+    env:
+      ACTION: "delete"
+      NAME: ${PLACE_NAME}
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+- setLocation:
+    latitude: 48.8566
+    longitude: 2.3522
+
+- runFlow: common/android-bootstrap.yaml
+
+# ---- CREATE offline: the steps of offline-create-place.yaml ----
+- toggleAirplaneMode
+- scrollUntilVisible:
+    element:
+      id: "section-Places"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "section-Places"
+- tapOn:
+    id: "list-add-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-coords-toggle"
+    timeout: 6000
+- assertVisible: ".*48.8566, 2.3522.*"
+- waitForAnimationToEnd:
+    timeout: 4000
+- tapOn:
+    id: "place-coords-toggle"
+- tapOn:
+    id: "place-name-input"
+- eraseText: 50
+- setClipboard: ${PLACE_NAME}
+- pasteText
+- tapOn:
+    text: "Latitude"
+- tapOn:
+    id: "dropdown-trigger-CountriesDropdown"
+- tapOn:
+    text: "Search..."
+- setClipboard: "France"
+- pasteText
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 4000
+- tapOn:
+    id: "option-row-0"
+- tapOn:
+    id: "place-save-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 10000
+- back
+- assertVisible:
+    id: "place-sync-pending-icon"
+
+# ---- the name gets taken, and the server refuses ----
+- runScript:
+    file: common/place-by-name.js
+    env:
+      ACTION: "create"
+      NAME: ${PLACE_NAME}
+- toggleAirplaneMode
+# A new process: an airplane-mode cycle kills HTTP on this emulator
+# (offline-diary-survives-relogin.yaml).
+- runFlow: common/android-bootstrap.yaml
+- scrollUntilVisible:
+    element:
+      id: "section-Places"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "section-Places"
+- extendedWaitUntil:
+    visible:
+      id: "place-sync-error-icon"
+    timeout: 20000
+- tapOn:
+    id: "place-sync-error-icon"
+- extendedWaitUntil:
+    visible: "This edit didn't save"
+    timeout: 10000
+
+# ---- the reason is gone, "Try again" sends it ----
+- runScript:
+    file: common/place-by-name.js
+    env:
+      ACTION: "delete"
+      NAME: ${PLACE_NAME}
+- tapOn: "Try again"
+- extendedWaitUntil:
+    notVisible: "This edit didn't save"
+    timeout: 15000
+- assertVisible:
+    id: "place-edit-button"
+- assertVisible: ${PLACE_NAME}
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 2000
+          optional: true
+      - runScript:
+          file: common/place-by-name.js
+          env:
+            ACTION: "expect"
+            NAME: ${PLACE_NAME}
+- back
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+    timeout: 10000
+- assertNotVisible:
+    id: "place-sync-error-icon"
+- assertNotVisible:
+    id: "place-sync-pending-icon"
