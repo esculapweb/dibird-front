@@ -176,48 +176,9 @@ if [ "$PLATFORM" = "android" ]; then
     exit 1
   fi
 
-  # A prior run that crashed mid-offline-cycle (toggleAirplaneMode flips it
-  # on, then a failed assertion aborts the flow before the matching
-  # reconnect toggle) leaves the device stuck in airplane mode — every
-  # offline-*.yaml flow assumes it starts OFF (toggleAirplaneMode only flips
-  # whatever the current state is, it can't be set directly), so an
-  # undetected leftover ON state doesn't just fail that one flow again, it
-  # cascades into every *other* flow afterward too (login/Metro can't reach
-  # the network either) — observed taking down 6/6 flows in one
-  # `npm run e2e:android` batch. Force it off unconditionally before every
-  # invocation: harmless if it's already off. Only guards the *start* of this
-  # invocation — a crash mid-batch, between two flows in the same `maestro
-  # test` process, still isn't covered by this alone.
-  adb -s "$TARGET" shell cmd connectivity airplane-mode disable
-
-  # Serve the JS bundle over the adb tunnel instead of the host's LAN IP.
-  # In a dev-client build the bundle (and the Fast Refresh / HMR socket)
-  # lives on Metro, so `toggleAirplaneMode` cuts the app off from its own
-  # code, not just from the API: when the dropped HMR socket makes RN
-  # re-fetch the bundle, the reload dies on ENETUNREACH and the dev-client
-  # replaces the whole app with its "There was a problem loading the
-  # project" screen mid-flow. The flows used to carry `when: visible:
-  # "Reload"` guards to paper over that; with the tunnel they never once
-  # fired and cost ~7s each, so they are gone — this line is what keeps that
-  # screen away.
-  # `adb reverse` makes the emulator's own loopback the Metro address, and
-  # loopback (unlike wifi/cellular) stays up in airplane mode, so reloads
-  # keep working while offline. Verified with `toybox nc` inside the
-  # emulator with airplane mode ON: 127.0.0.1:8081 answers 200, while
-  # 192.168.0.102:8081 and the API on :8000 both give "Network is
-  # unreachable" — i.e. only Metro moves off the radio, the offline test
-  # semantics (EXPO_PUBLIC_BASE_URL is a LAN address) are untouched.
-  # Paired with the localhost URL in common/android-bootstrap.yaml.
-  adb -s "$TARGET" reverse tcp:8081 tcp:8081 >/dev/null
-
-  # Disable animations: every screen transition, and the explicit
-  # waitForAnimationToEnd waits gating them throughout the flows, otherwise
-  # ride out the real (short but nonzero) transition time on every single
-  # navigation. Pure test-speed win — nothing in these flows asserts on
-  # animation timing itself.
-  adb -s "$TARGET" shell settings put global window_animation_scale 0
-  adb -s "$TARGET" shell settings put global transition_animation_scale 0
-  adb -s "$TARGET" shell settings put global animator_duration_scale 0
+  # shellcheck source=/dev/null
+  source .maestro/emulator.sh
+  prepare_device
 
   # A deterministic start: clean test-account data on the backend plus a
   # `pm clear` of the app. Not the default — the reset costs an extra login in
@@ -273,12 +234,8 @@ fi
 # `[AUTH API ERROR] {"code": "TIMEOUT"}` in logcat, and finding that by hand cost
 # an afternoon. Cleared before each flow so the dump belongs to that flow alone,
 # and written only on failure so a green batch leaves nothing behind.
-#
-# The second argument is WARM_START for common/start.yaml: whether the flow may
-# take over the app as the previous one left it instead of restarting it.
 run_maestro() {
   local flow="$1"
-  local warm="$2"
   local status=0
 
   # Backend state a flow needs and neither the API nor Maestro's runScript can
@@ -306,7 +263,6 @@ run_maestro() {
     --env TEST_EMAIL="$TEST_EMAIL" \
     --env TEST_PASSWORD="$TEST_PASSWORD" \
     --env PLATFORM="$PLATFORM" \
-    --env WARM_START="$warm" \
     --env EXTRA_EMAIL="e2e-extra-$PLATFORM@example.com" \
     "$flow" || status=$?
 
@@ -378,18 +334,8 @@ if [ "$PLATFORM" != "android" ] || [ "$TARGET_PATH" != ".maestro" ]; then
       fi
     done
   fi
-  # Off for a flow run on its own: what is on screen then is anybody's guess.
-  # On for the whole iOS directory, which is one process with no say between the
-  # flows — hence the app is stopped here, so that the first flow starts cold.
-  # Set WARM_START to override either (`WARM_START=false npm run e2e:ios`: is it
-  # the missing restart that breaks a flow?).
-  warm="${WARM_START:-false}"
-  if [ "$TARGET_PATH" = ".maestro" ]; then
-    warm="${WARM_START:-true}"
-    xcrun simctl terminate "$TARGET" "$APP_ID" >/dev/null 2>&1 || true
-  fi
   exec_status=0
-  run_maestro "$TARGET_PATH" "$warm" || exec_status=$?
+  run_maestro "$TARGET_PATH" || exec_status=$?
   exit $exec_status
 fi
 
@@ -401,25 +347,64 @@ if [ -z "$FLOWS" ]; then
   exit 1
 fi
 
-# Cold for the first flow, after a failure (the app may be stuck), and after an
-# offline-* flow: an airplane-mode cycle breaks the app's HTTP stack until it is
-# restarted (RELEASE_CHECKLIST.md §1). WARM_START=false makes the whole batch
-# cold.
-FAILED=""
-warm="false"
-for flow in $FLOWS; do
-  echo ""
-  echo "=== $(basename "$flow") ==="
-  adb -s "$TARGET" shell cmd connectivity airplane-mode disable || true
-  if run_maestro "$flow" "$warm"; then
-    warm="${WARM_START:-true}"
-  else
-    FAILED="$FAILED $(basename "$flow")"
-    warm="false"
+# The emulator is restarted every EMULATOR_RESTART_EVERY flows (0 — never): it
+# degrades after about half an hour, and 15 flows take 20-25 min (see
+# emulator.sh). Counted from the start of the batch, so start one on a freshly
+# booted emulator.
+RESTART_EVERY="${EMULATOR_RESTART_EVERY:-15}"
+if ! detect_emulator; then
+  echo "Note: $TARGET can't be restarted from here, running without emulator restarts." >&2
+  RESTART_EVERY=0
+fi
+
+# Without an emulator the rest of the batch can only fail, so stop and say
+# where, instead of reporting flows that never had a chance.
+restart_or_abort() {
+  if ! restart_emulator; then
+    echo "Aborted before $1.${FAILED:+ FAILED flows so far:$FAILED}" >&2
+    exit 1
   fi
-  case "$(basename "$flow")" in
-    offline-*) warm="false" ;;
-  esac
+}
+
+FAILED=""
+RETRIED=""
+since_restart=0
+flow_started=$(mktemp)
+trap 'rm -f "$flow_started"' EXIT
+for flow in $FLOWS; do
+  name=$(basename "$flow")
+  if [ "$RESTART_EVERY" -gt 0 ] && [ "$since_restart" -ge "$RESTART_EVERY" ]; then
+    echo ""
+    restart_or_abort "$name"
+    since_restart=0
+  fi
+
+  echo ""
+  echo "=== $name ==="
+  adb -s "$TARGET" shell cmd connectivity airplane-mode disable || true
+  touch "$flow_started"
+  status=0
+  run_maestro "$flow" || status=$?
+  since_restart=$((since_restart + 1))
+
+  # One more try, only when it was the emulator that hung: a flow that failed an
+  # assertion stays red. The retry is named in the summary, so that hangs don't
+  # go unnoticed behind a green batch.
+  if [ "$status" -ne 0 ] && [ -n "$EMULATOR_BIN" ] && driver_timed_out "$flow_started"; then
+    echo ""
+    echo "$name: Maestro's driver timed out (DEADLINE_EXCEEDED), the emulator hung."
+    restart_or_abort "the retry of $name"
+    RETRIED="$RETRIED $name"
+    echo ""
+    echo "=== $name (retry) ==="
+    status=0
+    run_maestro "$flow" || status=$?
+    since_restart=1
+  fi
+
+  if [ "$status" -ne 0 ]; then
+    FAILED="$FAILED $name"
+  fi
 done
 
 # The last flow's own crash can leave the device offline for whatever runs
@@ -428,6 +413,9 @@ done
 adb -s "$TARGET" shell cmd connectivity airplane-mode disable || true
 
 echo ""
+if [ -n "$RETRIED" ]; then
+  echo "Retried after an emulator hang:$RETRIED"
+fi
 if [ -n "$FAILED" ]; then
   echo "FAILED flows:$FAILED" >&2
   exit 1

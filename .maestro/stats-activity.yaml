@@ -21,7 +21,11 @@ onFlowComplete:
         - runFlow: common/bootstrap.yaml
         - runFlow: common/usual-account.yaml
 ---
-- runFlow: common/start.yaml
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
 - runFlow:
     file: common/switch-account.yaml
     env:

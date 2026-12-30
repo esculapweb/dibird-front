@@ -32,7 +32,14 @@ tags:
 onFlowComplete:
   - runFlow: common/reset-species-layout.yaml
 ---
-- runFlow: common/start.yaml
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
 
 # ---- the catalogue: from rows to the grid ----
 - scrollUntilVisible:

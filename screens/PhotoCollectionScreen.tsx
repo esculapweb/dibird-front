@@ -10,6 +10,7 @@ import ListScreen from "./ListScreen";
 import Tabs from "../components/ui/Tabs";
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
 import { Config } from "../constants/config";
+import { useProfile } from "../store/profile-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { useApiError } from "../hooks/useApiError";
 import { useMutationWithTranslation } from "../hooks/useMutationWithTranslation";
@@ -65,8 +66,12 @@ const PhotoCollectionScreen = () => {
   const { showErrorToast } = useApiError();
   const queryClient = useQueryClient();
 
-  const profileId = route.params?.profileId;
-  const isOwn = profileId == null;
+  // A link always names its owner, so one's own collection can arrive with an
+  // id as well (and as a string): it still gets the "not photographed" tab.
+  const { profile } = useProfile();
+  const linkedId = route.params?.profileId;
+  const isOwn = linkedId == null || Number(linkedId) === profile?.user;
+  const profileId = isOwn ? undefined : Number(linkedId);
   const [tab, setTab] = useState<PhotoCollectionTab>("photographed");
   const [page, setPage] = useState<PhotoCollectionPage | null>(null);
   const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);

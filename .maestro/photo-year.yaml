@@ -45,7 +45,13 @@ onFlowComplete:
       ACTION: "collection"
 
 # No clearState: session reuse, like every other signed-in flow.
-- runFlow: common/start.yaml
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
 
 # ---- Main: the card counts photographed species ----
 # Server truth, not the persisted cache: the pre-hook seeds the account from

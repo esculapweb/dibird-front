@@ -292,6 +292,8 @@ export const AUTHED_SCREENS: PathConfigMap<AppStackParamList> = {
   Rating: withFilters("users"),
   RatingsCompare: withFilters("users/compare/:profile1/:profile2"),
   UserStat: withFilters("users/stat/:profileId"),
+  PhotoRating: withFilters("users/photo"),
+  PhotoCollection: withFilters("users/photo/:profileId"),
   Privacy: "privacy",
   Terms: "terms",
   // Confirming a *second* address (Settings → e-mails) happens while its owner

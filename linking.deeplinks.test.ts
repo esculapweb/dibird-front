@@ -162,6 +162,9 @@ const SUPPORTED: Array<{ path: string; authed?: boolean; screen: string }> = [
   // Rating / user stats
   { path: "users/", screen: "Rating" },
   { path: "users/stat/2/", screen: "UserStat" },
+  { path: "users/photo/", screen: "PhotoRating" },
+  { path: "users/photo/?territory=68&year=2027", screen: "PhotoRating" },
+  { path: "users/photo/2/", screen: "PhotoCollection" },
   { path: "users/compare/1/2/", screen: "RatingsCompare" },
   { path: "users/compare/1/2/?territory=68&year=2025", screen: "RatingsCompare" },
   {
@@ -234,6 +237,8 @@ const SUPPORTED: Array<{ path: string; authed?: boolean; screen: string }> = [
   },
   { path: "ru/users/", screen: "Rating" },
   { path: "ru/users/stat/2/", screen: "UserStat" },
+  { path: "ru/users/photo/", screen: "PhotoRating" },
+  { path: "ru/users/photo/2/?year=2027", screen: "PhotoCollection" },
   { path: "ru/users/compare/1/2/?territory=68&year=2025", screen: "RatingsCompare" },
   {
     path: "ru/users/?territory=68&year=2026&o=-observations",
@@ -347,6 +352,12 @@ describe("deep links from the QA page resolve to the right screen", () => {
       ["my/community/328637/", "CommunityDetail", { observationId: "328637" }],
       ["ru/my/diary/15014/", "DiaryDetail", { diaryId: "15014" }],
       ["users/stat/2/", "UserStat", { profileId: "2" }],
+      [
+        "users/photo/?territory=68&year=2027",
+        "PhotoRating",
+        { territory: "68", year: "2027" },
+      ],
+      ["users/photo/2/", "PhotoCollection", { profileId: "2" }],
     ])("%s -> %s", (path, screen, params) => {
       stateFor(path, false);
 

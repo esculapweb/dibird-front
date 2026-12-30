@@ -28,7 +28,12 @@ onFlowComplete:
 ---
 - evalScript: ${output.stamp = PLATFORM + "-" + Date.now()}
 - evalScript: ${output.newEmail = "e2e-signup-" + output.stamp + "@dibird.test"}
-- runFlow: common/start.yaml
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
 - runFlow: common/sign-out.yaml
 - evalScript: ${output.secondSignedIn = true}
 

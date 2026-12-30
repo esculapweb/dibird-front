@@ -21,7 +21,14 @@ tags:
   - ios
   - android
 ---
-- runFlow: common/start.yaml
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
 
 # The section grid sits below the fold: the dashboard's height follows the
 # account's own data, so the tile is not reliably in view (see the longer

@@ -25,7 +25,11 @@ onFlowComplete:
         - tapOn:
             id: "theme-settings-auto"
 ---
-- runFlow: common/start.yaml
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
 - runFlow: common/open-theme.yaml
 - assertVisible:
     id: "theme-settings-auto"

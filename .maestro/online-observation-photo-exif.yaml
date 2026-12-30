@@ -40,7 +40,13 @@ onFlowComplete:
       ACTION: "read"
 
 # No clearState: session reuse — see offline-create-observation.yaml.
-- runFlow: common/start.yaml
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+- runFlow: common/android-bootstrap.yaml
 
 # ---- A new observation, dated today, with the 2019 photo ----
 - tapOn:

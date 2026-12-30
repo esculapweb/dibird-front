@@ -15,6 +15,9 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../store/theme-context", () => ({
   useTheme: () => require("../mockTheme").mockUseTheme(),
 }));
+jest.mock("../../store/profile-context", () => ({
+  useProfile: () => ({ profile: { user: 1 } }),
+}));
 jest.mock("../../store/language-context", () => ({
   useLanguage: () => ({ language: "en" }),
 }));
@@ -591,5 +594,19 @@ describe("PhotoCollectionScreen", () => {
       observationId: 101,
     });
     expect(track).toHaveBeenCalledWith("photo_collection_viewed", { own: false });
+  });
+
+  // `/users/photo/<id>/` names its owner, and navigation hands the id over as
+  // a string (Notion #525).
+  it("treats a link to one's own collection as one's own", async () => {
+    mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {
+      profileId: "1" as unknown as number,
+    });
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+
+    expect(fetchPhotoCollection).toHaveBeenCalledWith(undefined, expect.anything());
+    expect(screen.getByTestId("tab-missing")).toBeTruthy();
+    expect(track).toHaveBeenCalledWith("photo_collection_viewed", { own: true });
   });
 });

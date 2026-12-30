@@ -36,7 +36,14 @@ tags:
   - ios
   - android
 ---
-- runFlow: common/start.yaml
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+
+- runFlow: common/bootstrap.yaml
 
 # ---- a catalogue link ----
 - openLink: "dibird://species/osprey/"
@@ -130,6 +137,18 @@ tags:
       id: "quick-action-observation"
     timeout: 15000
 - assertVisible: ".*Locations.*"
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 10000
+
+# ---- the photo rating ----
+- openLink: "dibird://users/photo/"
+- extendedWaitUntil:
+    visible:
+      id: "photo-rating-my-collection"
+    timeout: 15000
 - runFlow: common/back.yaml
 - extendedWaitUntil:
     visible:
