@@ -1,7 +1,6 @@
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     hide: jest.fn(),
   },
 }));
@@ -52,8 +51,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import PhotoRatingScreen from "../PhotoRatingScreen";
 
@@ -159,10 +157,7 @@ it("shares the link to the slice and order on screen", async () => {
     latestProps().onSortChange("-observations");
   });
 
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
   Platform.OS = originalOS;
 
   const { url } = shareSpy.mock.calls[0][0] as { url: string };

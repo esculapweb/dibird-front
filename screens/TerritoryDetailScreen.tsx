@@ -20,7 +20,7 @@ import Layout from "../components/ui/Layout";
 import Section from "../components/ui/Section";
 import Tabs from "../components/ui/Tabs";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import TerritoryDetailSkeleton from "../components/Territory/TerritoryDetailSkeleton";
@@ -136,6 +136,25 @@ const TerritoryDetailScreen = () => {
               : undefined
           }
           headerRightEnd={[
+            shareButton({
+              onPress: () => {
+                // Reopens on the same tab and layout, with the flat list's
+                // sort and filters — see buildTerritoryDetailUrl /
+                // linking.ts.
+                // The website has no photo layout of its own, so the grid
+                // shares as the flat list it is drawn from.
+                const url = buildTerritoryDetailUrl(segment, {
+                  tab,
+                  view: isFlatData ? "flat" : "tree",
+                  sort,
+                  traits: filters,
+                });
+                track("share_tapped", { type: "territory" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
+              },
+            }),
             overflowButton([
               {
                 label: t("compare_territories"),
@@ -145,27 +164,6 @@ const TerritoryDetailScreen = () => {
                   navigation.navigate("TerritoryCompare", {
                     segment1: segment,
                   }),
-              },
-              {
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  // Reopens on the same tab and layout, with the flat list's
-                  // sort and filters — see buildTerritoryDetailUrl /
-                  // linking.ts.
-                  // The website has no photo layout of its own, so the grid
-                  // shares as the flat list it is drawn from.
-                  const url = buildTerritoryDetailUrl(segment, {
-                    tab,
-                    view: isFlatData ? "flat" : "tree",
-                    sort,
-                    traits: filters,
-                  });
-                  track("share_tapped", { type: "territory" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
               },
             ]),
           ]}

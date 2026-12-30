@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import { fetchRating } from "../util/fetches";
 import RatingCard from "../components/Rating/RatingCard";
 import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
@@ -61,15 +61,11 @@ const RatingScreen = () => {
 
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        onPress: () => {
+          void handleShare();
         },
-      ]),
+      }),
     ],
     [t, handleShare],
   );

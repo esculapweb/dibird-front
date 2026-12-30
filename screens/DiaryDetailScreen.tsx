@@ -31,7 +31,7 @@ import PlacePreviewRow from "../components/Place/PlacePreviewRow";
 import Section from "../components/ui/Section";
 import PrivacyToggle from "../components/ui/PrivacyToggle";
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import {
   fetchDiaryObservations,
   fetchDiarySpeciesObservations,
@@ -424,18 +424,16 @@ const DiaryDetailScreen = () => {
   );
 
   // Sorting and filtering are the list's own tools and stay icons; editing is
-  // what the owner opens this screen for. Sharing and deleting are neither
-  // frequent nor self-evident as pictograms — they go under the menu.
+  // what the owner opens this screen for. Deleting is rare and destructive, so
+  // it goes under the menu.
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        onPress: () => {
+          void handleShare();
         },
+      }),
+      overflowButton([
         {
           condition: !!diary?.is_owner,
           label: t("delete_diary"),

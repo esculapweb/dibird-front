@@ -119,6 +119,7 @@ import {
   createRouteMock,
   openOverflow,
   overflowRow,
+  shareButton,
 } from "../test-utils";
 import { useDefaultTerritory } from "../../hooks/useDefaultTerritory";
 import { track } from "../../services/analytics";
@@ -784,10 +785,7 @@ it("shares the species page on the tab it was read from", async () => {
   await render(<SpeciesDetailScreen />);
   await fireEvent.press(screen.getByText("countries"));
   const options = (mockNavigation.setOptions as jest.Mock).mock.calls.at(-1)![0];
-  overflowRow(
-    openOverflow(options.headerRight().props.headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(options.headerRight().props.headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain(

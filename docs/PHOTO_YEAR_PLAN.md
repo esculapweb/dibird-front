@@ -534,7 +534,8 @@ Android не прогонялся.
 
 ### 2026-12-30 — «Поделиться» на экранах фоторейтинга и коллекции → [Notion #561](https://app.notion.com/p/4465501934238180b3d2edea85579945)
 
-**СДЕЛАНО (2026-12-30).** Только JS. Пункт в меню «⋯», как у обычного рейтинга;
+**СДЕЛАНО (2026-12-30).** Только JS. Иконка в шапке, как на всех экранах
+(`shareButton` в `components/ui/overflowMenu.ts`);
 логика — `sharePhotoRating` / `sharePhotoCollection` в `util/share.ts`.
 
 - **Ссылки** — `/users/photo/` и `/users/photo/<id>/` с открытыми на экране

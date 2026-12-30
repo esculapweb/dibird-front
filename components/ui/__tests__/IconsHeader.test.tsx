@@ -35,11 +35,10 @@ it("renders the filter icon when its handler is provided", async () => {
   expect(screen.getByText("options-outline")).toBeOnTheScreen();
 });
 
-it("has no built-in share button — sharing lives in the overflow menu", async () => {
+it("has no built-in share button — screens that share pass their own", async () => {
   await render(<IconsHeader onFilterPress={mockOnFilter} />);
 
-  // Icons show no text, so only the unmistakable ones stay in the header
-  // (filter, edit, save); sharing goes under "⋯", where it has a name.
+  // See shareButton in overflowMenu: not every screen has a page to link to.
   expect(screen.queryByText("share-social-outline")).not.toBeOnTheScreen();
 });
 

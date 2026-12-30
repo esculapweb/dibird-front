@@ -103,6 +103,7 @@ import {
   createRouteMock,
   openOverflow,
   overflowRow,
+  shareButton,
 } from "../test-utils";
 import DiaryDetailScreen from "../DiaryDetailScreen";
 import { queryClient } from "../../services/queryClient";
@@ -326,10 +327,7 @@ describe("handleShare", () => {
     mockDiaryItem({ data: { ...DIARY, private: true } });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<DiaryDetailScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
 
     expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "diary_private" }));
     expect(shareSpy).not.toHaveBeenCalled();
@@ -339,10 +337,7 @@ describe("handleShare", () => {
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     Platform.OS = "ios";
     await render(<DiaryDetailScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
     expect(shareSpy).toHaveBeenCalledWith({ url: expect.stringContaining("my/diary/1/") });
   });
 });

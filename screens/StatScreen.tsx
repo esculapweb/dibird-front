@@ -5,7 +5,7 @@ import Toast from "react-native-toast-message";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import {
   fetchStat,
   fetchWholeStat,
@@ -462,19 +462,15 @@ const StatScreen = () => {
   }, [profile, currentFilters, currentSort, t]);
 
   // The share link points at the stats page; in checklist mode there is
-  // nothing to point at, and the menu disappears with its only row.
+  // nothing to point at, and the share icon disappears.
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          condition: viewMode === "stats",
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        condition: viewMode === "stats",
+        onPress: () => {
+          void handleShare();
         },
-      ]),
+      }),
     ],
     [t, handleShare, viewMode],
   );

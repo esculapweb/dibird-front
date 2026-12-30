@@ -533,8 +533,8 @@ describe("header actions", () => {
   });
 
   it("renders the screen's own trailing buttons after the filter one", async () => {
-    // Where the "⋯" menu goes on every screen that has one — sharing,
-    // deleting and reporting all live behind it now (see overflowMenu).
+    // Where the "⋯" menu goes on every screen that has one — deleting
+    // and reporting live behind it (see overflowMenu).
     const onPress = jest.fn();
     await render(
       <ListScreen

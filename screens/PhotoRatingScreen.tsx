@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import { fetchPhotoRating } from "../util/fetches";
 import { sharePhotoRating } from "../util/share";
 import RatingCard from "../components/Rating/RatingCard";
@@ -77,15 +77,11 @@ const PhotoRatingScreen = () => {
 
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void sharePhotoRating(currentFilters, currentSort);
-          },
+      shareButton({
+        onPress: () => {
+          void sharePhotoRating(currentFilters, currentSort);
         },
-      ]),
+      }),
     ],
     [t, currentFilters, currentSort],
   );

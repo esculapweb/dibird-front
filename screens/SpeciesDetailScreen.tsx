@@ -27,7 +27,7 @@ import SpeciesDetailSkeleton from "../components/Taxonomy/SpeciesDetailSkeleton"
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
 import Section from "../components/ui/Section";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import Tabs from "../components/ui/Tabs";
 import TaxonBreadcrumbs from "../components/Taxonomy/TaxonBreadcrumbs";
 import TaxonSoundRow from "../components/Taxonomy/TaxonSoundRow";
@@ -195,6 +195,19 @@ const SpeciesDetailScreen = () => {
       headerRight: () => (
         <IconsHeader
           headerRightEnd={[
+            shareButton({
+              condition: !!segment,
+              onPress: () => {
+                if (!segment) return;
+                // The page is one long read split into tabs — a link shared
+                // from "Sounds" should open on sounds, not the overview.
+                const url = buildSpeciesDetailUrl(segment, activeTab);
+                track("share_tapped", { type: "species" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
+              },
+            }),
             overflowButton([
               {
                 condition: !!segment,
@@ -203,21 +216,6 @@ const SpeciesDetailScreen = () => {
                 testID: "compare-species-button",
                 onPress: () =>
                   navigation.navigate("SpeciesCompare", { segmentA: segment }),
-              },
-              {
-                condition: !!segment,
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  if (!segment) return;
-                  // The page is one long read split into tabs — a link shared
-                  // from "Sounds" should open on sounds, not the overview.
-                  const url = buildSpeciesDetailUrl(segment, activeTab);
-                  track("share_tapped", { type: "species" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
               },
             ]),
           ]}

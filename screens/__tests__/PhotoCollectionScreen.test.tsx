@@ -53,11 +53,10 @@ jest.mock("../../hooks/useSyncedFilters", () => ({
 jest.mock("../../services/sync/networkStatus", () => ({
   subscribeToReconnect: () => () => {},
 }));
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
     showContent: jest.fn(),
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     hide: jest.fn(),
   },
 }));
@@ -140,8 +139,7 @@ import { track } from "../../services/analytics";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 
 const mockNavigation = createNavigationMock();
@@ -338,7 +336,7 @@ describe("PhotoCollectionScreen", () => {
         .at(-1)().props.headerRightEnd;
     const pressShare = () =>
       act(async () =>
-        overflowRow(openOverflow(headerRightEnd(), mockShowMenu), "share").onPress(),
+        shareButton(headerRightEnd()).onPress(),
       );
 
     it("names the owner in the link to one's own collection", async () => {

@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import ListScreen from "./ListScreen";
 import Tabs from "../components/ui/Tabs";
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import { Config } from "../constants/config";
 import { useProfile } from "../store/profile-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
@@ -356,24 +356,20 @@ const PhotoCollectionScreen = () => {
 
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          // The "not photographed" tab is for the owner alone: a link would
-          // open the other one, so there is nothing to share from here.
-          condition: tab === "photographed" && ownerId != null,
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            if (ownerId == null) return;
-            void sharePhotoCollection(
-              { id: ownerId, private: isPrivate },
-              t,
-              currentFilters,
-              currentSort,
-            );
-          },
+      shareButton({
+        // The "not photographed" tab is for the owner alone: a link would
+        // open the other one, so there is nothing to share from here.
+        condition: tab === "photographed" && ownerId != null,
+        onPress: () => {
+          if (ownerId == null) return;
+          void sharePhotoCollection(
+            { id: ownerId, private: isPrivate },
+            t,
+            currentFilters,
+            currentSort,
+          );
         },
-      ]),
+      }),
     ],
     [t, tab, ownerId, isPrivate, currentFilters, currentSort],
   );

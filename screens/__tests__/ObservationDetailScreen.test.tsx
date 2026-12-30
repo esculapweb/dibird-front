@@ -401,7 +401,7 @@ describe("handleShare", () => {
     mockItem({ data: { ...OBSERVATION, private: true } });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<ObservationDetailScreen />);
-    (await menuRow("share")).onPress();
+    await fireEvent.press(await headerButton("share-button"));
 
     expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "observation_private" }));
     expect(shareSpy).not.toHaveBeenCalled();
@@ -411,7 +411,7 @@ describe("handleShare", () => {
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     Platform.OS = "android";
     await render(<ObservationDetailScreen />);
-    (await menuRow("share")).onPress();
+    await fireEvent.press(await headerButton("share-button"));
     expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining("my/community/1/") });
   });
 });

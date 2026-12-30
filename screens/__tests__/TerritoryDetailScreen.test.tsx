@@ -131,6 +131,7 @@ import {
   createRouteMock,
   openOverflow,
   overflowRow,
+  shareButton,
 } from "../test-utils";
 import TerritoryDetailScreen from "../TerritoryDetailScreen";
 import { TerritoryDetail } from "../../types";
@@ -354,10 +355,7 @@ it("shares the country at the site's own path", async () => {
   } as never);
 
   await render(<TerritoryDetailScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain("/territory/argentina/");
@@ -411,10 +409,7 @@ it("shares the tree layout as the plain country link", async () => {
   } as never);
 
   await render(<TerritoryDetailScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toMatch(/\/territory\/argentina\/$/);
@@ -427,10 +422,7 @@ it("shares the open tab and layout", async () => {
 
   await render(<TerritoryDetailScreen />);
   await fireEvent.press(screen.getByTestId("tab-info"));
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain(
@@ -477,10 +469,7 @@ describe("photo grid", () => {
 
     await render(<TerritoryDetailScreen />);
     await fireEvent.press(screen.getByTestId("species-view-photos"));
-    overflowRow(
-      openOverflow(headerProps().headerRightEnd, mockShowMenu),
-      "share",
-    ).onPress();
+    shareButton(headerProps().headerRightEnd).onPress();
 
     const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
     expect(arg.url ?? arg.message ?? "").toContain("view=flat");

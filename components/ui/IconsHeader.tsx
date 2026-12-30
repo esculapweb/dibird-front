@@ -18,10 +18,10 @@ interface IconsHeaderProps {
  * button belongs (see components/ui/overflowMenu). Sorting is not here: the
  * list itself opens with a line that names its order (Sort/SortLine).
  *
- * There is deliberately no share button here any more. Icons carry no labels,
- * so only actions with an unmistakable pictogram earn one — editing, saving,
- * filtering — and everything else (sharing, deleting, reporting, blocking,
- * comparing) lives in the overflow menu, where it has a name.
+ * Icons carry no labels, so only actions with an unmistakable pictogram earn
+ * one — editing, saving, filtering, sharing (overflowMenu's shareButton) — and
+ * everything else (deleting, reporting, blocking, comparing) lives in the
+ * overflow menu, where it has a name.
  */
 const IconsHeader = ({
   hasActiveFilters,

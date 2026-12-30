@@ -148,7 +148,7 @@ const mockItem = (overrides: Record<string, unknown> = {}) => {
   });
 };
 
-// Everything the card can do now lives behind the header's "⋯".
+// Everything but sharing lives behind the header's "⋯".
 const menuRow = async (label: string) => {
   await headerRight();
   await fireEvent.press(screen.getByTestId("overflow-button"));
@@ -230,17 +230,19 @@ it("falls back to the latin name when no localized name is available", async () 
   expect(screen.getAllByText("Turdus merula")).toHaveLength(2);
 });
 
-it("shares from the header menu once the observation loads", async () => {
+it("shares from the header once the observation loads", async () => {
   const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
   Platform.OS = "ios";
   await render(<CommunityDetailScreen />);
-  (await menuRow("share")).onPress();
+  await headerRight();
+  await fireEvent.press(screen.getByTestId("share-button"));
   expect(shareSpy).toHaveBeenCalledWith({ url: expect.stringContaining("my/community/1/") });
 
   shareSpy.mockClear();
   Platform.OS = "android";
   await render(<CommunityDetailScreen />);
-  (await menuRow("share")).onPress();
+  await headerRight();
+  await fireEvent.press(screen.getByTestId("share-button"));
   expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining("my/community/1/") });
 });
 

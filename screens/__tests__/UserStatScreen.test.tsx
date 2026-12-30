@@ -94,6 +94,7 @@ import {
   createRouteMock,
   openOverflow,
   overflowRow,
+  shareButton,
 } from "../test-utils";
 import UserStatScreen from "../UserStatScreen";
 
@@ -256,15 +257,12 @@ it("onFiltersChange without a territory (outside 'seen' mode) swaps noItems to a
   expect(openFilterModal).toHaveBeenCalledTimes(1);
 });
 
-it("shares a platform-appropriate stat url from the menu", async () => {
+it("shares a platform-appropriate stat url from the header", async () => {
   const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
   Platform.OS = "android";
   await render(<UserStatScreen />);
 
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
 
   expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining("users/stat/9") });
 });
@@ -275,11 +273,10 @@ describe("moderation actions", () => {
     return openOverflow(latestProps().headerRightEnd, mockShowMenu);
   };
 
-  it("keeps only sorting and filtering as icons, the rest behind the menu", async () => {
+  it("keeps reporting and blocking behind the menu", async () => {
     const items = await openMenu();
 
     expect(items.map((item) => item.label)).toEqual([
-      "share",
       "report_user",
       "block_user",
     ]);

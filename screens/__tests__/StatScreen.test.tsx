@@ -189,8 +189,7 @@ import { BottomSheet } from "../../services/bottomSheet";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import StatScreen from "../StatScreen";
 
@@ -229,7 +228,7 @@ describe("view mode", () => {
     expect(props.title).toBe("statistics");
     expect(props.errorTitle).toBe("stat_unavailable");
     expect(props.allowSort).toBe(true);
-    expect(() => openOverflow(props.headerRightEnd, (BottomSheet.showMenu as jest.Mock))).not.toThrow();
+    expect(() => shareButton(props.headerRightEnd)).not.toThrow();
   });
 
   it("Checklist route uses the checklist config (fetchChecklist, not sortable, no share)", async () => {
@@ -239,8 +238,8 @@ describe("view mode", () => {
     expect(props.title).toBe("checklist");
     expect(props.errorTitle).toBe("checklist_unavailable");
     expect(props.allowSort).toBe(false);
-    // Nothing to share in checklist mode, and the menu goes with its only row.
-    expect(() => openOverflow(props.headerRightEnd, (BottomSheet.showMenu as jest.Mock))).toThrow();
+    // Nothing to share in checklist mode, so there is no icon either.
+    expect(() => shareButton(props.headerRightEnd)).toThrow();
   });
 });
 
@@ -680,10 +679,7 @@ describe("handleShare", () => {
     (useProfile as jest.Mock).mockReturnValue({ profile: {} });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<StatScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
     expect(shareSpy).not.toHaveBeenCalled();
   });
 
@@ -691,10 +687,7 @@ describe("handleShare", () => {
     (useProfile as jest.Mock).mockReturnValue({ profile: { user: 1, private: true } });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<StatScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
 
     expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "profile_private" }));
     expect(shareSpy).not.toHaveBeenCalled();
@@ -704,10 +697,7 @@ describe("handleShare", () => {
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     Platform.OS = "ios";
     await render(<StatScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
     expect(shareSpy).toHaveBeenCalledWith({ url: expect.stringContaining("users/stat/1/") });
   });
 });
@@ -868,10 +858,7 @@ it("shares the list with the sort it is shown in", async () => {
   await act(async () => {
     await latestProps().onSortChange("-seen");
   });
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, (BottomSheet.showMenu as jest.Mock)),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
 
   expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining("o=-seen") });
 });

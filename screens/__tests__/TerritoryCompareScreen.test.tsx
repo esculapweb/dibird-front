@@ -1,7 +1,6 @@
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     showContent: jest.fn(),
     show: jest.fn(),
     hide: jest.fn(),
@@ -127,8 +126,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import TerritoryCompareScreen from "../TerritoryCompareScreen";
 import { callNavigationCallback } from "../../util/navigationCallbacks";
@@ -482,10 +480,7 @@ it("shares the comparison at the site's own two-country path", async () => {
   } as never);
 
   await render(<TerritoryCompareScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain(
@@ -499,7 +494,7 @@ it("offers no share action until both countries are picked", async () => {
   await render(<TerritoryCompareScreen />);
 
   expect(() =>
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
+    shareButton(headerProps().headerRightEnd),
   ).toThrow();
 });
 
@@ -580,10 +575,7 @@ it("shares the tab, order and search along with the two countries", async () => 
   } as never);
 
   await render(<TerritoryCompareScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain(

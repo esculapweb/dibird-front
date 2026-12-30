@@ -17,7 +17,7 @@ import { useProfileDisplay } from "../hooks/Profile/useProfileDisplay";
 import { buildShareUrl } from "../util/helpers";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
 import { track } from "../services/analytics";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import { useModeration } from "../hooks/useModeration";
 import {
   AppStackNavigationProp,
@@ -138,21 +138,18 @@ const UserStatScreen = () => {
     await Share.share(Platform.OS === "ios" ? { url } : { message: url });
   }, [profileId, currentFilters, currentSort]);
 
-  // Sharing, reporting and blocking all live in the menu: the screen's own
-  // tools are sorting and filtering, and this is the only place in the app
-  // that shows a stranger as a person — which is where Apple's UGC rule
+  // Reporting and blocking live in the menu: this is the only place in
+  // the app that shows a stranger as a person — which is where Apple's UGC rule
   // expects both moderation actions to be reachable.
   const headerRightEnd = useMemo<IconButtonConfig[]>(
     () => [
+      shareButton({
+        onPress: () => {
+          void handleShare();
+        },
+      }),
       overflowButton(
         [
-          {
-            label: t("share"),
-            icon: "share-social-outline",
-            onPress: () => {
-              void handleShare();
-            },
-          },
           {
             label: t("report_user"),
             icon: "flag-outline",

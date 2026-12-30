@@ -14,7 +14,7 @@ import ItemsList from "../components/ui/ItemsList";
 import SearchInput from "../components/ui/SearchInput";
 import SortLine from "../components/Sort/SortLine";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import EmptyState from "../components/Empty/EmptyState";
 import TerritoryCompareRow from "../components/Territory/TerritoryCompareRow";
 import { useScreenSort } from "../hooks/useScreenSort";
@@ -116,26 +116,22 @@ const TerritoryCompareScreen = () => {
       headerRight: () => (
         <IconsHeader
           headerRightEnd={[
-            overflowButton([
-              {
-                condition: bothChosen,
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  // Carries the open tab, the order and the search box, so the
-                  // link reopens on the same slice of the comparison.
-                  const url = buildTerritoryCompareUrl(
-                    segments[0] as string,
-                    segments[1] as string,
-                    { tab: tabMode, sort, search },
-                  );
-                  track("share_tapped", { type: "territory_compare" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
+            shareButton({
+              condition: bothChosen,
+              onPress: () => {
+                // Carries the open tab, the order and the search box, so the
+                // link reopens on the same slice of the comparison.
+                const url = buildTerritoryCompareUrl(
+                  segments[0] as string,
+                  segments[1] as string,
+                  { tab: tabMode, sort, search },
+                );
+                track("share_tapped", { type: "territory_compare" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
               },
-            ]),
+            }),
           ]}
         />
       ),
