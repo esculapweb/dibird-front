@@ -25,6 +25,7 @@ import { isoToFlagEmoji } from "../util/helpers";
 import { StaleTime } from "../constants/staleTime";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
 import { createSearchMatcher } from "../util/speciesSearch";
+import { compareNames } from "../util/compareNames";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import {
@@ -218,7 +219,7 @@ const TerritoryCompareScreen = () => {
 
     if (sort === "name" || sort === "-name") {
       const sorted = [...found].sort((a, b) =>
-        a.name_lang.localeCompare(b.name_lang, language),
+        compareNames(a.name_lang, b.name_lang, language),
       );
       return sort === "-name" ? sorted.reverse() : sorted;
     }

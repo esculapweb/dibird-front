@@ -12,6 +12,7 @@ import {
 } from "./helpers";
 import i18n from "../services/i18n";
 import { Config } from "../constants/config";
+import { compareNames } from "./compareNames";
 import {
   cacheCountries,
   cacheTimezones,
@@ -1203,7 +1204,7 @@ const compareSortValues = (a: string | number | null, b: string | number | null)
   if (a == null && b == null) return 0;
   if (a == null) return 1;
   if (b == null) return -1;
-  if (typeof a === "string" && typeof b === "string") return a.localeCompare(b);
+  if (typeof a === "string" && typeof b === "string") return compareNames(a, b);
   return (a as number) - (b as number);
 };
 
@@ -1247,7 +1248,7 @@ export const sortChecklistSpecies = (
 ): ChecklistItem[] => {
   if (order === "name" || order === "-name") {
     const sorted = [...items].sort((a, b) =>
-      (a.name_lang ?? "").localeCompare(b.name_lang ?? "", i18n.language),
+      compareNames(a.name_lang ?? "", b.name_lang ?? ""),
     );
     return order === "-name" ? sorted.reverse() : sorted;
   }
