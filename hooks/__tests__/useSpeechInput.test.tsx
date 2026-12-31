@@ -2,6 +2,7 @@ jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
+jest.mock("react-native-toast-message", () => ({ __esModule: true, default: { show: jest.fn() } }));
 jest.mock("../../services/bottomSheet", () => ({ BottomSheet: { show: jest.fn() } }));
 
 const mockShowErrorToast = jest.fn();
@@ -22,6 +23,7 @@ jest.mock("expo-speech-recognition", () => {
       start: jest.fn(),
       stop: jest.fn(),
       abort: jest.fn(),
+      androidTriggerOfflineModelDownload: jest.fn(),
     },
     useSpeechRecognitionEvent: (name: string, listener: Listener) => {
       useEffect(() => {
@@ -37,7 +39,8 @@ jest.mock("expo-speech-recognition", () => {
 });
 
 import { act, renderHook } from "@testing-library/react-native";
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
+import Toast from "react-native-toast-message";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { BottomSheet } from "../../services/bottomSheet";
 import {
@@ -362,6 +365,90 @@ describe("useSpeechInput", () => {
         expect(toastTexts().title).toBe("speech_offline_model");
       },
     );
+
+    // Codes as the on-device service of Android 16 returns them (emulator,
+    // 2026-12-31).
+    describe("language model not downloaded on Android", () => {
+      const NOT_DOWNLOADED = { error: "language-not-supported", message: "", code: 13 };
+      const download = native.androidTriggerOfflineModelDownload;
+      const codes = () => mockShowErrorToast.mock.calls.map(([error]) => error.code);
+
+      beforeEach(() => {
+        jest.replaceProperty(Platform, "OS", "android");
+        jest.spyOn(Platform, "Version", "get").mockReturnValue(36 as never);
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it("asks the on-device recognizer to download it", async () => {
+        download.mockResolvedValue({ status: "download_success", message: "" });
+        await startListening();
+        await emit("error", NOT_DOWNLOADED);
+        expect(download).toHaveBeenCalledWith({ locale: "ru-RU" });
+        expect(codes()).toEqual(["speech_language_download"]);
+        expect(Toast.show).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "success", text1: "speech_language_ready" }),
+        );
+      });
+
+      it("says so when the download is only scheduled", async () => {
+        download.mockResolvedValue({ status: "download_scheduled", message: "" });
+        await startListening();
+        await emit("error", NOT_DOWNLOADED);
+        expect(Toast.show).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "info", text1: "speech_language_scheduled" }),
+        );
+      });
+
+      it("reports no outcome on Android 13, which gives none", async () => {
+        download.mockResolvedValue({ status: "opened_dialog", message: "" });
+        await startListening();
+        await emit("error", NOT_DOWNLOADED);
+        expect(Toast.show).not.toHaveBeenCalled();
+      });
+
+      it("tells the user when the download was declined or failed", async () => {
+        download.mockRejectedValue(new Error("error_5"));
+        await startListening();
+        await emit("error", NOT_DOWNLOADED);
+        expect(codes()).toEqual(["speech_language_download", "speech_language_download_failed"]);
+      });
+
+      describe("while the download is not finished", () => {
+        // Starts a download that stays pending; returns how to finish it.
+        const startDownload = async (dialogShown: boolean) => {
+          const addListener = jest.spyOn(AppState, "addEventListener");
+          let fail: (e: Error) => void = () => {};
+          download.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+          await startListening();
+          await emit("error", NOT_DOWNLOADED);
+          if (dialogShown) await act(async () => addListener.mock.calls.at(-1)?.[1]("background"));
+          await emit("error", NOT_DOWNLOADED);
+          // Module state: must not leak into the next test.
+          await act(async () => fail(new Error("error_5")));
+        };
+
+        it("says it is downloading instead of opening the dialog again", async () => {
+          await startDownload(true);
+          expect(download).toHaveBeenCalledTimes(1);
+          expect(Toast.show).toHaveBeenCalledWith(
+            expect.objectContaining({ text1: "speech_language_scheduled" }),
+          );
+        });
+
+        it("asks again when the dialog never opened", async () => {
+          await startDownload(false);
+          expect(download).toHaveBeenCalledTimes(2);
+          expect(Toast.show).not.toHaveBeenCalled();
+        });
+      });
+
+      it("does not offer a download for a language the recognizer lacks", async () => {
+        await startListening();
+        await emit("error", { ...NOT_DOWNLOADED, code: 12 });
+        expect(download).not.toHaveBeenCalled();
+        expect(codes()).toEqual(["speech_offline_model"]);
+      });
+    });
 
     it("is silent about its own abort", async () => {
       await startListening();

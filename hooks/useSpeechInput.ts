@@ -18,8 +18,9 @@
  * button do not hear each other.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
+import Toast from "react-native-toast-message";
 import {
   ExpoSpeechRecognitionErrorCode,
   ExpoSpeechRecognitionModule,
@@ -59,8 +60,7 @@ const isOldAndroidDictationForced = (): boolean =>
   process.env.EXPO_PUBLIC_FORCE_ANDROID_DICTATION === "1";
 
 // Static per device, so read once. Whether the language model is installed is
-// only known when recognition starts (an error then) — checking installed
-// locales up front is a phase 0 question, Android-only and per service.
+// only known when recognition starts (an error then, see downloadLanguage).
 export const isSpeechInputAvailable = (): boolean => {
   if (isOldAndroidDictationForced()) return ExpoSpeechRecognitionModule.isRecognitionAvailable();
   return (
@@ -70,7 +70,24 @@ export const isSpeechInputAvailable = (): boolean => {
   );
 };
 
-type SpeechErrorKind = "no_speech" | "offline_model" | "failed";
+// SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE: the on-device recognizer supports
+// the language, but its model is not downloaded yet. The library reports it as
+// "language-not-supported", the same as code 12 (no such language at all).
+const ANDROID_LANGUAGE_NOT_DOWNLOADED = 13;
+
+// The download of a language model that has not finished yet. The system dialog
+// closes at once and the download (about 50 MB) goes on in the background, so
+// the user may tap the microphone again, or reopen the sheet, before it ends —
+// hence module state, not the hook's. `dialogShown` tells a running download
+// from one whose dialog the system never let open.
+let languageDownload: { locale: string; dialogShown: boolean } | null = null;
+
+type SpeechErrorKind =
+  | "no_speech"
+  | "offline_model"
+  | "language_download"
+  | "language_download_failed"
+  | "failed";
 
 // What the user is told for each recognizer error. `null` — nothing: "aborted"
 // is our own abort(). With on-device recognition required, "network" and the
@@ -132,10 +149,8 @@ export const useSpeechInput = () => {
     setStatusState(next);
   }, []);
 
-  const showSpeechError = useCallback(
+  const toastSpeechError = useCallback(
     (kind: SpeechErrorKind, message?: string) => {
-      if (errorShown.current) return;
-      errorShown.current = true;
       showErrorToast(speechError(kind, message), "useSpeechInput", () => ({
         title: t(`speech_${kind}`),
         message: t(`speech_${kind}_hint`),
@@ -143,6 +158,69 @@ export const useSpeechInput = () => {
     },
     [showErrorToast, t],
   );
+
+  const showSpeechError = useCallback(
+    (kind: SpeechErrorKind, message?: string) => {
+      if (errorShown.current) return;
+      errorShown.current = true;
+      toastSpeechError(kind, message);
+    },
+    [toastSpeechError],
+  );
+
+  // Android keeps language models per recognition service, and there are often
+  // two: the on-device recognizer we use (Android System Intelligence on Pixel)
+  // and the default one (Speech Services by Google), which is where the phone
+  // settings download languages to. A model downloaded there does not help us,
+  // so the download is asked of our recognizer itself: it shows a system dialog.
+  const downloadLanguage = useCallback(async () => {
+    const locale = recognitionLocale(i18n.language);
+    const toastScheduled = () =>
+      Toast.show({
+        type: "info",
+        text1: t("speech_language_scheduled"),
+        text2: t("speech_language_scheduled_hint"),
+      });
+    if (languageDownload?.locale === locale && languageDownload.dialogShown) {
+      toastScheduled();
+      return;
+    }
+
+    // Shown right away, not on failure: if the system does not let the service
+    // open its dialog, the promise below never settles. Otherwise the dialog
+    // covers the toast.
+    showSpeechError("language_download");
+    const download = { locale, dialogShown: false };
+    languageDownload = download;
+    // The dialog is another app's activity, so ours goes to the background.
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      download.dialogShown = true;
+      appState.remove();
+    });
+    try {
+      const { status: outcome } =
+        await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale });
+      if (outcome === "download_success") {
+        Toast.show({
+          type: "success",
+          text1: t("speech_language_ready"),
+          text2: t("speech_language_ready_hint"),
+        });
+      } else if (outcome === "download_scheduled") {
+        toastScheduled();
+      }
+      // "opened_dialog" (Android 13) comes at once and says nothing of the outcome.
+    } catch (e) {
+      // The dialog was declined, or the download failed: the service answers
+      // the same way to both. Past the one-message-per-session guard, as the
+      // toast above has already used it.
+      toastSpeechError("language_download_failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      appState.remove();
+      if (languageDownload === download) languageDownload = null;
+    }
+  }, [i18n.language, showSpeechError, toastSpeechError, t]);
 
   const showPermissionSheet = useCallback(() => {
     BottomSheet.show({
@@ -271,6 +349,10 @@ export const useSpeechInput = () => {
       showPermissionSheet();
       return;
     }
+    if (Platform.OS === "android" && event.code === ANDROID_LANGUAGE_NOT_DOWNLOADED) {
+      void downloadLanguage();
+      return;
+    }
     const kind = event.error in ERROR_KIND ? ERROR_KIND[event.error] : "failed";
     // A pause that ends the session after something was heard is not an error.
     if (kind === "no_speech" && heardAnything.current) return;
@@ -323,5 +405,9 @@ export const useSpeechInput = () => {
 // t("speech_no_speech_hint")
 // t("speech_offline_model")
 // t("speech_offline_model_hint")
+// t("speech_language_download")
+// t("speech_language_download_hint")
+// t("speech_language_download_failed")
+// t("speech_language_download_failed_hint")
 // t("speech_failed")
 // t("speech_failed_hint")
