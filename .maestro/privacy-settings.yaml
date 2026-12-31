@@ -1,0 +1,190 @@
+# The privacy switches of the settings, and the question whether one's photos
+# may be shown on species pages (PHOTO_YEAR_PLAN.md, Notion #504).
+#
+# What it proves:
+#  - a private profile is closed to other users, and opens again;
+#  - "private by default" is what the next observation starts with, and what it
+#    is saved with;
+#  - the permission for photos: "No, thanks" on the card in the photo collection
+#    is stored and ends the asking; turning the switch on goes through the sheet
+#    that says what is allowed, turning it off needs no questions.
+#
+# Every step is checked on the server, see common/privacy-state.js. The account
+# is seeded by common/privacy-settings.pre.sh, so run this through
+# `npm run e2e:*`, not bare `maestro test`.
+#
+# Not covered: the sheet that asks the same question after a photo is saved. It
+# needs the system photo picker, and there are unit tests for when it comes up.
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow:
+    file: common/switch-account.yaml
+    env:
+      EMAIL: e2e-privacy-${PLATFORM}@dibird.test
+      PASSWORD: e2e-second-local-only
+
+# ---- the card in the photo collection: "No, thanks" ----
+- scrollUntilVisible:
+    element:
+      id: "photo-year-card-collection"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "photo-year-card-collection"
+- extendedWaitUntil:
+    visible:
+      id: "catalog-photos-decline"
+    timeout: 15000
+- tapOn:
+    id: "catalog-photos-decline"
+- extendedWaitUntil:
+    notVisible:
+      id: "catalog-photos-decline"
+    timeout: 6000
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "profile"
+      FIELD: "catalog_photos"
+      EXPECTED: "false"
+- runFlow: common/back.yaml
+
+# ---- Settings: the same permission, given ----
+- scrollUntilVisible:
+    element:
+      id: "burger-menu-button"
+    direction: UP
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+# By id: on Android the text is also found on the alerts card of MainScreen,
+# which lies under the drawer, and the tap at its place hits "Logout".
+- tapOn:
+    id: "drawer-settings"
+- scrollUntilVisible:
+    element:
+      id: "catalog-photos-switch"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "catalog-photos-switch"
+    checked: false
+- tapOn:
+    id: "catalog-photos-switch"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 6000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+- extendedWaitUntil:
+    visible:
+      id: "catalog-photos-switch"
+      checked: true
+    timeout: 6000
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "profile"
+      FIELD: "catalog_photos"
+      EXPECTED: "true"
+# Off again, with no sheet in between.
+- tapOn:
+    id: "catalog-photos-switch"
+- extendedWaitUntil:
+    visible:
+      id: "catalog-photos-switch"
+      checked: false
+    timeout: 6000
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "profile"
+      FIELD: "catalog_photos"
+      EXPECTED: "false"
+
+# ---- a private profile is closed to others ----
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "visible"
+      FIELD: ""
+      EXPECTED: "200"
+- tapOn:
+    id: "private-profile-switch"
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "visible"
+      FIELD: ""
+      EXPECTED: "404"
+- tapOn:
+    id: "private-profile-switch"
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "visible"
+      FIELD: ""
+      EXPECTED: "200"
+
+# ---- records are private by default ----
+- tapOn:
+    id: "private-records-switch"
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "profile"
+      FIELD: "private_diary"
+      EXPECTED: "true"
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 10000
+- tapOn:
+    id: "quick-action-observation"
+- tapOn:
+    id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 15000
+- tapOn:
+    id: "option-row-0"
+- scrollUntilVisible:
+    element: ".*Private.*"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "observation-save-button"
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 10000
+- runFlow:
+    file: common/expect-privacy.yaml
+    env:
+      ACTION: "newest"
+      FIELD: ""
+      EXPECTED: "true"
+- runFlow: common/back.yaml
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

@@ -1,0 +1,23 @@
+# Waits until common/privacy-state.js finds what it is asked for: a switch goes
+# through the offline profile queue, so its change reaches the server a moment
+# after the tap. ACTION, FIELD and EXPECTED are the script's own.
+#
+# The optional wait on an element that never exists is the pause between
+# attempts.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 2000
+          optional: true
+      - runScript:
+          file: privacy-state.js
+          env:
+            ACTION: ${ACTION}
+            FIELD: ${FIELD}
+            EXPECTED: ${EXPECTED}

@@ -64,6 +64,9 @@ interface DateInputProps {
   // Every other caller records something that already happened, hence the
   // default cap at today; a reminder picks a day ahead and passes false.
   capAtToday?: boolean;
+  // Called as the picker opens. On iOS the wheel unfolds below the field, so a
+  // field at the bottom of a half-open sheet needs the room made for it.
+  onOpen?: () => void;
 }
 
 const DateInput = ({
@@ -79,6 +82,7 @@ const DateInput = ({
   testID,
   trailing,
   capAtToday = true,
+  onOpen,
 }: DateInputProps) => {
   const { t, i18n } = useTranslation();
   const { Colors, theme } = useTheme();
@@ -121,6 +125,8 @@ const DateInput = ({
   const handleFieldPress = useCallback(() => {
     if (disabled) return;
     Haptics.selectionAsync();
+    // The same press folds an open iOS wheel.
+    if (!iosOpen) onOpen?.();
 
     if (Platform.OS === "android") {
       setAndroidPickerDate(toPickerDate(value));
@@ -129,7 +135,7 @@ const DateInput = ({
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setIosOpen((prev) => !prev);
     }
-  }, [disabled, value]);
+  }, [disabled, value, iosOpen, onOpen]);
 
   const handleAndroidChange = useCallback(
     (event: DateTimePickerEvent, selectedDate: Date | undefined) => {

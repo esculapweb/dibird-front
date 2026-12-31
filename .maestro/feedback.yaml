@@ -28,7 +28,8 @@ tags:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element: ".*About.*"
     direction: DOWN

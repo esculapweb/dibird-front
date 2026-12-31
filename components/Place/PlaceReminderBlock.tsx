@@ -15,12 +15,14 @@ interface PlaceReminderBlockProps {
   reminderAt: string | null | undefined;
   onSave: (iso: string | null) => void;
   disabled?: boolean;
+  onDateOpen?: () => void;
 }
 
 const PlaceReminderBlock = ({
   reminderAt,
   onSave,
   disabled = false,
+  onDateOpen,
 }: PlaceReminderBlockProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
@@ -62,6 +64,7 @@ const PlaceReminderBlock = ({
         testID="place-reminder-date-input"
         value={date}
         onChange={setDate}
+        onOpen={onDateOpen}
         placeholder={t("reminder_date")}
         error={isPast ? t("reminder_in_past") : null}
         minimumDate={new Date()}

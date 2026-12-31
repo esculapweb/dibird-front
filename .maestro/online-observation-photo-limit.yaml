@@ -1,0 +1,161 @@
+# The photos of an observation: the date offered from the photo
+# (PHOTO_YEAR_PLAN.md, Notion #504), the limit of five, and a removal that
+# reaches the server.
+#
+# What only a device shows:
+#  - the day comes out of a real picker's EXIF, and applying it changes the date
+#    the record is saved with;
+#  - with five photos in the form "add" is off, and says why;
+#  - removing a photo of a saved observation goes through a queue of its own
+#    (services/sync/observationPhotoSync.ts): the tile is gone from the screen
+#    at once, whether or not the server has heard of it.
+#
+# Android only: it goes through the system photo picker, like
+# online-observation-photo-exif.yaml. common/online-observation-photo-limit.pre.sh
+# fills the gallery, so run this through `npm run e2e:android`, not bare
+# `maestro test`. The observation is deleted by onFlowComplete.
+#
+# appId is the single Android package for every build variant.
+appId: com.dibird.app
+tags:
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/new-observation-photo.js
+      env:
+        ACTION: "cleanup"
+---
+- runScript:
+    file: common/new-observation-photo.js
+    env:
+      ACTION: "read"
+
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+- runFlow: common/android-bootstrap.yaml
+
+# ---- the 2019 photo offers its own day ----
+- tapOn:
+    id: "quick-action-observation"
+- tapOn:
+    id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 6000
+- tapOn:
+    id: "option-row-0"
+- scrollUntilVisible:
+    element:
+      text: "PHOTOS"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "PHOTOS"
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-add"
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: "observation-photo-add"
+- runFlow:
+    file: common/pick-photos.yaml
+    env:
+      TILE: "Photo taken on .*2019.*"
+      COUNT: "1"
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-date-hint"
+    direction: DOWN
+    timeout: 15000
+- assertVisible: ".*Taken on .*2019.*"
+- tapOn:
+    id: "observation-photo-date-hint"
+# Taken — nothing left to offer.
+- extendedWaitUntil:
+    notVisible:
+      id: "observation-photo-date-hint"
+    timeout: 6000
+- scrollUntilVisible:
+    element:
+      id: "observation-date-input"
+    direction: UP
+    timeout: 10000
+- assertVisible: ".*June 15, 2019.*"
+
+# ---- four more, and no room for a sixth ----
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-add"
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: "observation-photo-add"
+- runFlow:
+    file: common/pick-photos.yaml
+    env:
+      TILE: ""
+      COUNT: "4"
+- extendedWaitUntil:
+    visible: ".*Up to 5 photos per observation.*"
+    timeout: 20000
+
+- tapOn:
+    id: "observation-save-button"
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 10000
+# Five uploads, one after another.
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 5000
+          optional: true
+      - runScript:
+          file: common/new-observation-photo.js
+          env:
+            ACTION: "five"
+
+# ---- one removed from the saved observation ----
+- tapOn:
+    id: "observation-edit-button"
+- scrollUntilVisible:
+    element:
+      id: "observation-photo-remove-0"
+    direction: DOWN
+    timeout: 10000
+- assertVisible: ".*Up to 5 photos per observation.*"
+- tapOn:
+    id: "observation-photo-remove-0"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 6000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+# There is room again.
+- extendedWaitUntil:
+    notVisible: ".*Up to 5 photos per observation.*"
+    timeout: 6000
+- tapOn:
+    id: "observation-save-button"
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 10000
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 3000
+          optional: true
+      - runScript:
+          file: common/new-observation-photo.js
+          env:
+            ACTION: "removed"

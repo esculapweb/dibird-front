@@ -1,0 +1,93 @@
+# What was downloaded once can be read without a network: lists, records and the
+# page of a species, in a process that has never been online. The other offline-*
+# flows look only at records they have made themselves, and those are in the local
+# database by the way they are made.
+#
+# Then the language is switched, still offline (Notion #571, #572). The local
+# copies of the species and country lists are kept in one language but carry the
+# names in both, and picking a bird in the form has to go on working, in the new
+# language.
+#
+# The records are seeded by common/offline-read-cached.pre.sh, so run this
+# through `npm run e2e:android`, not bare `maestro test`.
+#
+# appId is the single Android package for every build variant.
+# tags: android — toggleAirplaneMode is Android-only, see login.yaml.
+appId: com.dibird.app
+tags:
+  - android
+---
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+- runFlow: common/android-bootstrap.yaml
+
+# ---- online: everything is opened once ----
+- runFlow:
+    file: common/read-records.yaml
+    env:
+      REFRESH: "true"
+- scrollUntilVisible:
+    element:
+      id: "quick-action-observation"
+    direction: UP
+- tapOn:
+    id: "quick-action-observation"
+- tapOn:
+    id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 15000
+
+# ---- offline, in a new process ----
+- toggleAirplaneMode
+- stopApp
+- runFlow: common/android-bootstrap.yaml
+- runFlow:
+    file: common/read-records.yaml
+    env:
+      REFRESH: "false"
+
+# ---- and in the other language ----
+- scrollUntilVisible:
+    element:
+      id: "burger-menu-button"
+    direction: UP
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: "RU"
+- extendedWaitUntil:
+    visible: ".*Выйти.*"
+    timeout: 6000
+- swipe:
+    direction: LEFT
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "quick-action-observation"
+    direction: UP
+- tapOn:
+    id: "quick-action-observation"
+# The country comes from the profile, its name from the local list.
+- extendedWaitUntil:
+    visible: ".*Франция.*"
+    timeout: 15000
+- tapOn:
+    id: "species-dropdown-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "option-row-0"
+    timeout: 15000
+# Any row, not the first: species without a Russian name go by their Latin one,
+# and those sort before the Cyrillic.
+- assertVisible:
+    id: "option-row-.*"
+    text: "[А-ЯЁ][а-яё]+.*"
+
+# ---- back to English and online, as the rest of the batch expects ----
+- toggleAirplaneMode
+- stopApp
+- runFlow: common/android-bootstrap.yaml

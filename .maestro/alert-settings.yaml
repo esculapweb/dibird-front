@@ -1,0 +1,115 @@
+# Rare-bird alerts, online: turning them on and off, and the hours they may come
+# at. offline-alert-settings.yaml has the other half — a change made without a
+# network — and touches only the radius.
+#
+# Every change is checked on the server, and the middle of the flow restarts the
+# app: a new process shows what it has read, not what was tapped.
+#
+# No system dialog about notifications comes up: neither a simulator nor an
+# emulator can receive a push, and the app doesn't ask there
+# (requestPushPermission in hooks/usePushNotifications.ts). The dialog and the
+# "blocked in the system settings" row stay a manual check.
+#
+# The settings the account had are put back by onFlowComplete, on failure too.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/alert-settings-state.js
+      env:
+        ACTION: "restore"
+---
+- runScript:
+    file: common/alert-settings-state.js
+    env:
+      ACTION: "prepare"
+
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow: common/open-alert-settings.yaml
+
+# ---- on ----
+# Waited for: the screen opens on the settings this device remembers.
+- extendedWaitUntil:
+    visible:
+      id: "alert-enabled-switch"
+      checked: false
+    timeout: 10000
+- tapOn:
+    id: "alert-enabled-switch"
+- runFlow:
+    file: common/expect-alert-settings.yaml
+    env:
+      ENABLED: "true"
+      WINDOWS: "[]"
+
+# ---- a time window, and its hours ----
+- scrollUntilVisible:
+    element:
+      id: "alert-add-window"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "alert-add-window"
+- extendedWaitUntil:
+    visible: ".*08:00 - 22:00.*"
+    timeout: 6000
+- tapOn:
+    id: "time-window-0"
+# The picker of the start opens around 08, the one of the end around 22: "09"
+# is on screen in the first one only.
+- extendedWaitUntil:
+    visible: "09"
+    timeout: 6000
+- tapOn: "09"
+- extendedWaitUntil:
+    visible: ".*09:00 - 22:00.*"
+    timeout: 6000
+- runFlow:
+    file: common/expect-alert-settings.yaml
+    env:
+      ENABLED: "true"
+      WINDOWS: "[[9,22]]"
+
+# ---- a new process ----
+- stopApp
+- runFlow: common/bootstrap.yaml
+- runFlow: common/open-alert-settings.yaml
+- assertVisible:
+    id: "alert-enabled-switch"
+    checked: true
+- scrollUntilVisible:
+    element: ".*09:00 - 22:00.*"
+    direction: DOWN
+    timeout: 10000
+
+# ---- the window removed, the alerts off ----
+- scrollUntilVisible:
+    element:
+      id: "time-window-remove-0"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "time-window-remove-0"
+- extendedWaitUntil:
+    notVisible: ".*09:00 - 22:00.*"
+    timeout: 6000
+- scrollUntilVisible:
+    element:
+      id: "alert-enabled-switch"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "alert-enabled-switch"
+- runFlow:
+    file: common/expect-alert-settings.yaml
+    env:
+      ENABLED: "false"
+      WINDOWS: "[]"

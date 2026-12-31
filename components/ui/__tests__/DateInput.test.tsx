@@ -207,6 +207,19 @@ describe("iOS", () => {
     expect(screen.getByText("done")).toBeOnTheScreen();
   });
 
+  it("reports the panel opening, not its folding by the same press", async () => {
+    const onOpen = jest.fn();
+    await render(
+      <DateInput value={null} onChange={mockOnChange} placeholder="Pick a date" error={false} onOpen={onOpen} />,
+    );
+    await fireEvent.press(screen.getByText("Pick a date"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByText("Pick a date"));
+    expect(screen.queryByTestId("date-time-picker")).not.toBeOnTheScreen();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("applies the date live as the spinner changes, without closing the panel", async () => {
     await render(<DateInput value={null} onChange={mockOnChange} placeholder="Pick a date" error={false} />);
     await fireEvent.press(screen.getByText("Pick a date"));

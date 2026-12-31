@@ -183,6 +183,7 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
         {/* Settings — navigated through the Stack */}
         <DrawerItem
           label={t("settings")}
+          testID="drawer-settings"
           labelStyle={{ color: Colors.textMain }}
           onPress={() => {
             navigation.closeDrawer();

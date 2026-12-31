@@ -453,6 +453,7 @@ export default function AlertSettingsScreen() {
           style={styles.row}
           onPress={addWindow}
           activeOpacity={0.6}
+          testID="alert-add-window"
         >
           <Ionicons
             name="add-circle-outline"

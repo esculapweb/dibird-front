@@ -124,7 +124,8 @@ tags:
     timeout: 10000
 - tapOn:
     id: "burger-menu-button"
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       text: ".*Blocked users.*"

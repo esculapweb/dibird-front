@@ -1,9 +1,10 @@
-import { useLayoutEffect, useCallback, useMemo, useEffect } from "react";
+import { useLayoutEffect, useCallback, useMemo, useEffect, useRef } from "react";
 import { ObserveInteractiveMarker } from "expo-observe";
 import { View, Text, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
+import BottomSheet from "@gorhom/bottom-sheet";
 import Toast from "react-native-toast-message";
 
 import { useTheme, ThemeColors } from "../store/theme-context";
@@ -145,6 +146,14 @@ const PlaceDetailScreen = () => {
       },
     );
   }, [place, updateMutation.mutate]);
+
+  const sheetRef = useRef<BottomSheet>(null);
+  // The reminder is the last thing in the sheet: at the resting height the iOS
+  // date wheel unfolds under the edge of the screen, and the tap looks lost.
+  // Left raised afterwards — the save button comes up below the wheel's place.
+  const handleReminderDateOpen = useCallback(() => {
+    sheetRef.current?.expand();
+  }, []);
 
   // The OS dialog is asked for here, at the moment the user wants the
   // reminder — the same rule as requestPushPermission's other callers. A
@@ -339,6 +348,7 @@ const PlaceDetailScreen = () => {
   // No pull-to-refresh here: a downward drag folds the sheet.
   return (
     <MapSheetLayout
+      sheetRef={sheetRef}
       testID="place-detail-sheet"
       fitContent
       mapProps={{ currentCoords: [lng, lat], showCoords: true }}
@@ -408,6 +418,7 @@ const PlaceDetailScreen = () => {
           reminderAt={place.visit_reminder_at}
           onSave={handleSaveReminder}
           disabled={updateMutation.isPending}
+          onDateOpen={handleReminderDateOpen}
         />
       )}
 

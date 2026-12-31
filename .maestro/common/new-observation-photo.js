@@ -26,6 +26,12 @@
 //             taken_at is from 2019 and that does not count
 //             (rating_status "date_mismatch"), and one whose taken_at is
 //             within a few days of now and that counts ("counted");
+//   five    — for online-observation-photo-limit.yaml: throws unless there is
+//             exactly one new observation, dated 2019-06-15 as its first photo
+//             is, with five stored photos, and that first photo counts.
+//             Remembers their ids in output.photoFlowIds;
+//   removed — throws unless the same observation has lost exactly the first of
+//             those photos;
 //   cleanup — deletes the new observations; a no-op when `read` never ran, so
 //             a cleanup from onFlowComplete cannot touch older records.
 //
@@ -158,6 +164,26 @@ function photoCollection(headers) {
     }
     if (recent.rating_status !== "counted") {
       throw new Error("recent photo: expected counted, got " + recent.rating_status);
+    }
+  } else if (ACTION === "five") {
+    if (fresh.length !== 1) {
+      throw new Error("expected 1 new observation, found " + fresh.length);
+    }
+    var five = fresh[0].photos || [];
+    if (five.length !== 5) {
+      throw new Error("expected 5 stored photos, found " + JSON.stringify(five));
+    }
+    if (fresh[0].date_time.indexOf("2019-06-15") !== 0) {
+      throw new Error("the observation is dated " + fresh[0].date_time);
+    }
+    if (five[0].rating_status !== "counted") {
+      throw new Error("the first photo is " + five[0].rating_status + ", not counted");
+    }
+    output.photoFlowIds = five.map(function (p) { return p.id; }).join();
+  } else if (ACTION === "removed") {
+    var left = ((fresh[0] || {}).photos || []).map(function (p) { return p.id; }).join();
+    if (left !== output.photoFlowIds.split(",").slice(1).join()) {
+      throw new Error("photos were " + output.photoFlowIds + ", now " + left);
     }
   } else if (ACTION === "cleanup") {
     fresh.forEach(function (row) {

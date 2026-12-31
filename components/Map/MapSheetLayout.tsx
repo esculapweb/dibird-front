@@ -65,23 +65,25 @@ const MapSheetLayout = ({
     fitContent && containerHeight > 0 && contentHeight > 0
       ? contentHeight + SHEET_HANDLE_HEIGHT
       : null;
-  // Content shorter than the resting share rests at its own height, and then
-  // there is nothing left to raise the sheet for.
+  // Content shorter than the resting share rests at its own height.
   const restHeight =
     fittedHeight != null ? Math.min(fullRestHeight, fittedHeight) : fullRestHeight;
-  const topHeight =
-    fittedHeight != null ? Math.min(fullTopHeight, fittedHeight) : fullTopHeight;
-  const hasTop = topHeight > restHeight + 1;
+  // The top point stays even with nothing to raise the sheet for, a pixel above
+  // the resting one. A sheet holds on to the index of its point, so one raised
+  // just before its content grows follows the growth; without the point it would
+  // stay at rest, with the new part under the edge (13" iPad, Notion #574).
+  const topHeight = Math.max(
+    fittedHeight != null ? Math.min(fullTopHeight, fittedHeight) : fullTopHeight,
+    restHeight + 1,
+  );
 
   const snapPoints = useMemo(() => {
     // Before the screen is measured: the same points, as shares.
     if (containerHeight === 0) {
       return [peekHeight, `${SHEET_REST_SHARE * 100}%`, `${SHEET_TOP_SHARE * 100}%`];
     }
-    return hasTop
-      ? [peekHeight, restHeight, topHeight]
-      : [peekHeight, restHeight];
-  }, [containerHeight, peekHeight, restHeight, topHeight, hasTop]);
+    return [peekHeight, restHeight, topHeight];
+  }, [containerHeight, peekHeight, restHeight, topHeight]);
 
   // Capped at the resting height: a fully raised sheet is for reading or
   // typing, and centring the pin in the sliver left above it would only throw

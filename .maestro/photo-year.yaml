@@ -81,6 +81,13 @@ onFlowComplete:
     visible:
       id: "photo-collection-header"
     timeout: 15000
+# Refreshed for the same reason as the card: photo-viewer-cover.yaml runs right
+# before this one on Android and leaves its own collection in the cache, of
+# photos already deleted (Android batch, 2026-12-31).
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "photo-collection-header"
 - assertVisible:
     id: "photo-collection-tile-${output.photoYearSpecies}"
 # Regex, not the bare text: on iOS the tile Pressable is one accessibility
@@ -174,7 +181,8 @@ onFlowComplete:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       id: "rating-push-switch"
@@ -204,7 +212,8 @@ onFlowComplete:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       id: "rating-push-switch"

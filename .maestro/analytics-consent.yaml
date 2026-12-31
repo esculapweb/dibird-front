@@ -56,7 +56,8 @@ tags:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       id: "analytics-switch"

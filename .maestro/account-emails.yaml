@@ -41,7 +41,8 @@ tags:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 # scrollUntilVisible, not a bare wait: `tapOn` does not scroll, and an
 # off-screen row is reported as "element not found". The Account section is
 # the first on the screen, so this is normally a no-op.

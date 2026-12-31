@@ -82,14 +82,14 @@ onFlowComplete:
 
 # ---- into settings ----
 # Through the drawer rather than the `dibird://my/settings` deep link: that is
-# the only path to the screen a real person has. The selector is a regex
-# because iOS merges the icon and the label into one accessibility element
-# (see online-create-observation.yaml); "Settings" matches nothing else in the
-# drawer.
+# the only path to the screen a real person has. By id, not by the text: on
+# Android "Settings" is also found on the alerts card of MainScreen, which lies
+# under the drawer, and the tap at its place hits whatever is above it there.
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 # scrollUntilVisible, not a bare wait: the Debug section sits near the bottom
 # of settings and no longer fits on the iPhone 18 Pro / iOS 27.2 simulator
 # (2026-12-16) — a bare wait reported it as missing. The later "landed back on

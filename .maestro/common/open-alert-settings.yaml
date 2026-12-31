@@ -1,0 +1,19 @@
+# MainScreen → drawer → Settings → Alert settings.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn:
+    id: "drawer-settings"
+- scrollUntilVisible:
+    element: ".*Alert settings.*"
+    direction: DOWN
+    timeout: 10000
+- tapOn: ".*Alert settings.*"
+- extendedWaitUntil:
+    visible:
+      id: "alert-enabled-switch"
+    timeout: 10000

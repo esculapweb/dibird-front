@@ -35,6 +35,7 @@ export function TimeWindowRow({
         style={styles.header}
         onPress={() => setExpanded((x) => !x)}
         activeOpacity={0.6}
+        testID={`time-window-${index}`}
         {...nestedActions([
           {
             name: "remove",
@@ -57,6 +58,7 @@ export function TimeWindowRow({
             onPress={onRemove}
             hitSlop={12}
             {...nestedButton(t("remove_time_window"))}
+            testID={`time-window-remove-${index}`}
           >
             <Ionicons name="close-circle-outline" size={20} color={colors.error600} />
           </TouchableOpacity>

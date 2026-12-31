@@ -118,7 +118,8 @@ onFlowComplete:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element: ".*Delete account.*"
     direction: DOWN

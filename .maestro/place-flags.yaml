@@ -1,0 +1,187 @@
+# A place's favourite and "want to visit" flags, from its menu and by swiping its
+# card, and the visit reminder. online-create-place.yaml sets "want to visit" in
+# the form only; online-swipe-delete-place.yaml covers the swipe itself, here it
+# is the other side of the row.
+#
+# The rule worth a device: leaving the "want to visit" list takes the reminder
+# with it. Checked on the server, common/place-flags-state.js says why.
+#
+# The reminder is set through the date and time pickers on Android only. On iOS
+# they are wheels a flow can't turn, so there the flow checks that a moment in
+# the past is refused, and the reminder comes from the outside. The notification
+# itself is a manual check (RELEASE_CHECKLIST.md §5).
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/place-flags-state.js
+      env:
+        ACTION: "cleanup"
+---
+- runScript:
+    file: common/place-flags-state.js
+    env:
+      ACTION: "seed"
+
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+# ---- from the menu of the place ----
+# A record link puts the list underneath, and the list is where the second half
+# of the flow is.
+- openLink: dibird://my/place/${output.flagsPlaceId}/
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 15000
+- tapOn:
+    id: "overflow-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-favourite-button"
+    timeout: 6000
+- tapOn:
+    id: "place-favourite-button"
+- runFlow:
+    file: common/expect-place-flags.yaml
+    env:
+      FAVOURITE: "true"
+      WANT: "false"
+      REMINDER: "false"
+- tapOn:
+    id: "overflow-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-want-to-visit-button"
+    timeout: 6000
+# The row next to it says what it will do now.
+- assertVisible: ".*Remove from favourites.*"
+- tapOn:
+    id: "place-want-to-visit-button"
+- runFlow:
+    file: common/expect-place-flags.yaml
+    env:
+      FAVOURITE: "true"
+      WANT: "true"
+      REMINDER: "false"
+
+# ---- the reminder ----
+# visibilityPercentage: see online-create-place.yaml.
+- scrollUntilVisible:
+    element:
+      id: "place-reminder-block"
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 50
+# The sheet is half-open here, and nothing below pulls it up: a tap on the date
+# has to raise it, or the iOS wheel and the button to save end up under the edge
+# of the screen (Notion #574).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "place-reminder-date-input"
+      # The 15th of the next month: always ahead, always on its page.
+      - extendedWaitUntil:
+          visible: "Next month"
+          timeout: 6000
+      - tapOn: "Next month"
+      - tapOn: "15"
+      - tapOn: "OK"
+      - tapOn:
+          id: "place-reminder-time-chip"
+      - extendedWaitUntil:
+          visible: "Cancel"
+          timeout: 6000
+      - tapOn: "9"
+      - tapOn: "30"
+      - tapOn: "OK"
+      - extendedWaitUntil:
+          visible: ".*Set reminder.*"
+          timeout: 6000
+      - tapOn: ".*Set reminder.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # "Done" on an untouched wheel takes today, "Now" the current minute.
+      - tapOn:
+          id: "place-reminder-date-input"
+      - extendedWaitUntil:
+          visible: "Done"
+          timeout: 6000
+      # The line under the wheel: with it on the screen, so is all of the wheel.
+      - extendedWaitUntil:
+          visible: ".*Created at: .*"
+          timeout: 6000
+      - tapOn: "Done"
+      - tapOn:
+          id: "place-reminder-time-chip"
+      - extendedWaitUntil:
+          visible:
+            id: "time-sheet-now"
+          timeout: 6000
+      - tapOn:
+          id: "time-sheet-now"
+      - tapOn:
+          id: "time-sheet-done"
+      - extendedWaitUntil:
+          visible: ".*Pick a moment in the future.*"
+          timeout: 6000
+      - assertNotVisible: ".*Set reminder.*"
+      - runScript:
+          file: common/place-flags-state.js
+          env:
+            ACTION: "remind"
+- runFlow:
+    file: common/expect-place-flags.yaml
+    env:
+      FAVOURITE: "true"
+      WANT: "true"
+      REMINDER: "true"
+
+# ---- from the list, by a swipe ----
+- runFlow: common/back.yaml
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
+- extendedWaitUntil:
+    visible: ".*${output.flagsPlaceName}.*"
+    timeout: 10000
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: ${output.flagsPlaceName}
+      DIRECTION: RIGHT
+      BUTTON: "place-swipe-want-to-visit-.*"
+- tapOn:
+    id: "place-swipe-want-to-visit-.*"
+- runFlow:
+    file: common/expect-place-flags.yaml
+    env:
+      FAVOURITE: "true"
+      WANT: "false"
+      REMINDER: "false"
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: ${output.flagsPlaceName}
+      DIRECTION: RIGHT
+      BUTTON: "place-swipe-favourite-.*"
+- tapOn:
+    id: "place-swipe-favourite-.*"
+- runFlow:
+    file: common/expect-place-flags.yaml
+    env:
+      FAVOURITE: "false"
+      WANT: "false"
+      REMINDER: "false"
