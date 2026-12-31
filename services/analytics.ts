@@ -216,6 +216,8 @@ type EventParams = {
   achievement_earned: { chain: string; level: number };
   /** The nearest-goal card on the main screen. */
   next_goal_tapped: { chain: string };
+  /** The goal picked for that card: a chain, "auto" or "none". */
+  main_goal_chosen: { goal: string };
   /** Permission to show one's photos on species pages. */
   catalog_photos_answered: { answer: "yes" | "no"; source: CatalogPhotosSource };
   /** `kind` — by observations or by photos (two photographers). */

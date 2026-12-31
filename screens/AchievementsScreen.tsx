@@ -14,13 +14,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Layout from "../components/ui/Layout";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
-import AchievementBadge from "../components/Achievements/AchievementBadge";
+import AchievedCard from "../components/Achievements/AchievedCard";
 import GoalProgress from "../components/Achievements/GoalProgress";
+import MainGoalPicker from "../components/Achievements/MainGoalPicker";
 import { useAchievements, useTakeNewAchievements } from "../hooks/useAchievements";
 import { useMainGoal } from "../hooks/useMainGoal";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { track } from "../services/analytics";
-import { formatDateLong } from "../util/helpers";
+import { groupAchievements } from "../util/achievementGroups";
 import { AppStackRouteProp } from "../types";
 
 // How much of the list stays visible above the row the push points at.
@@ -98,7 +99,7 @@ const AchievementsScreen = () => {
       />
     );
 
-  const achieved = data?.achieved ?? [];
+  const groups = groupAchievements(data?.achieved ?? []);
   // The goal of the main screen's card on top, the rest in the server's order.
   // It is not among the rest when it is the one of a country.
   const others = (data?.goals ?? []).filter((goal) => goal !== first);
@@ -124,6 +125,8 @@ const AchievementsScreen = () => {
           />
         }
       >
+        {data && <MainGoalPicker data={data} />}
+
         {goals.length > 0 && (
           <Text style={styles.section} accessibilityRole="header">
             {t("achievements_in_progress")}
@@ -141,32 +144,34 @@ const AchievementsScreen = () => {
         <Text style={styles.section} accessibilityRole="header">
           {t("achievements_achieved")}
         </Text>
-        {achieved.length === 0 && (
+        {groups.length === 0 && (
           <Text style={styles.empty}>{t("achievements_empty")}</Text>
         )}
         {/* Direct children of the scroll view, so that onLayout's `y` is the
             offset to scroll to. */}
-        {achieved.map((item) => (
-          <View
-            key={item.code}
-            style={[
-              styles.card,
-              (item.code === highlightId || newCodes.includes(item.code)) &&
-                styles.highlighted,
-            ]}
-            testID={`achievement-${item.code}`}
-            onLayout={(event) => {
-              rowOffsets.current[item.code] = event.nativeEvent.layout.y;
-              if (item.code === highlightId) scrollToHighlighted();
-            }}
-          >
-            <AchievementBadge chain={item.chain} level={item.level} earned />
-            <View style={styles.text}>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.date}>{formatDateLong(item.achieved_at)}</Text>
+        {groups.map((group) => {
+          const codes = group.levels.map((item) => item.code);
+          const isPointedAt = !!highlightId && codes.includes(highlightId);
+          return (
+            <View
+              key={group.key}
+              style={[
+                styles.achieved,
+                (isPointedAt || codes.some((code) => newCodes.includes(code))) &&
+                  styles.highlighted,
+              ]}
+              testID={`achievement-${codes[0]}`}
+              onLayout={(event) => {
+                for (const code of codes) {
+                  rowOffsets.current[code] = event.nativeEvent.layout.y;
+                }
+                if (isPointedAt) scrollToHighlighted();
+              }}
+            >
+              <AchievedCard group={group} highlightId={highlightId} />
             </View>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </Layout>
   );
@@ -189,18 +194,21 @@ const stylesFn = (Colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
+      padding: 16,
+      marginBottom: 6,
+      borderRadius: 14,
+      backgroundColor: Colors.primary100,
+    },
+    achieved: {
       padding: 14,
       marginBottom: 6,
       borderRadius: 14,
-      // Always there, so that a highlighted row does not shift its content.
+      // Always there, so that a highlighted card does not shift its content.
       borderWidth: 2,
       borderColor: Colors.primary100,
       backgroundColor: Colors.primary100,
     },
     highlighted: { borderColor: Colors.main100 },
-    text: { flex: 1 },
-    title: { fontSize: 15, fontWeight: "600", color: Colors.textMain },
-    date: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
     empty: {
       fontSize: 14,
       color: Colors.textSecondary,

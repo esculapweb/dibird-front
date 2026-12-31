@@ -1,5 +1,5 @@
 import { AchievementsResponse, DateFilter } from "../../types";
-import { mainGoal } from "../mainGoal";
+import { mainGoal, mainGoalChoice } from "../mainGoal";
 
 const goal = (code: string) => ({
   code,
@@ -66,4 +66,35 @@ it("a country without the current year does not change the goal", () => {
 it("an answer cached last year has no goal for this one", () => {
   jest.setSystemTime(new Date(2027, 0, 1));
   expect(mainGoal(data, { type: "this_year" }, 7)?.code).toBe("species:50");
+});
+
+describe("chosen by the user", () => {
+  const chosen = (main_goal: string): AchievementsResponse => ({
+    ...data,
+    goals: [...data.goals, goal("families:25")],
+    main_goal,
+  });
+
+  it.each<[string, DateFilter | undefined, number | null]>([
+    ["all time", null, null],
+    ["this year", { type: "this_year" }, null],
+    ["this year in a country", { type: "this_year" }, 7],
+  ])("wins over the filters: %s", (_name, date, territory) => {
+    expect(mainGoal(chosen("families"), date, territory)?.code).toBe("families:25");
+  });
+
+  it("none", () => {
+    expect(mainGoal(chosen("none"), { type: "this_year" }, 7)).toBeUndefined();
+    expect(mainGoalChoice(chosen("none"))).toBe("none");
+  });
+
+  it("a chain with every level earned gives way to the common rule", () => {
+    expect(mainGoalChoice(chosen("weeks"))).toBe("auto");
+    expect(mainGoal(chosen("weeks"), null, null)?.code).toBe("species:50");
+  });
+
+  it("is automatic in an answer cached before there was a choice", () => {
+    expect(mainGoalChoice(data)).toBe("auto");
+    expect(mainGoalChoice(undefined)).toBe("auto");
+  });
 });

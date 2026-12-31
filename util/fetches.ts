@@ -2345,6 +2345,10 @@ export const markAchievementsSeen = async (codes: string[]): Promise<void> => {
   await api.post("/myapi/achievements/seen/", { codes });
 };
 
+export const setMainGoal = async (mainGoal: string): Promise<void> => {
+  await api.post("/myapi/achievements/main-goal/", { main_goal: mainGoal });
+};
+
 // `kind: "photos"` compares two photographers (PHOTO_YEAR_PLAN.md): the same
 // endpoints, narrowed on the server to species with a counted photo.
 export const fetchRatingCompareHeader = (

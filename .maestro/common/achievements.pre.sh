@@ -17,6 +17,8 @@ from myapi.models import ProfileAchievement
 
 ProfileAchievement.objects.filter(profile=second).delete()
 second.achievements_started_at = None
+# The flow changes it, and a run that failed halfway leaves it changed.
+second.main_goal = "auto"
 second.save()
 
 # Species only: Taxon holds subspecies too, see photo-year.pre.sh.

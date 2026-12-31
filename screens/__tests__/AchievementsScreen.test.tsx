@@ -43,10 +43,21 @@ jest.mock("../../store/language-context", () => ({
   useLanguage: () => ({ language: "en" }),
 }));
 jest.mock("../../util/fetches", () => ({ fetchMyCountries: jest.fn() }));
-jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+jest.mock("@expo/vector-icons", () => ({
+  Ionicons: () => null,
+  MaterialCommunityIcons: () => null,
+}));
+jest.mock("../../services/bottomSheet", () => ({
+  BottomSheet: { showContent: jest.fn() },
+}));
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { ScrollView } = require("react-native");
+  return { BottomSheetScrollView: ScrollView };
+});
 jest.mock("../../hooks/useAchievements", () => ({
   useAchievements: () => mockQuery,
   useTakeNewAchievements: () => mockTakeNew,
+  useSetMainGoal: () => ({ mutate: mockSetMainGoal }),
 }));
 jest.mock("../../services/analytics", () => ({ track: jest.fn() }));
 
@@ -54,11 +65,13 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ScrollView } from "react-native";
 
 import { track } from "../../services/analytics";
+import { BottomSheet } from "../../services/bottomSheet";
 import { mockColors } from "../mockTheme";
 import { DateFilter } from "../../types";
 import AchievementsScreen from "../AchievementsScreen";
 
 const mockTakeNew = jest.fn();
+const mockSetMainGoal = jest.fn();
 const refetch = jest.fn(async () => {});
 let mockParams: { highlightId?: string } | undefined;
 let mockQuery: Record<string, unknown>;
@@ -106,7 +119,7 @@ it("puts the nearest goal first and lists what is earned with its date", async (
     screen.getAllByTestId(/^goal-(species|weeks)$/).map((row) => row.props.testID),
   ).toEqual(["goal-weeks", "goal-species"]);
   expect(screen.getByText("title species:10")).toBeTruthy();
-  expect(screen.getAllByText(/2019/)).toHaveLength(2);
+  expect(screen.getAllByText(/2019/)).toHaveLength(1);
   expect(track).toHaveBeenCalledWith("achievements_viewed");
 });
 
@@ -157,7 +170,8 @@ it("nothing earned yet", async () => {
 });
 
 it("scrolls to the achievement of the notification, once", async () => {
-  mockParams = { highlightId: "species:1" };
+  mockParams = { highlightId: "weeks:4" };
+  mockQuery.data = { ...data, achieved: [...data.achieved, earned("weeks:4")] };
   const scrollTo = jest.fn();
   // The instance behind the ref comes from RN's own jest mock.
   const spy = jest
@@ -165,7 +179,7 @@ it("scrolls to the achievement of the notification, once", async () => {
     .mockImplementation(scrollTo);
   await render(<AchievementsScreen />);
 
-  const row = screen.getByTestId("achievement-species:1");
+  const row = screen.getByTestId("achievement-weeks:4");
   expect(row).toHaveStyle(HIGHLIGHTED);
   expect(screen.getByTestId("achievement-species:10")).not.toHaveStyle(HIGHLIGHTED);
 
@@ -175,6 +189,62 @@ it("scrolls to the achievement of the notification, once", async () => {
   expect(scrollTo).toHaveBeenCalledTimes(1);
   expect(scrollTo).toHaveBeenCalledWith({ y: 440 });
   spy.mockRestore();
+});
+
+it("one card per chain: a tap opens the levels before the last one", async () => {
+  await render(<AchievementsScreen />);
+  expect(screen.queryByText("title species:1")).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("achievement-toggle-species"));
+  expect(screen.getByText("title species:1")).toBeTruthy();
+  expect(screen.getAllByText(/2019/)).toHaveLength(2);
+
+  await fireEvent.press(screen.getByTestId("achievement-toggle-species"));
+  expect(screen.queryByText("title species:1")).toBeNull();
+});
+
+it("nothing to open where a single level is earned", async () => {
+  mockQuery.data = { ...data, achieved: [earned("species:10")] };
+  await render(<AchievementsScreen />);
+  expect(screen.queryByTestId("achievement-toggle-species")).toBeNull();
+});
+
+it("a notification about a level inside opens its card", async () => {
+  mockParams = { highlightId: "species:1" };
+  await render(<AchievementsScreen />);
+  expect(screen.getByTestId("achievement-species:10")).toHaveStyle(HIGHLIGHTED);
+  expect(screen.getByTestId("achievement-level-species:1")).toBeTruthy();
+});
+
+it("chooses the goal for the main screen", async () => {
+  await render(<AchievementsScreen />);
+  expect(screen.getByText("main_goal_auto")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("main-goal-picker"));
+
+  const { renderContent } = (BottomSheet.showContent as jest.Mock).mock.calls[0][0];
+  const dismiss = jest.fn();
+  await render(renderContent(dismiss));
+  expect(screen.getByTestId("main-goal-option-0-checked")).toBeTruthy();
+
+  // What is chosen already is not sent again.
+  await fireEvent.press(screen.getByTestId("main-goal-option-0"));
+  expect(mockSetMainGoal).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("300 species"));
+  expect(mockSetMainGoal).toHaveBeenLastCalledWith("species");
+  await fireEvent.press(screen.getByText("main_goal_none"));
+  expect(mockSetMainGoal).toHaveBeenLastCalledWith("none");
+  expect(dismiss).toHaveBeenCalledTimes(3);
+});
+
+it("puts the chosen goal first", async () => {
+  mockQuery.data = { ...data, main_goal: "species" };
+  await render(<AchievementsScreen />);
+
+  expect(
+    screen.getAllByTestId(/^goal-(species|weeks)$/).map((row) => row.props.testID),
+  ).toEqual(["goal-species", "goal-weeks"]);
+  // The row of the choice, and the goal itself.
+  expect(screen.getAllByText("300 species")).toHaveLength(2);
 });
 
 it("keeps the new ones marked after the server has been told", async () => {

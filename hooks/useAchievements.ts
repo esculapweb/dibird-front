@@ -4,10 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "../store/language-context";
 import { useProfile } from "../store/profile-context";
 import { StaleTime } from "../constants/staleTime";
-import { fetchAchievements, markAchievementsSeen } from "../util/fetches";
+import { useMutationWithTranslation } from "./useMutationWithTranslation";
+import {
+  fetchAchievements,
+  markAchievementsSeen,
+  setMainGoal,
+} from "../util/fetches";
 import { track } from "../services/analytics";
 import { logError } from "../services/errors";
-import { Achievement } from "../types";
+import { Achievement, AchievementsResponse } from "../types";
 
 interface Options {
   subscribed?: boolean;
@@ -24,6 +29,39 @@ export const useAchievements = (options: Options = {}) => {
     queryFn: fetchAchievements,
     staleTime: StaleTime.ONE_HOUR,
     ...options,
+  });
+};
+
+/**
+ * Saves the user's choice of the goal for the main screen. Shown at once and
+ * taken back if the server has not got it, offline included: the choice lives in
+ * the profile, there is no queue for it.
+ */
+export const useSetMainGoal = () => {
+  const queryClient = useQueryClient();
+  const queryKey = ["Achievements"];
+
+  return useMutationWithTranslation({
+    mutationFn: setMainGoal,
+    onMutate: async (mainGoal: string) => {
+      // An answer already on its way would bring the old choice back.
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueriesData<AchievementsResponse>({
+        queryKey,
+      });
+      queryClient.setQueriesData<AchievementsResponse>({ queryKey }, (data) =>
+        data ? { ...data, main_goal: mainGoal } : data,
+      );
+      return { previous };
+    },
+    onSuccess: (_data, mainGoal) => track("main_goal_chosen", { goal: mainGoal }),
+    onError: (_error, _mainGoal, context) => {
+      context?.previous.forEach(([key, data]) =>
+        queryClient.setQueryData(key, data),
+      );
+    },
+    // Refetched rather than left patched: the offline copy in SQLite needs it.
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 };
 

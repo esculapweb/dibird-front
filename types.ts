@@ -1289,6 +1289,9 @@ export interface AchievementsResponse {
   // The code of the goal with the least left to do; null without observations.
   // What the app shows first also depends on the filter: util/mainGoal.ts.
   nearest: string | null;
+  // The user's own choice for the main screen: the key of a chain, "auto" or
+  // "none" (util/mainGoal.ts). Missing in an answer cached before there was one.
+  main_goal?: string;
   // Latest first.
   achieved: Achievement[];
 }

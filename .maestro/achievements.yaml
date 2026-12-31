@@ -59,9 +59,40 @@ onFlowComplete:
     direction: DOWN
     timeout: 10000
 
+# ---- another goal for Main (Notion #575) ----
+- scrollUntilVisible:
+    element:
+      id: "main-goal-picker"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "main-goal-picker"
+- waitForAnimationToEnd
+# Tapped by the text: the order of the options is the order of the goals.
+- tapOn: "10 species in photos"
+- waitForAnimationToEnd
 - runFlow: common/back.yaml
 - extendedWaitUntil:
     visible:
+      id: "next-goal-card"
+    timeout: 10000
+- assertVisible: ".*10 species in photos.*"
+
+# ---- and none at all: no card, the drawer still leads to the screen ----
+- tapOn:
+    id: "next-goal-card"
+- extendedWaitUntil:
+    visible:
+      id: "main-goal-picker"
+    timeout: 15000
+- tapOn:
+    id: "main-goal-picker"
+- waitForAnimationToEnd
+- tapOn: "Don't show"
+- waitForAnimationToEnd
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    notVisible:
       id: "next-goal-card"
     timeout: 10000
 

@@ -16,7 +16,12 @@ import {
 import { useMainGoal } from "../../hooks/useMainGoal";
 import { track } from "../../services/analytics";
 import { isE2eProfile } from "../../util/e2eAccounts";
-import { goalShare, isCountryGoal } from "../../util/mainGoal";
+import {
+  goalShare,
+  isCountryGoal,
+  MAIN_GOAL_NONE,
+  mainGoalChoice,
+} from "../../util/mainGoal";
 import { whileFocused } from "../../util/whileFocused";
 import { AppStackNavigationProp } from "../../types";
 
@@ -81,6 +86,9 @@ const NextGoalCard = ({ isFocused }: { isFocused: boolean }) => {
       : t("all_countries");
   const earned = data?.achieved?.length ?? 0;
 
+  // Switched off by the user (MainGoalPicker). The toast above stays, and so
+  // does the way to the screen, in the drawer.
+  if (mainGoalChoice(data) === MAIN_GOAL_NONE) return null;
   // Nothing started yet: WelcomeCard is there for that.
   if (!goal && earned === 0) return null;
 

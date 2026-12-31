@@ -168,6 +168,41 @@ it("stays as the way to the screen when there is no goal to offer", async () => 
   expect(screen.getByText("achievements")).toBeTruthy();
 });
 
+it("shows the chosen goal under any filter", async () => {
+  mockTerritory = 7;
+  mockDate = { type: "this_year" };
+  const families = {
+    ...goal,
+    code: "families:25",
+    chain: "families",
+    title: "25 bird families",
+  };
+  answer({
+    goals: [goal, families],
+    nearest: "species:100",
+    main_goal: "families",
+    achieved: [],
+  });
+  await render(<NextGoalCard isFocused />);
+
+  expect(screen.getByText("25 bird families")).toBeTruthy();
+  expect(screen.getByText("next_goal · all_countries")).toBeTruthy();
+});
+
+it("switched off: no card, but a new achievement is still announced", async () => {
+  mockTakeNew.mockReturnValue([earned("species:50", "50 species")]);
+  answer({
+    goals: [goal],
+    nearest: "species:100",
+    main_goal: "none",
+    achieved: [earned("species:50", "50 species")],
+  });
+  await render(<NextGoalCard isFocused />);
+
+  expect(screen.queryByTestId("next-goal-card")).toBeNull();
+  expect(Toast.show).toHaveBeenCalledTimes(1);
+});
+
 it("announces a new achievement; a tap opens it", async () => {
   mockTakeNew.mockReturnValue([earned("species:50", "50 species")]);
   await render(<NextGoalCard isFocused />);

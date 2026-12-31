@@ -8,9 +8,31 @@ export const goalShare = ({ value, level }: AchievementGoal): number =>
 export const isCountryGoal = (goal: AchievementGoal): boolean =>
   goal.chain === "country_year_species";
 
+// The values of `main_goal` that are not a chain, same as on the server.
+export const MAIN_GOAL_AUTO = "auto";
+export const MAIN_GOAL_NONE = "none";
+
+/**
+ * What the user has chosen for the main screen, as far as it can be followed:
+ * a chain with no goal left (every level is earned) counts as "auto" until it
+ * has one again — the chain of the year does on January 1.
+ */
+export const mainGoalChoice = (
+  data: AchievementsResponse | undefined,
+): string => {
+  const choice = data?.main_goal ?? MAIN_GOAL_AUTO;
+  if (choice === MAIN_GOAL_NONE) return choice;
+  return data?.goals?.some((goal) => goal.chain === choice)
+    ? choice
+    : MAIN_GOAL_AUTO;
+};
+
 /**
  * The goal of the card on the main screen, and the first one on the
  * achievements screen (docs/ACHIEVEMENTS_PLAN.md).
+ *
+ * The chain chosen by the user comes first, whatever the filters are. The rest
+ * is about "auto".
  *
  * With the period filter on the current year it is the goal of that year, in the
  * country of the filter if there is one: the numbers around the card are of the
@@ -26,6 +48,11 @@ export const mainGoal = (
   date: DateFilter | undefined,
   territory: number | null | undefined,
 ): AchievementGoal | undefined => {
+  const choice = mainGoalChoice(data);
+  if (choice === MAIN_GOAL_NONE) return undefined;
+  if (choice !== MAIN_GOAL_AUTO)
+    return data?.goals.find((goal) => goal.chain === choice);
+
   // Null means no observations yet, and then the year is not offered either.
   if (!data?.nearest) return undefined;
 

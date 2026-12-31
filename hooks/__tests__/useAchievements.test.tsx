@@ -10,6 +10,10 @@ jest.mock("../../store/profile-context", () => ({
 jest.mock("../../util/fetches", () => ({
   fetchAchievements: jest.fn(),
   markAchievementsSeen: jest.fn(),
+  setMainGoal: jest.fn(),
+}));
+jest.mock("../useApiError", () => ({
+  useApiError: () => ({ showErrorToast: mockShowErrorToast }),
 }));
 jest.mock("../../services/analytics", () => ({ track: jest.fn() }));
 jest.mock("../../services/errors", () => ({ logError: jest.fn() }));
@@ -20,14 +24,20 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { track } from "../../services/analytics";
 import { logError } from "../../services/errors";
-import { fetchAchievements, markAchievementsSeen } from "../../util/fetches";
+import {
+  fetchAchievements,
+  markAchievementsSeen,
+  setMainGoal,
+} from "../../util/fetches";
 import { Achievement } from "../../types";
 import {
   resetAnnouncedAchievements,
   useAchievements,
+  useSetMainGoal,
   useTakeNewAchievements,
 } from "../useAchievements";
 
+const mockShowErrorToast = jest.fn();
 let mockLanguage = "en";
 let mockProfile: { user: number } | null = { user: 1 };
 let queryClient: QueryClient;
@@ -51,7 +61,11 @@ beforeEach(() => {
   mockLanguage = "en";
   mockProfile = { user: 1 };
   queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      // Or a finished mutation's timer keeps jest from exiting.
+      mutations: { gcTime: Infinity },
+    },
   });
   (markAchievementsSeen as jest.Mock).mockResolvedValue(undefined);
   (fetchAchievements as jest.Mock).mockResolvedValue({
@@ -127,4 +141,51 @@ it("waits for the profile", async () => {
   expect(result.current([level("species:10")])).toEqual([]);
   expect(result.current(undefined)).toEqual([]);
   expect(markAchievementsSeen).not.toHaveBeenCalled();
+});
+
+describe("the goal for the main screen", () => {
+  const cached = (main_goal: string) => ({
+    goals: [],
+    nearest: null,
+    main_goal,
+    achieved: [],
+  });
+  const choiceIn = (language: string) =>
+    queryClient.getQueryData<{ main_goal: string }>(["Achievements", language])
+      ?.main_goal;
+
+  beforeEach(() => {
+    queryClient.setQueryData(["Achievements", "en"], cached("auto"));
+    queryClient.setQueryData(["Achievements", "ru"], cached("auto"));
+  });
+
+  it("changes at once, in every language, and is asked again after", async () => {
+    let answer = () => {};
+    (setMainGoal as jest.Mock).mockReturnValue(
+      new Promise<void>((resolve) => (answer = resolve)),
+    );
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+    const { result } = await renderHook(() => useSetMainGoal(), { wrapper });
+
+    await act(async () => result.current.mutate("families"));
+    expect(choiceIn("en")).toBe("families");
+    expect(choiceIn("ru")).toBe("families");
+    expect((setMainGoal as jest.Mock).mock.calls[0][0]).toBe("families");
+    expect(invalidate).not.toHaveBeenCalled();
+
+    await act(async () => answer());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["Achievements"] });
+    expect(track).toHaveBeenCalledWith("main_goal_chosen", { goal: "families" });
+  });
+
+  it("is taken back with a toast when the server has not got it", async () => {
+    (setMainGoal as jest.Mock).mockRejectedValue(new Error("offline"));
+    const { result } = await renderHook(() => useSetMainGoal(), { wrapper });
+
+    await act(async () => result.current.mutate("none"));
+    await waitFor(() => expect(mockShowErrorToast).toHaveBeenCalledTimes(1));
+    expect(choiceIn("en")).toBe("auto");
+    expect(choiceIn("ru")).toBe("auto");
+    expect(track).not.toHaveBeenCalled();
+  });
 });
