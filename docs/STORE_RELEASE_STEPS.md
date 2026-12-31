@@ -310,9 +310,11 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
    - **Install Referrer** — значения передаются в Firebase как событие и
      покрываются App interactions, отдельного типа не нужно.
    - **С 27.01.0 (#536)** аналитика собирается только с согласия. После выхода
-     версии всем пользователям поменять на **optional**: App interactions,
-     Device or other IDs, Approximate location. Crash logs и Diagnostics
-     остаются required из-за Sentry. App Privacy у Apple не меняется: там
+     версии всем пользователям поменять на **optional** только App interactions.
+     Остальное остаётся required из-за Sentry, он работает без согласия: Crash
+     logs, Diagnostics, а также Device or other IDs (`user.id` — ID установки) и
+     Approximate location (`sendDefaultPii: true` → IP, по нему Sentry пишет
+     город). Проверено 31.12.2026 по событиям сборок 21 и 24. App Privacy у Apple не меняется: там
      отвечают, что собирается, а не всегда ли.
 2. **Content rating (IARC) — разово.** Переответить: пользователи
    обмениваются контентом и изображениями, есть взаимодействие между
@@ -436,179 +438,214 @@ marketing-версии из `app.config.js`.
 `notified profile=…` при успехе. Молчание следов в базе не оставляет, лог —
 единственный способ отличить «не завели» от «запрос не дошёл».
 
-## 4. Тексты для магазинов (релиз 26.12.0)
+## 4. Тексты для магазинов (релиз 27.01.0)
 
-Тексты описывают всё, что вошло с 1 августа, включая пришедшее через OTA
-(решение пользователя). В следующем релизе писать заново, а не копировать.
+Составлено 31.12.2026 для сборок iOS 25 и Android 23 (коммит `845976a`).
+**В App Store 26.12.0 не выходила**: `eas submit:status` 31.12.2026 показал там
+26.08.0 (22), на ревью ничего нет, 26.12.0 осталась в TestFlight. Поэтому тексты
+для Apple описывают всё с 26.08.0. Что сейчас в продакшене Google Play, EAS не
+показывает — смотреть в консоли; для Play в §4.2 два варианта. В следующем релизе
+писать заново, а не копировать.
+
+### 4.0. Что поменять в консолях для 27.01.0
+
+**App Store Connect**
+
+- Версия 27.01.0, сборка 25, What's New (§4.1, en и ru), Notes для ревью
+  (§4.3 целиком). Если в консоли заведена неотправленная 26.12.0 — исправить её
+  номер на 27.01.0.
+- Всё, что готовилось под 26.12.0, уходит с этой версией: название, подзаголовок,
+  ключевые слова, описание и promo text (`STORE_LISTINGS.md`), скриншоты (§5),
+  новые ответы App Privacy и Age Rating (§1).
+- **App Privacy — как заполнено 28.12**: типы данных и privacy manifest с тех пор
+  прежние. Анкета
+  спрашивает, что собирается, а не всегда ли. На вопрос об отслеживании
+  по-прежнему «нет»: вопрос о статистике на первом экране — не ATT.
+- Export compliance, IDFA — без изменений.
+- Событие «Фотогод 2027»: с этой версии работает ссылка
+  `https://dibird.com/users/photo/?year=2027` (§5).
+
+**Google Play**
+
+- Release notes — §4.2.
+- **Data safety — после выхода версии всем пользователям**, не во время
+  раскатки: только App interactions поменять с required на **optional**.
+  Device or other IDs, Approximate location, Crash logs и Diagnostics остаются
+  required из-за Sentry (§2 п.1).
+- Удаление аккаунта: ссылка в Data safety прежняя, текст страницы про 30 дней
+  уже на проде (проверено 31.12.2026).
+- Advertising ID — по-прежнему «да, Analytics». Content rating, App access,
+  Permissions — без изменений: в AAB 23 есть `AD_ID` и `RECORD_AUDIO`, нет
+  `READ_MEDIA_*` и камеры. Privacy manifest в сборке iOS 25 совпадает с §1 п.1.
+- Описание — та же строка про награды, необязательно.
 
 ### 4.1. Release notes, App Store (What's New)
 
-Лимит — 4000 символов на язык.
+Лимит — 4000 символов на язык. Всё с 26.08.0.
 
 **English**
 
 ```
-Photo Year — the birds you have photographed, counted.
+Achievements, Photo Year and dictation — the biggest DiBird update so far.
 
-• Photo Year 2027: a rating by the number of species you have photographed, your own photo collection, and a list of species you saw but have not photographed yet. We'll let you know if someone overtakes you.
-• Photos in your sightings — up to 5, from your gallery. Added them offline? They upload once you are back online. Public sightings show them in the community feed.
+• Achievements for species, countries, families, photographed species and weeks in a row, counted over your whole history. The home screen shows your next goal and how much is left.
+• Photo Year 2027: a rating by the number of species you have photographed, your own photo collection, and a list of species you saw but have not photographed yet. Share either with a link.
+• Photos in your sightings — up to 5, from your gallery, also offline. The app can take the sighting date from the photo.
+• Your photos in the species catalogue: if you allow it, your best shots from public sightings may appear on species pages under your name. It is off until you say yes.
 • Dictate species: in a diary, tap "Dictate" and say the birds and their numbers. Speech is recognised on your device and works without a connection.
-• Search species by Latin, English or Russian name, whatever language the app is in.
-• Your places on a map, with clusters; pick a place on the map when you add a sighting or a diary; mark places you want to visit.
-• New "Rare" tab in the feed.
-• Report and block from the ⋯ menu on any photo, sighting or profile; blocked users are listed in Settings.
-• New filters: with or without photos, public or private, source, distance; order and family in country checklists. Swipe actions in lists.
-• Your account in the app: reset or change your password, change your email, link Apple or Google sign-in.
-• Landscape mode on phones and iPad.
-• A note in the notifications when an update brings something new.
+• Search species by Latin, English or Russian name, also in Statistics and checklists.
+• Your places on a map; pick a place on the map, mark places you want to visit, merge duplicates.
+• Rarities tab in the feed. Report and block from the ⋯ menu; blocked users are listed in Settings.
+• New filters, clearer sorting and swipe actions in lists.
+• Your account in the app: change your password or email, link Apple or Google sign-in. A deleted account can be restored within 30 days.
+• Usage statistics are collected only if you agree. Change your mind in Settings → Privacy.
+• Landscape mode on iPhone and iPad.
 
-Plus faster, sturdier offline sync and many smaller fixes.
+Plus faster, sturdier offline sync, button names for VoiceOver and many smaller fixes.
 ```
 
 **Русский**
 
 ```
-Фотогод — сфотографированные вами птицы, посчитанные.
+Награды, Фотогод и диктовка — самое большое обновление DiBird.
 
-• Фотогод 2027: рейтинг по числу сфотографированных видов, ваша фотоколлекция и список видов, которые вы видели, но ещё не сняли. Сообщим, если вас обгонят.
-• Фото в наблюдениях — до 5, из галереи. Добавили офлайн — загрузятся, когда появится сеть. У публичных наблюдений их видно в ленте сообщества.
+• Награды за виды, страны, семейства, сфотографированные виды и недели подряд — за всю вашу историю. На главной — следующая цель и сколько до неё осталось.
+• Фотогод 2027: рейтинг по числу сфотографированных видов, ваша фотоколлекция и список видов, которые вы видели, но ещё не сняли. Рейтингом и коллекцией можно поделиться по ссылке.
+• Фото в наблюдениях — до 5, из галереи, в том числе без сети. Дату наблюдения можно взять из фото.
+• Ваши фото в каталоге видов: если вы разрешите, лучшие снимки из публичных наблюдений могут появиться на страницах видов с вашим именем. Пока вы не согласились, это выключено.
 • Диктовка видов: в дневнике нажмите «Надиктовать» и назовите птиц и их количество. Речь распознаётся на устройстве и работает без сети.
-• Поиск видов по латыни, по-русски и по-английски — независимо от языка приложения.
-• Ваши места на карте, с кластерами; место можно выбрать на карте при добавлении наблюдения или дневника; отмечайте места, где хотите побывать.
-• Новая вкладка «Редкости» в ленте.
-• Жалоба и блокировка — в меню ⋯ у фото, наблюдения и профиля; заблокированные собраны в настройках.
-• Новые фильтры: с фото и без, публичные и приватные, источник, расстояние; отряд и семейство в списках стран. Свайпы в списках.
-• Аккаунт в приложении: сброс и смена пароля, смена почты, привязка входа через Apple или Google.
-• Горизонтальная ориентация на телефонах и iPad.
-• Уведомление о том, что нового, после обновления.
+• Поиск видов по латыни, по-русски и по-английски — в том числе в статистике и чек-листах.
+• Ваши места на карте: выбирайте место на карте, отмечайте, где хотите побывать, объединяйте повторяющиеся.
+• Вкладка «Редкости» в ленте. Жалоба и блокировка — в меню ⋯; заблокированные собраны в настройках.
+• Новые фильтры, понятная сортировка и свайпы в списках.
+• Аккаунт в приложении: смена пароля и почты, привязка входа через Apple или Google. Удалённый аккаунт можно восстановить в течение 30 дней.
+• Статистика использования собирается, только если вы согласны. Передумать можно в «Настройки → Приватность».
+• Горизонтальная ориентация на iPhone и iPad.
 
-И ещё: быстрее и надёжнее офлайн-синхронизация, много мелких исправлений.
+И ещё: быстрее и надёжнее офлайн-синхронизация, названия кнопок для VoiceOver, много мелких исправлений.
 ```
 
 ### 4.2. Release notes, Google Play
 
 Лимит жёсткий — **500 символов на язык** вместе с переносами строк. Длина
-текстов ниже: en — 428, ru — 420. При правках пересчитать.
+текстов первого варианта: en — 430, ru — 428, второго: en — 442, ru — 437. При
+правках пересчитать.
+
+**Вариант 1 — если в продакшене Play уже 26.12.0.**
 
 **English**
 
 ```
-• Photo Year: rating by photographed species, your photo collection
-• Up to 5 photos per sighting, also offline
-• Dictate species and counts into a diary, works offline
-• Species search in Latin, English or Russian
-• Places on a map, pick a place on the map, places to visit
-• "Rare" feed tab; report and block
-• New filters, swipes in lists
-• Password, email and linked sign-in in the app
-• Landscape mode
-• Faster offline sync
+• Achievements and your next goal on the home screen
+• Your photos on species pages, if you allow it
+• Share the photo rating and your collection
+• Sighting date taken from the photo
+• Search in statistics and checklists
+• Merge duplicate places
+• Usage statistics only with your consent
+• 30 days to restore a deleted account
+• Fixed: system buttons covered the bottom of sheets, dictation doubled counts, app invites had no link
 ```
 
 **Русский**
 
 ```
+• Награды и следующая цель на главной
+• Ваши фото на страницах видов, если разрешите
+• Ссылка на фоторейтинг и свою коллекцию
+• Дата наблюдения из фото
+• Поиск в статистике и чек-листах
+• Объединение повторяющихся мест
+• Статистика использования — только с согласия
+• 30 дней на восстановление удалённого аккаунта
+• Исправлено: системные кнопки закрывали низ шторок, диктовка удваивала количество, приглашение уходило без ссылки
+```
+
+**Вариант 2 — если в продакшене Play ещё 26.08.0.**
+
+**English**
+
+```
+• Achievements and your next goal
+• Photo Year: rating by photographed species, your photo collection
+• Up to 5 photos per sighting, also offline
+• Dictate species into a diary, works offline (Android 13+)
+• Search in Latin, English or Russian
+• Places on a map, merging duplicates
+• Rarities tab; report and block
+• Password, email and linked sign-in in the app
+• Usage statistics only with your consent
+• Landscape mode, faster offline sync
+```
+
+**Русский**
+
+```
+• Награды и следующая цель
 • Фотогод: рейтинг по снятым видам и фотоколлекция
 • До 5 фото в наблюдении, и офлайн
-• Диктовка видов и количества в дневник, без сети
-• Поиск видов по латыни, русскому и английскому
-• Места на карте, выбор места на карте, «хочу посетить»
+• Диктовка видов в дневник, без сети (Android 13+)
+• Поиск по латыни, русскому и английскому
+• Места на карте, объединение повторов
 • Вкладка «Редкости»; жалобы и блокировка
-• Новые фильтры, свайпы в списках
 • Пароль, почта и привязка входа в приложении
-• Горизонтальная ориентация
-• Быстрее офлайн-синхронизация
+• Статистика использования — только с согласия
+• Горизонтальная ориентация, быстрее офлайн-синхронизация
 ```
+
+Эти же тексты подходят для «что нового» в самом приложении (админка → App
+releases, §3, лимит 512): `kind` = `build`, ревизии **25** (iOS) и **23**
+(Android), `runtime_version` = `27.01.0`. Заводить после выхода в сторах.
 
 ### 4.3. Notes for reviewer (App Store, English)
 
 Вставляется целиком в поле «Notes» формы App Review Information. Подставить
 почту и пароль профиля `9386`. Разделы про UGC и диктовку — прямые ответы
-на Guideline 1.2 и на вопрос о микрофоне, их лучше не сокращать.
+на Guideline 1.2 и на вопрос о микрофоне, их лучше не сокращать. Лимит поля —
+4000 символов, сейчас 3616: 31.12.2026 текст ужат, в прежний новое не влезало.
 
 ```
 DEMO ACCOUNT
-Email: <review account email>  /  Password: <password>
-Sign in with "Continue with email" on the welcome screen — Apple and Google
-sign-in are alternatives, the account above does not need them.
+Email: <review account email> / Password: <password>
+Use "Continue with email" on the welcome screen.
+The species catalogue, sounds, country checklists and compare screens work without an account. An account is needed only to save personal data.
 
-MOST OF THE APP NEEDS NO ACCOUNT
-The species catalogue, species pages with photos and sounds, country
-checklists and the compare screens are open to a guest. An account is only
-asked for when the user saves personal data: sightings, life list,
-diaries, places and rare-bird alerts.
+FIRST SCREEN: ANALYTICS CONSENT
+The first launch asks "Help improve DiBird?". Both answers lead on and the app works the same. It covers our own usage statistics (Firebase Analytics, Expo Observe), which stay off until the user agrees. It is not an ATT request: we do not track users across other companies' apps or websites and show no ads. To change the answer: Settings > Privacy > "Usage statistics", or the side menu for guests.
 
-NEW SINCE THE PREVIOUS VERSION
-• Photos in sightings: up to 5 per sighting, picked from the photo library
-  only (New sighting → Photos → Add photo). The app never opens the camera.
-  Photos of public sightings appear in the Community feed; non-public
-  sightings and their photos are visible to their author only.
-• Photo Year: a rating by the number of species a user has photographed
-  (Home → "Photo year" card), and each user's photo collection.
-  Photos of non-public sightings are shown to others as a placeholder.
-• Species dictation: Diaries → open a diary → "Dictate",
-  then say bird names and numbers. See MICROPHONE below.
-• Landscape orientation on iPhone and iPad.
+NEW SINCE 26.08.0
+- Photos in sightings: up to 5, from the photo library only. Photos of public sightings appear in the Community feed; others are visible to their author only.
+- Photo Year: a rating by the number of species photographed, and photo collections (Home > "Photo year" card).
+- Species dictation: Diaries > open a diary > "Dictate". See PERMISSIONS.
+- Landscape orientation.
+- Analytics consent (above).
+- Achievements: side menu > "Achievements" or the "Next goal" card on Home. Visible to their owner only; they cost and unlock nothing.
+- Users' photos on species pages: only with the author's permission (off by default, Settings > Privacy > "My photos in the species catalogue"), only from public sightings, only photos picked by our moderator. Withdrawing the permission removes them.
+- Share links for the photo rating and photo collections.
+- Merging duplicate places: place > ... menu > "Merge with another location".
+- 30 days to restore a deleted account (below).
 
-USER-GENERATED CONTENT AND MODERATION (Guideline 1.2)
-• Terms: every account agrees to the Terms of Service and Privacy Policy
-  before it is created — the links are on the welcome screen and in the
-  sign-in sheet. The Terms state a zero-tolerance rule for objectionable
-  content (pornography, violence; immediate removal, a permanent ban and a
-  report to the authorities for sexual exploitation of minors).
-• Reporting: the ⋯ menu in the header of a feed card ("Report observation"), of
-  a user profile ("Report user"), and in the full-screen photo viewer
-  ("Report photo", which also offers "Wrong species" for the photo rating).
-  Reported content disappears from the reporter's feed immediately, before
-  any moderator sees it.
-• Auto-hide: three reports from different users hide a photo or a sighting
-  from everyone until a moderator decides.
-• Blocking: "Block author" in the same ⋯ menus. A blocked user's sightings
-  disappear from the blocker's feed. The list, with unblocking, is in
-  Settings → Blocked users.
-• Contact and response time: every report sends an email to the moderation
-  team, and the Terms commit to acting within 24 hours (sections 6 and 15).
+USER-GENERATED CONTENT (Guideline 1.2)
+- Everyone agrees to the Terms and Privacy Policy before an account is created. The Terms set zero tolerance for objectionable content: removal and a permanent ban.
+- Report: ... menu on a feed card ("Report observation"), on a user profile ("Report user"), and "Report photo" in the full-screen photo viewer, including users' photos on species pages. Reported content leaves the reporter's feed at once.
+- Three reports from different users hide the content from everyone until a moderator decides.
+- Block: "Block author" in the same menus. Unblock in Settings > Blocked users.
+- Every report is emailed to our moderators; the Terms commit us to act within 24 hours.
 
 PERMISSIONS
-• Microphone and speech recognition: used only for species dictation, and
-  only after the user taps "Dictate". Recognition runs on the device
-  (requiresOnDeviceRecognition); no audio is recorded, stored or sent to our
-  servers or anywhere else. Only the recognised species list is saved.
-• Camera: not used and not requested; the camera permission is blocked at
-  build level.
-• Photo library: to attach photos to a sighting and to set an avatar. Photos
-  are resized and re-encoded on the device before upload, so their EXIF
-  metadata, including GPS coordinates, is not sent; only the capture date is
-  read and sent, for the photo rating.
-• Location: optional. Used to show sightings near the user, to sort places
-  by distance and for rare-bird alerts. If denied, the app works without a
-  distance filter.
-• Notifications: optional. Rare-bird alerts and photo rating updates; both
-  can be turned off in Settings ("Rating notifications").
+- Microphone, speech recognition: only after a tap on "Dictate" in a diary. Recognition runs on the device; audio is not stored or sent anywhere.
+- Camera: not used, not requested.
+- Photos: to attach to sightings and for the avatar. They are re-encoded on the device, so EXIF and GPS data are not sent, only the capture date.
+- Location (optional): sightings nearby, distances, rare bird alerts.
+- Notifications (optional): rare bird alerts (Settings > "Alert settings"), rating updates and achievements ("Rating notifications").
 
-EBIRD IMPORT (unchanged)
-Settings → "Import Data". The user picks a CSV exported from their own eBird
-account; it is uploaded only to match species names against our taxonomy.
-"Show imported records in the community" is OFF by default.
-
-SOUND RECORDINGS (unchanged)
-Bird recordings are streamed from xeno-canto.org under Creative Commons
-licences, with the recordist's name, a link to the original and to the
-licence.
-
-DONATIONS
-Settings → "Support the project" opens a page on our website in the browser.
-The app neither collects payments nor shows payment details, and nothing in
-the app is unlocked by donating.
+OTHER
+- eBird import: Settings > "Import Data", a CSV the user exported from their own eBird account.
+- Bird sounds are streamed from xeno-canto.org under Creative Commons licences, with author, source and licence shown.
+- "Support the project" opens our website in the browser. The app takes no payments, and donating unlocks nothing.
 
 ACCOUNT DELETION
-Settings → "Delete account", after an email confirmation, closes the
-account at once: it is signed out and no longer visible to anyone. The
-data — photos, diaries, places, private sightings, profile — is
-permanently deleted 30 days later; until then signing in offers to
-restore the account. Public sightings are anonymised: only the species,
-date, country and count remain. No support request or website visit is
-needed.
+Settings > "Delete account", confirmed by typing the email. The account closes at once and nobody can see it. Data is permanently erased after 30 days; until then signing in offers to restore it. Of public sightings only the anonymous species, date, country and count remain. Sign in with Apple tokens are revoked at deletion.
 ```
 
 ## 5. Изображения и листинги → [Notion #508](https://app.notion.com/p/43f55019342381b5b152d55023972a2b)

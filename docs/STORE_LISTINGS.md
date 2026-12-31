@@ -100,6 +100,7 @@ PRIVACY IS YOUR CHOICE
 Keep your profile, diaries or sightings to yourself, or share them. For each sighting you decide whether others see the exact spot or only an approximate area with a shifted centre. You can lock the app with Face ID or Touch ID.
 
 ALSO INSIDE
+• Achievements, and a next goal that is always within reach
 • Import your sightings from an eBird data export (CSV)
 • Export all your data at any time
 • Bird of the day for your country
@@ -170,6 +171,7 @@ DiBird — дневник наблюдений за птицами: встреч
 Профиль, дневники и наблюдения можно скрыть или открыть всем. Для каждого наблюдения ты решаешь, увидят ли другие точное место или только примерную область со смещённым центром. Приложение можно закрыть на Face ID или Touch ID.
 
 А ЕЩЁ
+• Награды и ближайшая цель на главном экране
 • Импорт наблюдений из выгрузки eBird (CSV)
 • Экспорт всех своих данных в любой момент
 • Птица дня для твоей страны
@@ -232,6 +234,7 @@ PRIVACY IS YOUR CHOICE
 Keep your profile, diaries or sightings to yourself, or share them. For each sighting you decide whether others see the exact spot or only an approximate area with a shifted centre. You can lock the app with your fingerprint or face.
 
 ALSO INSIDE
+• Achievements, and a next goal that is always within reach
 • Import your sightings from an eBird data export (CSV)
 • Export all your data at any time
 • Bird of the day for your country
@@ -290,6 +293,7 @@ DiBird — дневник наблюдений за птицами для бёр
 Профиль, дневники и наблюдения можно скрыть или открыть всем. Для каждого наблюдения ты решаешь, увидят ли другие точное место или только примерную область со смещённым центром. Приложение можно закрыть на отпечаток пальца или распознавание лица.
 
 А ЕЩЁ
+• Награды и ближайшая цель на главном экране
 • Импорт наблюдений из выгрузки eBird (CSV)
 • Экспорт всех своих данных в любой момент
 • Птица дня для твоей страны
