@@ -10,7 +10,7 @@ import { openDonatePage } from "../openDonatePage";
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   // logError writes the failed open to the console under __DEV__.
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });

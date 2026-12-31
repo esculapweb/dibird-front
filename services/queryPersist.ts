@@ -7,6 +7,7 @@ import {
 import type { Query } from "@tanstack/react-query";
 
 import { queryClient } from "./queryClient";
+import { WHOLE_LIST_KEY } from "../constants/queryKeys";
 
 const PERSIST_KEY = "rq-offline-cache";
 // Bump whenever a persisted fetch function's response shape changes, so a
@@ -23,9 +24,13 @@ const persister = createAsyncStoragePersister({
 
 // DiarySpecies is editor-context-only data with an explicit staleTime: 0
 // (see screens/ObservationEditorScreen.tsx) — it always revalidates on the
-// next mount regardless, so persisting it buys nothing.
+// next mount regardless, so persisting it buys nothing. A whole list fetched
+// for a search is up to 1 MB, all queries share one AsyncStorage value (Android
+// can't read one over 2 MB back), and its rows are in the SQLite cache anyway.
 const shouldDehydrateQuery = (query: Query) =>
-  query.queryKey[0] !== "DiarySpecies" && query.state.status === "success";
+  query.queryKey[0] !== "DiarySpecies" &&
+  query.queryKey.at(-1) !== WHOLE_LIST_KEY &&
+  query.state.status === "success";
 
 export const restoreQueryCache = () =>
   persistQueryClientRestore({

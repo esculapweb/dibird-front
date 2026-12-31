@@ -1,3 +1,4 @@
+import i18n from "../../services/i18n";
 import { BottomSheet, MenuItem } from "../../services/bottomSheet";
 import { IconButtonConfig } from "../../types";
 
@@ -29,9 +30,10 @@ interface OverflowOptions {
  * or shares would otherwise leave the menu hanging over the result.
  *
  * What belongs here: everything that is not an everyday tool of the screen —
- * sharing, reporting, blocking, deleting, comparing. What stays an icon:
- * editing, saving, sorting, filtering. The icons keep no labels, so anything
- * whose pictogram needs explaining belongs in the menu, where it has one.
+ * reporting, blocking, deleting, comparing. What stays an icon: editing,
+ * saving, sorting, filtering, sharing (shareButton below). The icons show no
+ * text, so anything whose pictogram needs explaining belongs in the menu, where
+ * it has one — even when it is the menu's only row.
  */
 export const overflowButton = (
   items: (OverflowItem | false | null | undefined)[],
@@ -44,6 +46,7 @@ export const overflowButton = (
   return {
     condition: visible.length > 0,
     icon: "ellipsis-horizontal",
+    accessibilityLabel: i18n.t("more_actions"),
     testID: options.testID ?? "overflow-button",
     onPress: () =>
       BottomSheet.showMenu({
@@ -60,3 +63,22 @@ export const overflowButton = (
       }),
   };
 };
+
+/**
+ * The share icon of a header. Always an icon and never a menu row, so that it
+ * is found in the same place on every screen: right before "⋯", or last where
+ * there is no menu.
+ */
+export const shareButton = ({
+  onPress,
+  condition = true,
+}: {
+  onPress: () => void;
+  condition?: boolean;
+}): IconButtonConfig => ({
+  condition,
+  icon: "share-social-outline",
+  accessibilityLabel: i18n.t("share"),
+  testID: "share-button",
+  onPress,
+});

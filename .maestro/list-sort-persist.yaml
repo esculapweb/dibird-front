@@ -21,7 +21,12 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -73,7 +78,6 @@ tags:
     timeout: 6000
 
 # ---- and now the part that needs a real restart ----
-- launchApp
 - runFlow: common/bootstrap.yaml
 # Below the fold, same as above.
 - scrollUntilVisible:

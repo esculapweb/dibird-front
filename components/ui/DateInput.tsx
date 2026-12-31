@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useCallback, useState } from "react";
+import { ReactNode, useEffect, useRef, useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import * as Haptics from "expo-haptics";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { toDateOnly } from "../../util/helpers";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { StyleType } from "../../types";
 
 const nativeGesture = Gesture.Native().shouldCancelWhenOutside(false);
@@ -63,6 +64,9 @@ interface DateInputProps {
   // Every other caller records something that already happened, hence the
   // default cap at today; a reminder picks a day ahead and passes false.
   capAtToday?: boolean;
+  // Called as the picker opens. On iOS the wheel unfolds below the field, so a
+  // field at the bottom of a half-open sheet needs the room made for it.
+  onOpen?: () => void;
 }
 
 const DateInput = ({
@@ -78,6 +82,7 @@ const DateInput = ({
   testID,
   trailing,
   capAtToday = true,
+  onOpen,
 }: DateInputProps) => {
   const { t, i18n } = useTranslation();
   const { Colors, theme } = useTheme();
@@ -86,7 +91,20 @@ const DateInput = ({
   const today = getTodayEnd();
   const maximumDate = capAtToday ? today : undefined;
 
-  const [androidPickerOpen, setAndroidPickerOpen] = useState(false);
+  // The date the Android dialog was opened with; null while it is closed.
+  //
+  // The dialog must see the same `value` and `onChange` for as long as it is up.
+  // The picker calls its native open() again whenever either changes, and on a
+  // dialog already on screen that is updateDate(value): the day the user has
+  // just tapped silently goes back to the form's one, and OK saves that. Forms
+  // pass an inline onChange and an empty field means "now", so any re-render of
+  // the form would do it (caught by e2e 2026-12-29). Hence the date fixed at
+  // opening here and the ref below.
+  const [androidPickerDate, setAndroidPickerDate] = useState<Date | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
   const [iosOpen, setIosOpen] = useState(false);
   const [tempDate, setTempDate] = useState(() => toPickerDate(value));
 
@@ -107,25 +125,27 @@ const DateInput = ({
   const handleFieldPress = useCallback(() => {
     if (disabled) return;
     Haptics.selectionAsync();
+    // The same press folds an open iOS wheel.
+    if (!iosOpen) onOpen?.();
 
     if (Platform.OS === "android") {
-      setAndroidPickerOpen(true);
+      setAndroidPickerDate(toPickerDate(value));
     } else {
       setTempDate(toPickerDate(value));
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setIosOpen((prev) => !prev);
     }
-  }, [disabled, value]);
+  }, [disabled, value, iosOpen, onOpen]);
 
   const handleAndroidChange = useCallback(
     (event: DateTimePickerEvent, selectedDate: Date | undefined) => {
-      setAndroidPickerOpen(false);
+      setAndroidPickerDate(null);
       if (event.type === "set" && selectedDate) {
-        onChange(toDateOnly(selectedDate));
+        onChangeRef.current(toDateOnly(selectedDate));
         Haptics.selectionAsync();
       }
     },
-    [onChange],
+    [],
   );
 
   const handleIosChange = useCallback(
@@ -148,7 +168,7 @@ const DateInput = ({
     if (Platform.OS === "ios") {
       setTempDate(now);
     } else {
-      setAndroidPickerOpen(false);
+      setAndroidPickerDate(null);
     }
     onChange(toDateOnly(now));
     Haptics.selectionAsync();
@@ -160,6 +180,8 @@ const DateInput = ({
   }, [onChange]);
 
   const minDateObj = minimumDate ? toPickerDate(minimumDate) : undefined;
+
+  const canClear = !!(allowClear && value && !disabled);
 
   const isOpen = Platform.OS === "ios" ? iosOpen : false;
 
@@ -181,6 +203,13 @@ const DateInput = ({
             pressed && !disabled && styles.inputPressed,
           ]}
           disabled={disabled}
+          {...nestedActions([
+            canClear && {
+              name: "clear",
+              label: t("clear_date"),
+              onPress: handleClear,
+            },
+          ])}
         >
           <Text
             style={[
@@ -195,8 +224,12 @@ const DateInput = ({
           </Text>
 
           <View style={styles.icons}>
-            {allowClear && value && !disabled && (
-              <Pressable onPress={handleClear} hitSlop={8}>
+            {canClear && (
+              <Pressable
+                onPress={handleClear}
+                hitSlop={8}
+                {...nestedButton(t("clear_date"))}
+              >
                 <Ionicons
                   name="close-circle"
                   size={18}
@@ -222,9 +255,9 @@ const DateInput = ({
 
       {error && !isOpen && <Text style={styles.error}>{error}</Text>}
 
-      {Platform.OS === "android" && androidPickerOpen && (
+      {Platform.OS === "android" && androidPickerDate && (
         <DateTimePicker
-          value={toPickerDate(value)}
+          value={androidPickerDate}
           mode="date"
           display="default"
           maximumDate={maximumDate}

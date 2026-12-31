@@ -1,4 +1,4 @@
-import i18n from "../services/i18n";
+import { compareNames } from "./compareNames";
 import {
   ItemSection,
   PhotoCollectionRow,
@@ -77,7 +77,7 @@ export const arrangePhotoCollection = (
     }
     const order =
       typeof x === "string" && typeof y === "string"
-        ? x.localeCompare(y, i18n.language)
+        ? compareNames(x, y)
         : Number(x) - Number(y);
     return desc ? -order : order;
   });

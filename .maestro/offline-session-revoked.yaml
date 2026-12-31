@@ -1,0 +1,146 @@
+# Device-level offline test: the server ends the session while a record is still
+# unsent. The app signs itself out, and after signing back in the record is
+# there and goes through.
+#
+# offline-diary-survives-relogin.yaml covers a logout by the button. This is the
+# other way out, the one nobody chooses: a request is answered 401, the refresh
+# token is refused too, and services/api.ts forces the logout — in the middle of
+# the sync pass that was sending the record. That pass has to put it back into
+# the queue (isLoggedOutError in services/sync/diarySync.ts) instead of marking
+# it rejected.
+#
+# How the session is ended: the account is closed through the API, as if from
+# the website, and restored once the app is out (common/account-api.js). It
+# blacklists every refresh token and refuses the access token at once; merely
+# revoking the refresh token would show only when the access token expires, 15
+# minutes later. Hence a throwaway account, common/offline-session-revoked.pre.sh.
+#
+# Android only: toggleAirplaneMode has no iOS Simulator equivalent.
+appId: com.dibird.app
+tags:
+  - android
+env:
+  # Local-only account, see common/seed-account.sh.
+  SECOND_EMAIL: e2e-second@dibird.test
+  SECOND_PASSWORD: e2e-second-local-only
+  DIARY_NAME: Revoked E2E Diary
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+
+- runFlow: common/android-bootstrap.yaml
+- runFlow: common/sign-out.yaml
+- evalScript: ${output.secondSignedIn = true}
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${SECOND_EMAIL}
+      TEST_PASSWORD: ${SECOND_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: "0"
+    timeout: 25000
+
+# ---- a diary the server does not have yet ----
+# The steps are those of offline-diary-survives-relogin.yaml, explained there.
+- toggleAirplaneMode
+- tapOn:
+    id: "quick-action-diary"
+- tapOn: ".*Add a note.*"
+- setClipboard: ${DIARY_NAME}
+- pasteText
+- tapOn: ".*Location.*"
+- tapOn:
+    id: "diary-save-button"
+- extendedWaitUntil:
+    visible:
+      id: "modal-close-button|diary-voice-button"
+    timeout: 25000
+- evalScript: ${output.speciesListOpen = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "modal-close-button"
+    commands:
+      - evalScript: ${output.speciesListOpen = false}
+- runFlow:
+    when:
+      true: ${output.speciesListOpen}
+    commands:
+      - tapOn:
+          id: "modal-close-button"
+      - back
+- extendedWaitUntil:
+    visible:
+      id: "diary-edit-button"
+    timeout: 25000
+- back
+- tapOn: "Diaries"
+- assertVisible:
+    id: "diary-sync-pending-icon"
+- back
+
+# ---- the server ends the session ----
+- runScript:
+    file: common/account-api.js
+    env:
+      ACTION: "close"
+      EMAIL: ${SECOND_EMAIL}
+      PASSWORD: ${SECOND_PASSWORD}
+- toggleAirplaneMode
+# The restart is for the emulator — see offline-diary-survives-relogin.yaml. The
+# app comes up signed in and finds out from its first request.
+- runFlow: common/connect.yaml
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 60000
+
+# ---- the same user signs back in ----
+- runScript:
+    file: common/account-api.js
+    env:
+      ACTION: "restore"
+      EMAIL: ${SECOND_EMAIL}
+      PASSWORD: ${SECOND_PASSWORD}
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${SECOND_EMAIL}
+      TEST_PASSWORD: ${SECOND_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: "1"
+    timeout: 30000
+- tapOn: "Diaries"
+- extendedWaitUntil:
+    visible: ${DIARY_NAME}
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      id: "diary-sync-pending-icon"
+    timeout: 10000
+- assertNotVisible:
+    id: "diary-sync-error-icon"
+# Sent, and sent once.
+- runScript:
+    file: common/account-api.js
+    env:
+      ACTION: "expect-diary"
+      EMAIL: ${SECOND_EMAIL}
+      PASSWORD: ${SECOND_PASSWORD}
+      NAME: ${DIARY_NAME}
+- back
+
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

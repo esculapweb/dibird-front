@@ -236,3 +236,28 @@ describe("requeuePendingMutation", () => {
     expect(row.payload).toEqual({ op: "markIds", ids: [1] });
   });
 });
+
+describe("clearAllLocal", () => {
+  it("leaves the next account neither read marks nor a queued mark-read", () => {
+    cachePage("p1", [notification({ id: 1, created_at: "2026-01-05T00:00:00Z" })]);
+    notificationRepository.markAllReadLocal();
+    notificationRepository.markIdsReadLocal([7]);
+
+    notificationRepository.clearAllLocal();
+
+    expect(overlayRows()).toEqual([]);
+    expect(mutations()).toEqual([]);
+    const next = page([notification({ id: 2, created_at: "2026-01-01T00:00:00Z" })]);
+    expect(notificationRepository.applyOverlay(next).results[0].is_read).toBe(false);
+  });
+
+  it("keeps the queues of other entities", () => {
+    db.insert(mutationQueueTable)
+      .values({ entity: "diary", payload: {}, createdAt: 1 })
+      .run();
+
+    notificationRepository.clearAllLocal();
+
+    expect(db.select().from(mutationQueueTable).all()).toHaveLength(1);
+  });
+});

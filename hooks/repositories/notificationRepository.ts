@@ -190,3 +190,15 @@ export const completeMutation = (mutationId: number) => mutationQueue.completeMu
 
 export const requeuePendingMutation = (mutationId: number) =>
   mutationQueue.releaseMutation(mutationId);
+
+// Drops the read marks and whatever of them is still queued. Neither carries a
+// user id: under the next account the mark-all cutoff would show its older
+// notifications as read, and a queued mark-all would be sent on its behalf.
+export const clearAllLocal = () => {
+  db.transaction((tx) => {
+    tx.delete(notificationReadOverlayTable).run();
+    tx.delete(mutationQueueTable)
+      .where(eq(mutationQueueTable.entity, "notification"))
+      .run();
+  });
+};

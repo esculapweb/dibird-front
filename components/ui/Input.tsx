@@ -9,6 +9,7 @@ import {
   KeyboardTypeOptions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import { BirdSVG } from "./Svgs";
 
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
@@ -62,6 +63,7 @@ const Input = ({
   testID,
   inBottomSheet = false,
 }: InputProps) => {
+  const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const [isSecure, setIsSecure] = useState(secure);
@@ -103,6 +105,8 @@ const Input = ({
           <TouchableOpacity
             onPress={toggleSecure}
             style={styles.iconSecure}
+            accessibilityRole="button"
+            accessibilityLabel={isSecure ? t("show_password") : t("hide_password")}
             testID={testID ? `${testID}-toggle-visibility` : undefined}
           >
             <Ionicons

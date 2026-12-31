@@ -141,7 +141,13 @@ const StatCard = memo(
           </View>
         </Pressable>
         {!isSeen && personal && (
-          <Pressable style={styles.addIcon} onPress={onToggle} hitSlop={8}>
+          <Pressable
+            style={styles.addIcon}
+            onPress={onToggle}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t("add_observation")}
+          >
             <Ionicons
               name="add-circle-outline"
               size={24}

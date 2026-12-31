@@ -192,6 +192,49 @@ describe("onClear", () => {
   });
 });
 
+// VoiceOver sees the card as one element, so its buttons are actions of the
+// card (util/nestedButton). They must follow the buttons that are on screen.
+describe("VoiceOver actions", () => {
+  const placeData: PlaceDropdownItem = { value: 9, label: "My Garden", name: "My Garden", preview: "p.jpg" };
+  const trigger = () => screen.getByTestId("place-dropdown-trigger");
+
+  it("offers to open and to clear the selected place", async () => {
+    await render(
+      <PlaceDropdown
+        query={baseQuery()}
+        onPress={mockOnPress}
+        value={9}
+        placeData={placeData}
+        disabled={false}
+        onClear={mockOnClear}
+      />,
+    );
+    expect(trigger().props.accessibilityActions).toEqual([
+      { name: "open", label: "open_place" },
+      { name: "clear", label: "clear_selection" },
+    ]);
+
+    await fireEvent(trigger(), "accessibilityAction", { nativeEvent: { actionName: "open" } });
+    expect(mockNavigation.navigate).toHaveBeenCalledWith("PlaceDetail", { placeId: 9 });
+    await fireEvent(trigger(), "accessibilityAction", { nativeEvent: { actionName: "clear" } });
+    expect(mockOnClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers nothing while no place is selected", async () => {
+    await render(
+      <PlaceDropdown
+        query={baseQuery()}
+        onPress={mockOnPress}
+        value={null}
+        placeData={null}
+        disabled={false}
+        onClear={mockOnClear}
+      />,
+    );
+    expect(trigger().props.accessibilityActions).toBeUndefined();
+  });
+});
+
 describe("error prop", () => {
   it("shows the field error text", async () => {
     await render(

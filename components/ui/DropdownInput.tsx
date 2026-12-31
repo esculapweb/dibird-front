@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import SelectListModal from "./SelectListModal";
 import { useTheme, ThemeColors } from "../../store/theme-context";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import SpeciesDropdown from "./SpeciesDropdown";
 import PlaceDropdown from "./PlaceDropdown";
 import {
@@ -175,6 +176,15 @@ const DropdownInput = <T extends string | number | null>({
     }
   }, [value, query.data]);
 
+  const canRetry = !!(query.isError && query.refetch);
+  const canClear = !!(
+    !disabled &&
+    value &&
+    allowReset &&
+    !query.isLoading &&
+    !query.isError
+  );
+
   return (
     <>
       {renderTrigger ? (
@@ -208,6 +218,18 @@ const DropdownInput = <T extends string | number | null>({
 
           <Pressable
             onPress={openModal}
+            {...nestedActions([
+              canRetry && {
+                name: "retry",
+                label: t("try_again"),
+                onPress: () => query.refetch?.(),
+              },
+              canClear && {
+                name: "clear",
+                label: t("clear_selection"),
+                onPress: clearValue,
+              },
+            ])}
             testID={type ? `dropdown-trigger-${type}` : undefined}
             style={[
               styles.select,
@@ -275,33 +297,31 @@ const DropdownInput = <T extends string | number | null>({
                   style={{ marginRight: 6 }}
                 />
               )}
-              {query.isError && query.refetch && (
+              {canRetry && (
                 <Pressable
                   onPress={query.refetch}
                   style={styles.retryIcon}
                   hitSlop={12}
+                  {...nestedButton(t("try_again"))}
                 >
                   <Ionicons name="refresh" size={18} color={Colors.main100} />
                 </Pressable>
               )}
 
-              {!disabled &&
-                value &&
-                allowReset &&
-                !query.isLoading &&
-                !query.isError && (
-                  <Pressable
-                    onPress={clearValue}
-                    hitSlop={8}
-                    style={styles.clear}
-                  >
-                    <Ionicons
-                      name="close-circle"
-                      size={18}
-                      color={Colors.dropdownIcon}
-                    />
-                  </Pressable>
-                )}
+              {canClear && (
+                <Pressable
+                  onPress={clearValue}
+                  hitSlop={8}
+                  style={styles.clear}
+                  {...nestedButton(t("clear_selection"))}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={Colors.dropdownIcon}
+                  />
+                </Pressable>
+              )}
 
               {disabled && (
                 <Ionicons

@@ -205,6 +205,7 @@ const DiaryEditorScreen = () => {
         disabled: isEditMode
           ? updateDiaryMutation.isPending
           : createDiaryMutation.isPending,
+        accessibilityLabel: t("save"),
         testID: "diary-save-button",
       },
     ],

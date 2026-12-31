@@ -120,6 +120,7 @@ const ProfileForm = ({
               tintColor: Colors.main100,
               disabled: loading,
               loading,
+              accessibilityLabel: t("save"),
               testID: "profile-save-button",
             },
           ]}

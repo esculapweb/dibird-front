@@ -9,6 +9,7 @@ import Logo from "../ui/Logo";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import FormWrapper from "../ui/FormWrapper";
 import { useApiError } from "../../hooks/useApiError";
+import { useAccountRestore } from "../../hooks/useAccountRestore";
 import { track } from "../../services/analytics";
 import { MIN_PASSWORD_LENGTH } from "../../constants/auth";
 import {
@@ -38,6 +39,7 @@ const AuthContent = ({
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const { showErrorToast } = useApiError();
+  const offerRestore = useAccountRestore();
 
   const [credentialsInvalid, setCredentialsInvalid] = useState({
     email: false,
@@ -123,6 +125,7 @@ const AuthContent = ({
     try {
       await onAuthenticate(authData);
     } catch (e) {
+      if (offerRestore(e)) return;
       const err = e as AppError;
       const isConnectivityError = err.isNetworkError || err.isTimeout;
       showErrorToast(

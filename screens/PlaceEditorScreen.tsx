@@ -532,6 +532,7 @@ const PlaceEditorScreen = () => {
           (isEditMode
             ? updatePlaceMutation.isPending
             : createPlaceMutation.isPending),
+        accessibilityLabel: t("save"),
         testID: "place-save-button",
       },
     ],

@@ -14,6 +14,7 @@ export const DarkColors = {
 
   main100: "#F0C24B",
   main300: "#30291A",
+  mainInk: "#F0C24B",
   accent100: "#1FA14F",
   accent300: "#145A32",
   accentBlue: "#60A5FA",

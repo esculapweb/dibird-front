@@ -8,7 +8,7 @@ import { useRoute } from "@react-navigation/native";
 import { fetchRatingCompareHeader, fetchRatingCompare } from "../util/fetches";
 import { StaleTime } from "../constants/staleTime";
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import Tabs from "../components/ui/Tabs";
 import CompareProfileHeader from "../components/Profile/CompareProfileHeader";
 import RatingCompareCard from "../components/Rating/RatingCompareCard";
@@ -101,15 +101,11 @@ const RatingsCompareScreen = () => {
   // the comparison by observations and show other numbers.
   const headerRightEnd = useMemo(
     () => isPhotos ? [] : [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        onPress: () => {
+          void handleShare();
         },
-      ]),
+      }),
     ],
     [t, handleShare, isPhotos],
   );

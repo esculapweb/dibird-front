@@ -1,0 +1,38 @@
+# Opens the seeded observation, diary and place of offline-read-cached.yaml, each
+# from its list, and the page of a species. The same steps with a network and
+# without one; REFRESH ("true" / "false") pulls the lists first.
+#
+# Expects MainScreen, ends on MainScreen.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- runFlow:
+    file: read-record.yaml
+    env:
+      SECTION: "Observations"
+      ROW: "Upupa epops"
+      EDIT_BUTTON: "observation-edit-button"
+- runFlow:
+    file: read-record.yaml
+    env:
+      SECTION: "Diaries"
+      ROW: "E2E Offline Read"
+      EDIT_BUTTON: "diary-edit-button"
+- runFlow:
+    file: read-record.yaml
+    env:
+      SECTION: "Places"
+      ROW: "E2E Offline Read"
+      EDIT_BUTTON: "place-edit-button"
+- openLink: dibird://species/kakapo/
+- extendedWaitUntil:
+    visible: ".*Strigops habroptilus.*"
+    timeout: 15000
+- assertVisible:
+    id: "species-photo-0"
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "burger-menu-button"
+    timeout: 10000

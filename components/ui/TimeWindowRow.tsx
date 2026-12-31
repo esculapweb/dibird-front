@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { HourPicker } from "./HourPicker";
 import { ThemeColors } from "../../store/theme-context";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import type { ActiveHourWindow } from "../../services/alertSettings";
 
 interface TimeWindowRowProps {
@@ -34,6 +35,14 @@ export function TimeWindowRow({
         style={styles.header}
         onPress={() => setExpanded((x) => !x)}
         activeOpacity={0.6}
+        testID={`time-window-${index}`}
+        {...nestedActions([
+          {
+            name: "remove",
+            label: t("remove_time_window"),
+            onPress: onRemove,
+          },
+        ])}
       >
         <Ionicons name="time-outline" size={16} color={colors.main100} />
         <Text style={styles.label}>
@@ -45,7 +54,12 @@ export function TimeWindowRow({
             size={16}
             color={colors.textSecondary}
           />
-          <TouchableOpacity onPress={onRemove} hitSlop={12}>
+          <TouchableOpacity
+            onPress={onRemove}
+            hitSlop={12}
+            {...nestedButton(t("remove_time_window"))}
+            testID={`time-window-remove-${index}`}
+          >
             <Ionicons name="close-circle-outline" size={20} color={colors.error600} />
           </TouchableOpacity>
         </View>

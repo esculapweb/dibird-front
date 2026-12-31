@@ -24,6 +24,7 @@ jest.mock("../../repositories/placeRepository", () => ({
   updateLocal: jest.fn(),
   removeLocal: jest.fn(),
   deleteLocal: jest.fn(),
+  replaceLocalWithServer: jest.fn(),
   withPendingObservationCount: jest.fn((item) => ({ ...item, pendingCount: 0 })),
 }));
 jest.mock("../../useApiError", () => ({ useApiError: () => ({ showErrorToast: mockShowErrorToast }) }));
@@ -36,7 +37,13 @@ import { isConnected } from "../../../services/sync/networkStatus";
 import { runPlaceSync } from "../../../services/sync/placeSync";
 import * as placeRepository from "../../repositories/placeRepository";
 import { schedulePlaceReminder, cancelPlaceReminder } from "../../../services/placeReminders";
-import { usePlaceItem, useCreatePlace, useUpdatePlace, useDeletePlace } from "../useOfflinePlace";
+import {
+  usePlaceItem,
+  useCreatePlace,
+  useUpdatePlace,
+  useDeletePlace,
+  useMergePlaces,
+} from "../useOfflinePlace";
 
 // See useOfflineDiary.test.tsx's comment on this — keeps state updates
 // inside the same act() as the awaited mutation/query instead of a tick later.
@@ -415,5 +422,81 @@ describe("useDeletePlace", () => {
 
     expect(api.delete).toHaveBeenCalledWith("/myapi/place2/5/");
     expect(cancelPlaceReminder).toHaveBeenCalledWith(5);
+  });
+});
+
+it("reads the place that stayed when asked for one merged into it", async () => {
+  (placeRepository.toServerId as jest.Mock).mockReturnValue(8);
+  (api.get as jest.Mock).mockResolvedValue({ data: { id: 8, name: "Kept" } });
+
+  const { result } = await renderHook(() => usePlaceItem(7), { wrapper });
+  await waitFor(() => expect(result.current.data?.id).toBe(8));
+
+  expect(api.get).toHaveBeenCalledWith("/myapi/place2/8/", { params: undefined });
+});
+
+describe("useMergePlaces", () => {
+  const KEPT = { id: 1, name: "Kept" };
+  const merge = async () => {
+    const { result } = await renderHook(() => useMergePlaces(), { wrapper });
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current
+        .mutateAsync({ targetId: 1, mergeIds: [2, 3] })
+        .catch((e) => e);
+    });
+    return outcome;
+  };
+
+  it("merges, aliases the merged ids and moves the reminders", async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: KEPT });
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+
+    expect(await merge()).toEqual(KEPT);
+
+    expect(api.post).toHaveBeenCalledWith("/myapi/place2/1/merge/", { place_ids: [2, 3] });
+    expect(placeRepository.replaceLocalWithServer).toHaveBeenCalledWith(2, KEPT);
+    expect(placeRepository.replaceLocalWithServer).toHaveBeenCalledWith(3, KEPT);
+    expect((cancelPlaceReminder as jest.Mock).mock.calls.map(([id]) => id)).toEqual([2, 3]);
+    expect(schedulePlaceReminder).toHaveBeenCalledWith(KEPT);
+    for (const key of ["Places", "PlacesDropdown", "Observations", "Diaries", "Stat"]) {
+      expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: [key] }));
+    }
+  });
+
+  // Asking again would be refused: the merged places are already gone.
+  it("recognizes a merge whose response got lost", async () => {
+    (api.post as jest.Mock).mockRejectedValue(networkError());
+    (api.get as jest.Mock)
+      .mockResolvedValueOnce({ data: { pagination: { count: 0 } } })
+      .mockResolvedValueOnce({ data: KEPT });
+
+    expect(await merge()).toEqual(KEPT);
+
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(placeRepository.replaceLocalWithServer).toHaveBeenCalledTimes(2);
+    expect(mockShowErrorToast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the places are still there", () => Promise.resolve({ data: { pagination: { count: 1 } } })],
+    ["the check fails as well", () => Promise.reject(networkError())],
+  ])("fails when the request did not get through and %s", async (_case, answer) => {
+    (api.post as jest.Mock).mockRejectedValue(networkError());
+    (api.get as jest.Mock).mockImplementation(answer);
+
+    expect(await merge()).toMatchObject({ isNetworkError: true });
+
+    expect(placeRepository.replaceLocalWithServer).not.toHaveBeenCalled();
+    expect(mockShowErrorToast).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not second-guess a refusal", async () => {
+    (api.post as jest.Mock).mockRejectedValue(validationError());
+
+    expect(await merge()).toMatchObject({ status: 400 });
+
+    expect(api.get).not.toHaveBeenCalled();
+    expect(placeRepository.replaceLocalWithServer).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,177 @@
+# Device-level offline test: a record one user created offline must not end up
+# in the account of the next user of the same device (Notion #551).
+#
+# The sync queues (App.tsx) are sent the moment a session starts. The previous
+# user's rows used to be wiped only after the new profile had loaded, so an
+# unsent diary was POSTed under the new user's token first — private records
+# included. Now store/auth-context.tsx reads the user from the access token and
+# wipes before it lets the session in (prepareForSession in
+# services/localUserData.ts).
+#
+# The unit tests cover the decision and the order of the two steps. What only a
+# device shows is the whole chain: a real token, the real queue still on disk
+# after the logout, and nothing arriving at the server. Hence the check that
+# matters here is no-diary-named.js, not what the app displays.
+#
+# The mirror case — the same user comes back and loses nothing — is
+# offline-diary-survives-relogin.yaml. The steps up to the logout are the same,
+# and the reasons for them are commented there.
+#
+# The second account is seeded by common/offline-account-switch.pre.sh, with no
+# diaries. The flow signs the usual account back in at the end, for the next
+# flow in the batch.
+#
+# Android only: toggleAirplaneMode has no iOS Simulator equivalent.
+appId: com.dibird.app
+tags:
+  - android
+env:
+  # Local-only account, see the .pre.sh; must match it.
+  SECOND_EMAIL: e2e-second@dibird.test
+  SECOND_PASSWORD: e2e-second-local-only
+  DIARY_NAME: Switch E2E Diary
+# A run that dies while the second account is signed in would hand that session
+# to every flow after it. bootstrap.yaml gets to MainScreen from wherever that
+# was; then the usual account goes back in.
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/sign-out.yaml
+        - runFlow: common/credential-entry.yaml
+        - extendedWaitUntil:
+            visible:
+              id: "quick-action-observation"
+            timeout: 25000
+---
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
+
+- runFlow: common/android-bootstrap.yaml
+
+# Server truth for the first account, compared at the very end.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "diaries-stat-value"
+- copyTextFrom:
+    id: "diaries-stat-value"
+- evalScript: ${output.firstBaseline = maestro.copiedText}
+
+# ---- FIRST USER: a diary the server never hears about ----
+- toggleAirplaneMode
+
+- tapOn:
+    id: "quick-action-diary"
+- tapOn: ".*Add a note.*"
+- setClipboard: ${DIARY_NAME}
+- pasteText
+- tapOn: ".*Location.*"
+- tapOn:
+    id: "diary-save-button"
+
+# With or without on-device dictation — see offline-diary-survives-relogin.yaml.
+- extendedWaitUntil:
+    visible:
+      id: "modal-close-button|diary-voice-button"
+    timeout: 25000
+- evalScript: ${output.speciesListOpen = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "modal-close-button"
+    commands:
+      - evalScript: ${output.speciesListOpen = false}
+- runFlow:
+    when:
+      true: ${output.speciesListOpen}
+    commands:
+      - tapOn:
+          id: "modal-close-button"
+      - back
+- extendedWaitUntil:
+    visible:
+      id: "diary-edit-button"
+    timeout: 25000
+- back
+
+# Really queued: without this the flow would be green on a diary that was never
+# there to leak.
+- tapOn: "Diaries"
+- assertVisible:
+    id: "diary-sync-pending-icon"
+- assertVisible: ${DIARY_NAME}
+- back
+
+- runFlow: common/sign-out.yaml
+
+# ---- SECOND USER signs in on the same device ----
+- toggleAirplaneMode
+# The restart is for the emulator, not for the app: an airplane-mode cycle kills
+# its HTTP stack (offline-diary-survives-relogin.yaml has the measurements).
+- runFlow: common/connect.yaml
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 30000
+
+- evalScript: ${output.secondSignedIn = true}
+- runFlow:
+    file: common/credential-entry.yaml
+    env:
+      TEST_EMAIL: ${SECOND_EMAIL}
+      TEST_PASSWORD: ${SECOND_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 25000
+
+# The dashboard has answered under the new token, and the pull gives a queue
+# that was going to be sent the time to do it. "0" also proves that this is the
+# seeded account: the first one signed in again would have kept its queue and
+# show at least this diary.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "diaries-stat-value"
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: "0"
+    timeout: 20000
+- tapOn: "Diaries"
+- extendedWaitUntil:
+    visible: ".*Diaries.*"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertNotVisible: ${DIARY_NAME}
+- assertNotVisible:
+    id: "diary-sync-pending-icon"
+
+# The whole point of the flow.
+- runScript:
+    file: common/no-diary-named.js
+    env:
+      EMAIL: ${SECOND_EMAIL}
+      PASSWORD: ${SECOND_PASSWORD}
+      NAME: ${DIARY_NAME}
+- back
+
+# ---- FIRST USER comes back ----
+# The unsent diary is gone by design: another account signed in in between. What
+# must not happen is the wipe costing anything the server had.
+- runFlow: common/sign-out.yaml
+- runFlow: common/credential-entry.yaml
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 25000
+- evalScript: ${output.secondSignedIn = false}
+- extendedWaitUntil:
+    visible:
+      id: "diaries-stat-value"
+      text: ${output.firstBaseline}
+    timeout: 20000

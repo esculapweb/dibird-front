@@ -1,5 +1,6 @@
 import { View, StyleSheet, TouchableOpacity } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 
@@ -15,6 +16,7 @@ const BurgerButton = ({
   onPress: () => void;
   style?: StyleType;
 }) => {
+  const { t } = useTranslation();
   const { Colors } = useTheme();
 
   return (
@@ -22,6 +24,8 @@ const BurgerButton = ({
       onPress={onPress}
       hitSlop={8}
       style={style}
+      accessibilityRole="button"
+      accessibilityLabel={t("open_menu")}
       testID="burger-menu-button"
     >
       <View style={[styles.line, { backgroundColor: Colors.textMain }]} />

@@ -8,6 +8,9 @@ jest.mock("../../services/i18n", () => ({ __esModule: true, default: { t: (key: 
 jest.mock("../../services/bio", () => ({ shouldUseBiometrics: jest.fn() }));
 jest.mock("../../util/fetches", () => ({ unregisterPushToken: jest.fn() }));
 jest.mock("../../services/errors", () => ({ logError: jest.fn() }));
+jest.mock("../../services/localUserData", () => ({
+  prepareForSession: jest.fn(async () => {}),
+}));
 jest.mock("../../services/placeReminders", () => ({ cancelAllPlaceReminders: jest.fn() }));
 jest.mock("../../util/storageHelper", () => ({
   loadPushToken: jest.fn(),
@@ -24,6 +27,7 @@ import { setOnUnauthorized } from "../../services/api";
 import { shouldUseBiometrics } from "../../services/bio";
 import { unregisterPushToken } from "../../util/fetches";
 import { logError } from "../../services/errors";
+import { prepareForSession } from "../../services/localUserData";
 import { cancelAllPlaceReminders } from "../../services/placeReminders";
 import { loadPushToken, clearPushToken } from "../../util/storageHelper";
 import { AuthContextProvider, useAuth, setOnLogout } from "../auth-context";
@@ -51,6 +55,7 @@ describe("token restoration on mount", () => {
     const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
 
     await waitFor(() => expect(result.current.isInitializing).toBe(false));
+    expect(prepareForSession).toHaveBeenCalledWith("stored-token");
     expect(result.current.token).toBe("stored-token");
     expect(result.current.isAuthenticated).toBe(true);
     expect(LocalAuthentication.authenticateAsync).not.toHaveBeenCalled();
@@ -112,6 +117,44 @@ describe("authenticate", () => {
     });
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
     await waitFor(() => expect(result.current.token).toBeNull());
+  });
+
+  // Notion #551: the sync queues are sent as soon as isAuthenticated turns true,
+  // so whatever the previous user left has to be gone by then.
+  it("starts the session only after the previous user's data is dealt with", async () => {
+    const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
+    await waitFor(() => expect(result.current.isInitializing).toBe(false));
+    let finish = () => {};
+    (prepareForSession as jest.Mock).mockReturnValueOnce(
+      new Promise<void>((resolve) => (finish = resolve)),
+    );
+
+    let done: Promise<void> = Promise.resolve();
+    await act(async () => {
+      done = result.current.authenticate("new-token");
+    });
+    expect(prepareForSession).toHaveBeenCalledWith("new-token");
+    expect(result.current.isAuthenticated).toBe(false);
+
+    await act(async () => {
+      finish();
+      await done;
+    });
+    expect(result.current.isAuthenticated).toBe(true);
+  });
+
+  it("does not repeat the check for a token refreshed within the session", async () => {
+    const { result } = await renderHook(() => useAuth(), { wrapper: AuthContextProvider });
+    await waitFor(() => expect(result.current.isInitializing).toBe(false));
+    await act(async () => {
+      await result.current.authenticate("first");
+    });
+    await act(async () => {
+      await result.current.authenticate("refreshed");
+    });
+
+    expect(prepareForSession).toHaveBeenCalledTimes(1);
+    expect(result.current.token).toBe("refreshed");
   });
 
   it("is registered with authService so a background token refresh updates context state", async () => {

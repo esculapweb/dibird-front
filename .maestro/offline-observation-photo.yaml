@@ -45,7 +45,12 @@ onFlowComplete:
       ACTION: "read"
 
 # No clearState: session reuse — see offline-create-observation.yaml.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 - runFlow: common/android-bootstrap.yaml
 
 # ---- Photo year card before: server truth, not the persisted cache ----
@@ -97,9 +102,18 @@ onFlowComplete:
     visible: "Photo taken on .*"
     timeout: 15000
 # A first-run banner above the grid; it only appears on some runs.
-- tapOn:
-    text: "Dismiss"
-    optional: true
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.pickerBanner = true}
+- runFlow:
+    when:
+      notVisible: "Dismiss"
+    commands:
+      - evalScript: ${output.pickerBanner = false}
+- runFlow:
+    when:
+      true: ${output.pickerBanner}
+    commands:
+      - tapOn: "Dismiss"
 - tapOn:
     text: "Photo taken on .*"
     index: 0
@@ -113,13 +127,6 @@ onFlowComplete:
 
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 # Local-first create lands on the temp-id detail screen even offline.
 - extendedWaitUntil:
@@ -134,7 +141,6 @@ onFlowComplete:
 
 # ---- Still offline, fresh process: the record and its photo are durable ----
 - stopApp
-- launchApp
 - runFlow: common/android-bootstrap.yaml
 
 # 30 s, not the usual 10: offline, each swipe waits ~5 s for Main to settle,
@@ -171,7 +177,6 @@ onFlowComplete:
 # ---- Back online, fresh process: observation first, then its photo ----
 - toggleAirplaneMode
 - stopApp
-- launchApp
 - runFlow: common/android-bootstrap.yaml
 
 # Two queues drain one after the other in the background of the launch; give

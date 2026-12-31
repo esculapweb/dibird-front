@@ -1,6 +1,7 @@
 import { Text, Pressable, StyleSheet } from "react-native";
 import { BottomSheetView } from "@gorhom/bottom-sheet";
 import { useTranslation } from "react-i18next";
+import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AuthOptions from "./AuthOptions";
 import AuthAgreement from "./AuthAgreement";
@@ -31,7 +32,8 @@ const AuthGateSheet = ({
 }: AuthGateSheetProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
-  const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
+  const styles = stylesFn(Colors, insets);
 
   return (
     <BottomSheetView style={styles.container}>
@@ -55,12 +57,13 @@ const AuthGateSheet = ({
 
 export default AuthGateSheet;
 
-const stylesFn = (Colors: ThemeColors) =>
+const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
   StyleSheet.create({
     container: {
       paddingHorizontal: 20,
       paddingTop: 8,
-      paddingBottom: 32,
+      // Clears the system bar, see UniversalBottomSheet.
+      paddingBottom: Math.max(32, insets.bottom),
     },
     title: {
       fontSize: 18,

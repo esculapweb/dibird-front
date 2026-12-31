@@ -150,6 +150,34 @@ describe("Android", () => {
     expect(screen.queryByTestId("date-time-picker")).not.toBeOnTheScreen();
   });
 
+  // The picker resets its dialog, dropping the time picked in it, whenever
+  // `value` or `onChange` changes under it.
+  it.each([["09:00:00"], [null]])(
+    "keeps the open dialog's value and handler across form re-renders (value: %s)",
+    async (value) => {
+      const latest = jest.fn();
+      const view = await render(<TimeChip value={value} onChange={() => {}} />);
+      await fireEvent.press(screen.getByText(value ? "09:00" : "add_time"));
+      const opened = latestPickerProps();
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      const rendersBefore = mockPickerCapture.mock.calls.length;
+      await view.rerender(<TimeChip value={value} onChange={latest} />);
+
+      expect(mockPickerCapture.mock.calls.length).toBeGreaterThan(rendersBefore);
+      expect(latestPickerProps().value.getTime()).toBe(opened.value.getTime());
+      expect(latestPickerProps().onChange).toBe(opened.onChange);
+
+      // The stable handler still reaches the form's current onChange.
+      await act(async () => {
+        opened.onChange({ type: "set" }, new Date(2026, 0, 1, 14, 30, 0));
+      });
+      expect(latest).toHaveBeenCalledWith("14:30:00");
+    },
+  );
+
   it("leaves the field untouched when the dialog is dismissed", async () => {
     await render(<TimeChip value={null} onChange={mockOnChange} />);
     await fireEvent.press(screen.getByText("add_time"));

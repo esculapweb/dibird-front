@@ -92,9 +92,16 @@ tags:
 - extendedWaitUntil:
     visible: "(Don.t allow|.*Open settings.*)"
     timeout: 8000
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.locationPrompt = true}
 - runFlow:
     when:
-      visible: "Don.t allow"
+      notVisible: "Don.t allow"
+    commands:
+      - evalScript: ${output.locationPrompt = false}
+- runFlow:
+    when:
+      true: ${output.locationPrompt}
     commands:
       - tapOn: "Don.t allow"
 
@@ -161,13 +168,12 @@ tags:
 
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "place-save-button"
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 10000
 - assertVisible: ".*Denied-Location Test Place.*"
 
 # ---- Cleanup ----

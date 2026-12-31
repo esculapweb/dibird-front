@@ -12,6 +12,7 @@ import {
 } from "./helpers";
 import i18n from "../services/i18n";
 import { Config } from "../constants/config";
+import { compareNames } from "./compareNames";
 import {
   cacheCountries,
   cacheTimezones,
@@ -79,6 +80,7 @@ const MAP_PLACES_PER_PAGE = 2000;
 // cache key is built from it, so it has to be stable.
 const MAP_PLACES_ORDER = "name";
 import {
+  AchievementsResponse,
   Filters,
   DateFilter,
   PaginatedResponse,
@@ -146,13 +148,16 @@ export const pollExportStatus = async (): Promise<GdprExport> => {
   return res.data;
 };
 
+/** Where the export archive lands; removed by services/localUserData.ts. */
+export const exportFileUri = () =>
+  FileSystem.documentDirectory + "dibird_export.zip";
+
 export const downloadExportFile = async (
   data: GdprExport,
   token: string | null,
 ) => {
   const url = `${Config.baseUrl}/myapi/gdpr/download/?token=${data.download_token}`;
-  const dest = FileSystem.documentDirectory + "dibird_export.zip";
-  return FileSystem.downloadAsync(url, dest, {
+  return FileSystem.downloadAsync(url, exportFileUri(), {
     headers: { Authorization: `Bearer ${token}` },
   });
 };
@@ -714,6 +719,10 @@ export const fetchSpecies = (
 
   // Order is kept last so a prefix match (territory + date filter, any order)
   // can be done offline below without it — see readCache.
+  //
+  // No language in the key, unlike the other lists: with it, a language switch
+  // made offline would leave the picker empty and no observation could be
+  // logged. The names are translated on read instead — speciesInCurrentLanguage.
   const cacheKey = `species|${territory}|${stableStringify(dateFilter ?? {})}|${order}`;
 
   return cachedRead(
@@ -723,7 +732,7 @@ export const fetchSpecies = (
         speciesDropdownCacheTable,
         cacheKey,
       );
-      if (cached) return cached;
+      if (cached) return speciesInCurrentLanguage(cached, order);
 
       // Same territory/date filter, but cached under a different sort order —
       // still useful offline (e.g. the user just switched sort with no
@@ -732,7 +741,12 @@ export const fetchSpecies = (
         speciesDropdownCacheTable,
         `species|${territory}|${stableStringify(dateFilter ?? {})}|`,
       );
-      if (relaxed) return resortSpeciesDropdownItems(relaxed, order);
+      if (relaxed) {
+        return resortSpeciesDropdownItems(
+          speciesInCurrentLanguage(relaxed, null),
+          order,
+        );
+      }
 
       return null;
     },
@@ -1190,7 +1204,7 @@ const compareSortValues = (a: string | number | null, b: string | number | null)
   if (a == null && b == null) return 0;
   if (a == null) return 1;
   if (b == null) return -1;
-  if (typeof a === "string" && typeof b === "string") return a.localeCompare(b);
+  if (typeof a === "string" && typeof b === "string") return compareNames(a, b);
   return (a as number) - (b as number);
 };
 
@@ -1234,7 +1248,7 @@ export const sortChecklistSpecies = (
 ): ChecklistItem[] => {
   if (order === "name" || order === "-name") {
     const sorted = [...items].sort((a, b) =>
-      (a.name_lang ?? "").localeCompare(b.name_lang ?? "", i18n.language),
+      compareNames(a.name_lang ?? "", b.name_lang ?? ""),
     );
     return order === "-name" ? sorted.reverse() : sorted;
   }
@@ -1317,6 +1331,29 @@ const speciesDropdownSortValue = (
     default:
       return null;
   }
+};
+
+// The cached list carries the language it was fetched in, and the names in every
+// app language next to it. Puts the current one in place, the way the server
+// writes it (`sp_name` is "name / Latin", or the Latin alone when there is no
+// other name), and restores the alphabetical order if anything changed.
+// Entries older than the per-language names keep what they have.
+export const speciesInCurrentLanguage = (
+  items: SpeciesDropdownItem[],
+  order: string | null,
+): SpeciesDropdownItem[] => {
+  let changed = false;
+  const translated = items.map((item) => {
+    const name = i18n.language === "ru" ? item.name_ru : item.name_en;
+    if (!name || name === item.name_lang) return item;
+    changed = true;
+    return {
+      ...item,
+      name_lang: name,
+      label: item.name && item.name !== name ? `${name} / ${item.name}` : name,
+    };
+  });
+  return changed ? resortSpeciesDropdownItems(translated, order) : items;
 };
 
 export const resortSpeciesDropdownItems = <T extends SpeciesDropdownItem>(
@@ -1649,6 +1686,7 @@ export const fetchStat = (
   order: string | null = "name",
   search: string,
   page?: number,
+  perPage?: number,
 ) => {
   const { first_seen, ...rest } = filters;
   filters = rest;
@@ -1664,6 +1702,12 @@ export const fetchStat = (
     firstSeenParams.first_seen_min = date_time_min;
     firstSeenParams.first_seen_max = date_time_max;
   }
+  // Pages of another size are other pages: without this in the cache key the
+  // two would overwrite each other. The default size stays out of the key, so
+  // that what is already cached on the device is still found.
+  const extraParams = perPage
+    ? { ...firstSeenParams, per_page: perPage }
+    : firstSeenParams;
 
   return fetchAbstract<StatPaginatedResponse<SpeciesItem>>(
     "/myapi/stat2/",
@@ -1671,8 +1715,8 @@ export const fetchStat = (
     order,
     search,
     page,
-    firstSeenParams,
-    undefined,
+    extraParams,
+    perPage,
     {
       table: statCacheTable,
       maxEntries: MAX_ENTRIES,
@@ -1680,37 +1724,58 @@ export const fetchStat = (
         ...data,
         results: sortSpeciesItems(data.results, ord),
       }),
-      // Offline and this exact seen/unseen tab was never cached: derive it
-      // from the "all" tab's cache instead of showing an error, since every
-      // item already carries the `seen` flag needed to split it back out.
-      deriveFallback:
-        targetSeen === null
-          ? undefined
-          : () => {
-              const allPrefix = buildListCacheKeyPrefix(
-                "/myapi/stat2/",
-                { ...filters, seen: null },
-                search ?? "",
-                page ?? 1,
-                firstSeenParams,
-              );
-              const allData = getCachedListResponseByPrefix<
-                StatPaginatedResponse<SpeciesItem>
-              >(statCacheTable, allPrefix);
-              if (!allData) return null;
+      deriveFallback: () => {
+        const cachedFirstPage = (
+          seen: boolean | null,
+          params: Record<string, unknown>,
+        ) =>
+          getCachedListResponseByPrefix<StatPaginatedResponse<SpeciesItem>>(
+            statCacheTable,
+            buildListCacheKeyPrefix(
+              "/myapi/stat2/",
+              { ...filters, seen },
+              search ?? "",
+              page ?? 1,
+              params,
+            ),
+          );
 
-              const results = allData.results.filter(
-                (item) => item.seen === targetSeen,
-              );
-              return {
-                ...allData,
-                results,
-                pagination: { ...allData.pagination, count: results.length },
-              };
-            },
+        // Asked for the whole list, and the ordinary first page is all of it.
+        if (perPage) {
+          const paged = cachedFirstPage(targetSeen, firstSeenParams);
+          if (paged?.pagination?.final === 1) return paged;
+        }
+
+        if (targetSeen === null) return null;
+
+        // Offline and this exact seen/unseen tab was never cached: derive it
+        // from the "all" tab's cache instead of showing an error, since every
+        // item already carries the `seen` flag needed to split it back out.
+        const allData = cachedFirstPage(null, extraParams);
+        if (!allData) return null;
+
+        const results = allData.results.filter(
+          (item) => item.seen === targetSeen,
+        );
+        return {
+          ...allData,
+          results,
+          pagination: { ...allData.pagination, count: results.length },
+        };
+      },
     },
   );
 };
+
+// Every row of the statistics list in one go, for the search on the device.
+// 2500 is the most the API gives per page (CustomPagination.max_page_size);
+// the largest country has about 2050 species.
+export const fetchWholeStat = (
+  filters: Filters,
+  order: string | null,
+  search: string,
+  page?: number,
+) => fetchStat(filters, order, search, page, 2500);
 
 export const fetchChecklist = (
   filters: Filters,
@@ -2204,7 +2269,8 @@ const fetchPhotoCollectionPart = <T>(
 ) => {
   const { date, ...restFilters } = filters ?? {};
   const allParams = { ...params, ...restFilters, ...buildDateParams(date) };
-  const cacheKey = `${cacheName}|${stableStringify(allParams as Record<string, unknown>)}`;
+  // The language is in the key: species and family names are the server's.
+  const cacheKey = `${cacheName}|${i18n.language}|${stableStringify(allParams as Record<string, unknown>)}`;
 
   return cachedRead<T>(
     cacheName,
@@ -2257,6 +2323,27 @@ export const fetchPhotoCollectionMissing = (filters: Filters | null) =>
     {},
     filters,
   );
+
+// The language is in the key: the texts are the server's.
+export const fetchAchievements = (): Promise<AchievementsResponse> => {
+  const cacheKey = `achievements|${i18n.language}`;
+
+  return cachedRead(
+    "fetchAchievements",
+    () =>
+      getCachedListResponse<AchievementsResponse>(ratingCacheTable, cacheKey) ??
+      null,
+    async () => {
+      const res = await api.get<AchievementsResponse>("/myapi/achievements/");
+      cacheListResponse(ratingCacheTable, cacheKey, res.data, MAX_ENTRIES);
+      return res.data;
+    },
+  );
+};
+
+export const markAchievementsSeen = async (codes: string[]): Promise<void> => {
+  await api.post("/myapi/achievements/seen/", { codes });
+};
 
 // `kind: "photos"` compares two photographers (PHOTO_YEAR_PLAN.md): the same
 // endpoints, narrowed on the server to species with a counted photo.

@@ -1,7 +1,6 @@
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     showContent: jest.fn(),
     show: jest.fn(),
     hide: jest.fn(),
@@ -62,8 +61,7 @@ import { useProfile } from "../../store/profile-context";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import RatingScreen from "../RatingScreen";
 
@@ -163,17 +161,11 @@ it("handleShare shares a platform-appropriate payload", async () => {
 
   Platform.OS = "ios";
   await render(<RatingScreen />);
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
   expect(shareSpy).toHaveBeenLastCalledWith({ url: expect.any(String) });
 
   Platform.OS = "android";
   await render(<RatingScreen />);
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
   expect(shareSpy).toHaveBeenLastCalledWith({ message: expect.any(String) });
 });

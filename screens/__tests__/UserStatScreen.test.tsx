@@ -28,6 +28,7 @@ jest.mock("@tanstack/react-query", () => ({
 }));
 jest.mock("../../util/fetches", () => ({
   fetchStat: jest.fn(),
+  fetchWholeStat: jest.fn(),
   fetchUserProfile: jest.fn(),
 }));
 jest.mock("../../store/filters-context", () => ({
@@ -86,13 +87,14 @@ jest.mock("../ListScreen", () => ({
 import { Share, Platform } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useQuery } from "@tanstack/react-query";
-import { fetchStat, fetchUserProfile } from "../../util/fetches";
+import { fetchStat, fetchWholeStat, fetchUserProfile } from "../../util/fetches";
 import { useFilters } from "../../store/filters-context";
 import {
   createNavigationMock,
   createRouteMock,
   openOverflow,
   overflowRow,
+  shareButton,
 } from "../test-utils";
 import UserStatScreen from "../UserStatScreen";
 
@@ -155,6 +157,53 @@ describe("fetchFunction (fetchData)", () => {
   });
 });
 
+describe("search", () => {
+  const renderWith = async (seenMode: string, territory: number | null) => {
+    mockFilters(seenMode);
+    await render(<UserStatScreen />);
+    await act(async () => {
+      await latestProps().onFiltersChange({ territory });
+    });
+  };
+
+  it("fetches that user's whole list for the open tab and finds a bird by any name", async () => {
+    await renderWith("seen", 5);
+    const { searchOnDevice, searchPlaceholder } = latestProps();
+    expect(searchPlaceholder).toBe("search_species_hint");
+
+    await searchOnDevice.fetchAll({ territory: 5, user_id: 9 }, "name", "", 1);
+    expect(fetchWholeStat).toHaveBeenCalledWith(
+      { territory: 5, user_id: 9, seen: true },
+      "name",
+      "",
+      1,
+    );
+    expect(fetchStat).not.toHaveBeenCalled();
+
+    const robin = { sp_name_lang: "European Robin", sp_name_ru: "Зарянка" };
+    const owl = { sp_name_lang: "Tawny Owl" };
+    expect(searchOnDevice.filter([robin, owl], "зарянка")).toEqual([robin]);
+  });
+
+  it("offers all species from the seen and unseen tabs, given a country", async () => {
+    await renderWith("unseen", 5);
+    latestProps().searchEmptyActions[0].onPress();
+    expect(mockSetSeenMode).toHaveBeenCalledWith("all");
+
+    await renderWith("all", 5);
+    expect(latestProps().searchEmptyActions).toBeUndefined();
+    await renderWith("seen", null);
+    expect(latestProps().searchEmptyActions).toBeUndefined();
+  });
+
+  it("has no field where the list is empty for want of a country", async () => {
+    await renderWith("all", null);
+    expect(latestProps().searchPlaceholder).toBeNull();
+    await renderWith("seen", null);
+    expect(latestProps().searchPlaceholder).toBe("search_species_hint");
+  });
+});
+
 it("customHeaderBadge formats 'seen / total' when both counts are numbers, else undefined", async () => {
   await render(<UserStatScreen />);
   const { customHeaderBadge } = latestProps();
@@ -208,15 +257,12 @@ it("onFiltersChange without a territory (outside 'seen' mode) swaps noItems to a
   expect(openFilterModal).toHaveBeenCalledTimes(1);
 });
 
-it("shares a platform-appropriate stat url from the menu", async () => {
+it("shares a platform-appropriate stat url from the header", async () => {
   const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
   Platform.OS = "android";
   await render(<UserStatScreen />);
 
-  overflowRow(
-    openOverflow(latestProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(latestProps().headerRightEnd).onPress();
 
   expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining("users/stat/9") });
 });
@@ -227,11 +273,10 @@ describe("moderation actions", () => {
     return openOverflow(latestProps().headerRightEnd, mockShowMenu);
   };
 
-  it("keeps only sorting and filtering as icons, the rest behind the menu", async () => {
+  it("keeps reporting and blocking behind the menu", async () => {
     const items = await openMenu();
 
     expect(items.map((item) => item.label)).toEqual([
-      "share",
       "report_user",
       "block_user",
     ]);

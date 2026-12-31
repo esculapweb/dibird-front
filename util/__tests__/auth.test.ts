@@ -62,6 +62,8 @@ import {
   resendVerificationEmail,
   connectGoogle,
   connectApple,
+  getPendingDeletion,
+  restoreAccount,
 } from "../auth";
 
 const apiPost = api.post as jest.Mock;
@@ -238,6 +240,61 @@ describe("Logout", () => {
   });
 });
 
+const pendingDeletionError = () =>
+  Object.assign(new Error("409"), {
+    code: "UNKNOWN",
+    status: 409,
+    response: {
+      data: {
+        non_field_errors: ["This account will be deleted"],
+        code: "account_pending_deletion",
+        deletion_date: "2027-01-28",
+        restore_token: "signed",
+      },
+    },
+  });
+
+describe("an account that is waiting to be erased", () => {
+  it("is recognized by the server's code", () => {
+    expect(getPendingDeletion(pendingDeletionError())).toEqual({
+      restoreToken: "signed",
+      deletionDate: "2027-01-28",
+    });
+  });
+
+  it.each([
+    ["no response", new Error("offline")],
+    ["a wrong password", { response: { data: { non_field_errors: ["no"] } } }],
+    ["nothing at all", undefined],
+  ])("is not confused with %s", (_name, error) => {
+    expect(getPendingDeletion(error)).toBeNull();
+  });
+
+  it("restoring returns the tokens and leaves saving them to the caller", async () => {
+    apiPost.mockResolvedValueOnce({ data: { access: "a", refresh: "r" } });
+
+    await expect(restoreAccount("signed")).resolves.toEqual({ access: "a", refresh: "r" });
+
+    expect(apiPost).toHaveBeenCalledWith(
+      "/myapi/account/restore/",
+      { token: "signed" },
+      { withCredentials: false },
+    );
+    expect(saveTokens).not.toHaveBeenCalled();
+  });
+
+  it("is not reported to Sentry as a failed Google sign-in", async () => {
+    (GoogleSignin.signIn as jest.Mock).mockResolvedValueOnce({ data: { idToken: "idt" } });
+    (GoogleSignin.getTokens as jest.Mock).mockResolvedValueOnce({ accessToken: "at" });
+    const error = pendingDeletionError();
+    apiPost.mockRejectedValueOnce(error);
+
+    await expect(LoginWithGoogle()).rejects.toBe(error);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+});
+
 describe("LoginWithGoogle", () => {
   it("returns null without signing in when hasPlayServices fails", async () => {
     (GoogleSignin.hasPlayServices as jest.Mock).mockRejectedValueOnce(new Error("no play services"));
@@ -384,6 +441,7 @@ describe("LoginWithApple", () => {
   it("saves the returned tokens and logs sign_up for a new user", async () => {
     (AppleAuthentication.signInAsync as jest.Mock).mockResolvedValueOnce({
       identityToken: "idt",
+      authorizationCode: "one-time-code",
       fullName: { givenName: "Jane", familyName: "Doe" },
     });
     apiPost.mockResolvedValueOnce({
@@ -397,6 +455,8 @@ describe("LoginWithApple", () => {
       {
         access_token: "idt",
         id_token: "idt",
+        // Without it the backend has nothing to revoke on account deletion.
+        code: "one-time-code",
         first_name: "Jane",
         last_name: "Doe",
       },
@@ -560,6 +620,7 @@ describe("connecting a provider to an account already signed in", () => {
   it("posts the Apple identity token to the connect endpoint", async () => {
     (AppleAuthentication.signInAsync as jest.Mock).mockResolvedValueOnce({
       identityToken: "id-token",
+      authorizationCode: "one-time-code",
       fullName: { givenName: "Jane", familyName: "Doe" },
     });
     apiPost.mockResolvedValueOnce({ data: {} });
@@ -572,6 +633,7 @@ describe("connecting a provider to an account already signed in", () => {
       {
         access_token: "id-token",
         id_token: "id-token",
+        code: "one-time-code",
         first_name: "Jane",
         last_name: "Doe",
       },

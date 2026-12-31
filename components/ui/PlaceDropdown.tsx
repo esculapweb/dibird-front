@@ -13,6 +13,7 @@ import { Image } from "expo-image";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { fetchMapPreview } from "../../util/fetches";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { Config } from "../../constants/config";
 import { logError } from "../../services/errors";
 import {
@@ -37,10 +38,11 @@ const ImagePart = ({
   placeData,
   previewUri,
   previewLoading,
-}: ImageTextPartProps) => {
+  onOpen,
+}: ImageTextPartProps & { onOpen: () => void }) => {
+  const { t } = useTranslation();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
-  const navigation = useNavigation<AppStackNavigationProp>();
 
   if (query?.isLoading || previewLoading)
     return (
@@ -69,9 +71,8 @@ const ImagePart = ({
           style={styles.mapOverlay}
           hitSlop={8}
           testID="place-dropdown-open"
-          onPress={() => {
-            navigation.navigate("PlaceDetail", { placeId: value });
-          }}
+          onPress={onOpen}
+          {...nestedButton(t("open_place"))}
         >
           <Ionicons
             name="expand-outline"
@@ -172,6 +173,8 @@ const PlaceDropdown = ({
   error,
   query,
 }: PlaceDropdownProps) => {
+  const { t } = useTranslation();
+  const navigation = useNavigation<AppStackNavigationProp>();
   const { Colors } = useTheme();
   const styles = stylesFn(Colors);
   const name = placeData?.label ?? placeData?.name;
@@ -186,6 +189,14 @@ const PlaceDropdown = ({
     }
     onPress();
   };
+
+  const handleOpen = () =>
+    navigation.navigate("PlaceDetail", { placeId: value as number });
+
+  const isSettled = !query.isLoading && !query.isError;
+  // The same conditions as ImagePart's: the button sits on the map preview.
+  const canOpen = !!(previewUri && value) && isSettled && !previewLoading;
+  const canClear = !!(value && onClear) && isSettled;
 
   useEffect(() => {
     setPreviewUri(null);
@@ -216,6 +227,19 @@ const PlaceDropdown = ({
     <Pressable
       onPress={handlePress}
       disabled={disabled}
+      {...nestedActions([
+        canOpen && {
+          name: "open",
+          label: t("open_place"),
+          onPress: handleOpen,
+        },
+        canClear &&
+          onClear && {
+            name: "clear",
+            label: t("clear_selection"),
+            onPress: onClear,
+          },
+      ])}
       testID="place-dropdown-trigger"
       style={({ pressed }) => [
         styles.card,
@@ -230,6 +254,7 @@ const PlaceDropdown = ({
         placeData={placeData}
         previewUri={previewUri}
         previewLoading={previewLoading}
+        onOpen={handleOpen}
       />
 
       <View style={styles.info}>
@@ -244,10 +269,11 @@ const PlaceDropdown = ({
         {error && <Text style={styles.errorText}>{error}</Text>}
       </View>
 
-      {value && onClear && !query.isLoading && !query.isError && (
+      {canClear && (
         <Pressable
           onPress={onClear}
           hitSlop={8}
+          {...nestedButton(t("clear_selection"))}
           testID="place-dropdown-clear"
           style={{ marginRight: 4 }}
         >

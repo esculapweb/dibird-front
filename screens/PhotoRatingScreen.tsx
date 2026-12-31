@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
+import { shareButton } from "../components/ui/overflowMenu";
 import { fetchPhotoRating } from "../util/fetches";
+import { sharePhotoRating } from "../util/share";
 import RatingCard from "../components/Rating/RatingCard";
 import RatingKindSwitch from "../components/Rating/RatingKindSwitch";
 import { useProfile } from "../store/profile-context";
@@ -34,6 +36,7 @@ const PhotoRatingScreen = () => {
   const { selectedIds, toggle, bottomEl } = useRatingCompareSelection("photos");
 
   const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
+  const [currentSort, setCurrentSort] = useState<string | null>(null);
 
   // The collection opens on the slice this list shows, so its count and place
   // match the row that was tapped. Left to itself it would take the shared
@@ -65,10 +68,22 @@ const PhotoRatingScreen = () => {
         condition: true,
         icon: "images-outline" as const,
         onPress: () => openCollection(),
+        accessibilityLabel: t("my_photo_collection"),
         testID: "photo-rating-my-collection",
       },
     ],
     [openCollection],
+  );
+
+  const headerRightEnd = useMemo(
+    () => [
+      shareButton({
+        onPress: () => {
+          void sharePhotoRating(currentFilters, currentSort);
+        },
+      }),
+    ],
+    [t, currentFilters, currentSort],
   );
 
   const noItems = {
@@ -100,6 +115,7 @@ const PhotoRatingScreen = () => {
       errorTitle={t("rating_unavailable")}
       allowedFilters={["territory", "date"]}
       onFiltersChange={async (val) => setCurrentFilters(val)}
+      onSortChange={async (val) => setCurrentSort(val)}
       renderItem={renderItem}
       getItemId={(item: RatingItem) => item.profile_id}
       noItems={noItems}
@@ -107,6 +123,7 @@ const PhotoRatingScreen = () => {
       title={t("photo_rating")}
       topEl={<RatingKindSwitch value="photos" />}
       headerRightBeginning={headerRightBeginning}
+      headerRightEnd={headerRightEnd}
       bottomEl={bottomEl}
     />
   );

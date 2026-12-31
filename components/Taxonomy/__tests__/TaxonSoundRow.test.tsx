@@ -243,7 +243,7 @@ it("credits the source recording and its licence", async () => {
 });
 
 it("opens the xeno-canto page of the recording, not its download route", async () => {
-  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 
   await renderRow();
   await fireEvent.press(screen.getByTestId(`sound-source-${SOUND.xeno_id}`));
@@ -252,7 +252,7 @@ it("opens the xeno-canto page of the recording, not its download route", async (
 });
 
 it("opens the licence text itself", async () => {
-  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 
   await renderRow();
   await fireEvent.press(screen.getByTestId(`sound-license-${SOUND.xeno_id}`));

@@ -156,8 +156,8 @@ it("hands compressed copies to the caller, one per picked asset", async () => {
 
   expect(manipulate).toHaveBeenCalledTimes(2);
   expect(mockOnPicked).toHaveBeenCalledWith([
-    { uri: "file:///a.jpg-small", takenAt: null },
-    { uri: "file:///b.jpg-small", takenAt: null },
+    { uri: "file:///a.jpg-small", takenAt: null, takenDay: null },
+    { uri: "file:///b.jpg-small", takenAt: null, takenDay: null },
   ]);
 });
 
@@ -182,7 +182,11 @@ it("asks the picker for EXIF and passes the shooting date along", async () => {
 
   expect(launchLibrary).toHaveBeenCalledWith(expect.objectContaining({ exif: true }));
   expect(mockOnPicked).toHaveBeenCalledWith([
-    { uri: "file:///a.jpg-small", takenAt: "2026-05-10T05:30:00.000Z" },
+    {
+      uri: "file:///a.jpg-small",
+      takenAt: "2026-05-10T05:30:00.000Z",
+      takenDay: "2026-05-10",
+    },
   ]);
 });
 

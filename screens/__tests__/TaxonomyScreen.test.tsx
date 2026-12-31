@@ -29,10 +29,9 @@ jest.mock("@expo/vector-icons", () => {
     Ionicons: ({ name }: { name: string }) => <Text>{`icon-${name}`}</Text>,
   };
 });
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     showContent: jest.fn(),
     show: jest.fn(),
     hide: jest.fn(),
@@ -66,8 +65,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import TaxonomyScreen from "../TaxonomyScreen";
 import { setNavigationCallback } from "../../util/navigationCallbacks";
@@ -77,8 +75,8 @@ let mockListProps: Record<string, unknown>;
 const mockNavigation = createNavigationMock();
 
 // The IconsHeader props the screen hands to setOptions, read straight off the
-// headerRight element without mounting it. Sharing is no longer one of them —
-// it lives in the "⋯" menu (see openOverflow).
+// headerRight element without mounting it. Sharing comes in headerRightEnd
+// (see shareButton).
 const headerProps = (): Record<string, unknown> => {
   const options = (mockNavigation.setOptions as jest.Mock).mock.calls.at(-1)![0];
   return options.headerRight().props;
@@ -95,6 +93,7 @@ it("passes the saved sort down to the list", async () => {
   await render(<TaxonomyScreen />);
 
   expect(mockListProps.sort).toBe("ioc_id");
+  expect(mockListProps.onSortPress).toEqual(expect.any(Function));
   expect(mockListProps.rank).toBe(2);
 });
 
@@ -215,10 +214,7 @@ it("shares the catalogue with its current filters", async () => {
   });
 
   await render(<TaxonomyScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   const shared = arg.url ?? arg.message ?? "";
@@ -230,9 +226,9 @@ it("offers no share action while picking a species", async () => {
 
   await render(<TaxonomyScreen />);
 
-  // Its only row gone, the menu button goes with it rather than opening empty.
+  // Nothing to share, so there is no icon either.
   expect(() =>
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
+    shareButton(headerProps().headerRightEnd),
   ).toThrow();
 });
 
@@ -243,10 +239,7 @@ it("shares the extinct list at its own path", async () => {
   mockRoute = createRouteMock("Taxonomy", { rank: 5, extinct: true });
 
   await render(<TaxonomyScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain("/extinct/");
@@ -278,10 +271,7 @@ it("shares the orders list at its own path", async () => {
   mockRoute = createRouteMock("Taxonomy", { rank: 2 });
 
   await render(<TaxonomyScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   const arg = shareSpy.mock.calls[0][0] as { url?: string; message?: string };
   expect(arg.url ?? arg.message ?? "").toContain("/order/");
@@ -297,7 +287,7 @@ it("offers no share on a nested list", async () => {
   await render(<TaxonomyScreen />);
 
   expect(() =>
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
+    shareButton(headerProps().headerRightEnd),
   ).toThrow();
 });
 

@@ -16,6 +16,7 @@ import CheckEmailScreen from "../screens/CheckEmailScreen";
 import ConfirmEmailScreen from "../screens/ConfirmEmailScreen";
 import ForgotPasswordScreen from "../screens/ForgotPasswordScreen";
 import ResetPasswordScreen from "../screens/ResetPasswordScreen";
+import GuestAnalyticsSwitch from "../components/Settings/GuestAnalyticsSwitch";
 import LanguageSwitcher from "../components/Language/LanguageSwitcher";
 import { useTheme } from "../store/theme-context";
 import ThemeSwitcher from "../components/Theme/ThemeSwitcher";
@@ -98,6 +99,7 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
         />
 
         <View style={{ flex: 1 }} />
+        <GuestAnalyticsSwitch />
         <LanguageSwitcher />
         <ThemeSwitcher />
       </DrawerContentScrollView>

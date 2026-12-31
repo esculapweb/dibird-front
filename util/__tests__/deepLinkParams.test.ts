@@ -19,9 +19,36 @@ describe("buildDeepLinkParams", () => {
     ).toEqual({ year: 2024 });
   });
 
-  it("does not emit date params for today/all-type filters", () => {
-    expect(buildDeepLinkParams({ date: { type: "today" } }, null)).toEqual({});
+  it("does not emit date params for an all-type filter", () => {
     expect(buildDeepLinkParams({ date: { type: "all" } }, null)).toEqual({});
+  });
+
+  // Regression: both were dropped, and "this year" is the app's default — a
+  // shared rating opened on the all-time numbers.
+  describe("relative periods", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("sends this year as the year it is now", () => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 30, 12) });
+      expect(buildDeepLinkParams({ date: { type: "this_year" } }, null)).toEqual({
+        year: 2026,
+      });
+    });
+
+    // Late evening and just after midnight: whichever side of UTC the machine
+    // is on, one of the two is another date there.
+    it.each([
+      [0, 5],
+      [23, 55],
+    ])("sends today as the device's date at %i:%i", (hours, minutes) => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 30, hours, minutes) });
+      expect(buildDeepLinkParams({ date: { type: "today" } }, null)).toEqual({
+        date_time_min: "2026-12-30",
+        date_time_max: "2026-12-30",
+      });
+    });
   });
 
   it("formats a range date filter as UTC date_time_min/max", () => {

@@ -41,6 +41,38 @@ export const Login = async (email: string, password: string) => {
   return access;
 };
 
+/**
+ * What a sign-in into an account that is waiting to be erased is refused with
+ * (409, AccountPendingDeletion on the backend). The credentials were right, so
+ * the answer carries a token that cancels the deletion.
+ */
+export interface PendingDeletion {
+  restoreToken: string;
+  // The day the data is erased, "YYYY-MM-DD".
+  deletionDate: string;
+}
+
+export const getPendingDeletion = (error: unknown): PendingDeletion | null => {
+  const data = (error as AppError | undefined)?.response?.data;
+  if (data?.code !== "account_pending_deletion" || !data.restore_token)
+    return null;
+  return {
+    restoreToken: data.restore_token,
+    deletionDate: data.deletion_date ?? "",
+  };
+};
+
+/**
+ * Cancel the deletion. Returns the tokens instead of saving them: saveTokens
+ * swaps the navigator, and the caller has a sheet to close before that.
+ */
+export const restoreAccount = async (
+  token: string,
+): Promise<{ access: string; refresh: string }> => {
+  const { access, refresh } = await post("/myapi/account/restore/", { token });
+  return { access, refresh };
+};
+
 export const CreateUser = async (
   email: string,
   password: string,
@@ -232,7 +264,14 @@ const getGoogleTokens = async (): Promise<{
   return { idToken, accessToken };
 };
 
-/** The Apple half of a sign-in — same split, same reason, as for Google. */
+/**
+ * The Apple half of a sign-in — same split, same reason, as for Google.
+ *
+ * Besides the identity token both callers send `authorizationCode`: the backend
+ * trades it for the token it has to revoke when the account is deleted (an App
+ * Store requirement, myapi/services/apple_tokens.py). It works once and lives
+ * for five minutes, so it cannot be sent later.
+ */
 const getAppleCredential = () =>
   AppleAuthentication.signInAsync({
     requestedScopes: [
@@ -309,6 +348,9 @@ export const LoginWithGoogle = async () => {
       throw error;
     }
 
+    // Not a failure: the person is about to be offered their account back.
+    if (getPendingDeletion(error)) throw error;
+
     Sentry.captureException(error, {
       tags: {
         auth_provider: "google",
@@ -327,7 +369,7 @@ export const LoginWithGoogle = async () => {
 export const LoginWithApple = async () => {
   const credential = await getAppleCredential();
 
-  const { identityToken, fullName } = credential;
+  const { identityToken, authorizationCode, fullName } = credential;
   if (!identityToken) throw new Error("Apple: no identity_token");
 
   const { access, refresh, is_new_user } = await post(
@@ -335,6 +377,7 @@ export const LoginWithApple = async () => {
     {
       access_token: identityToken,
       id_token: identityToken,
+      code: authorizationCode ?? undefined,
       first_name: fullName?.givenName ?? "",
       last_name: fullName?.familyName ?? "",
     },
@@ -385,12 +428,14 @@ export const connectGoogle = async () => {
 
 /** Attach Apple to the account that is already signed in. */
 export const connectApple = async () => {
-  const { identityToken, fullName } = await getAppleCredential();
+  const { identityToken, authorizationCode, fullName } =
+    await getAppleCredential();
   if (!identityToken) throw new Error("Apple: no identity_token");
 
   await post("/auth/apple/connect/", {
     access_token: identityToken,
     id_token: identityToken,
+    code: authorizationCode ?? undefined,
     first_name: fullName?.givenName ?? "",
     last_name: fullName?.familyName ?? "",
   });

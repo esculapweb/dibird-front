@@ -104,11 +104,11 @@ describe("fitContent", () => {
     expect(lastSnapPoints()).toEqual([80, 400, 524]);
   });
 
-  it("rests short content at its own height, with nothing above it", async () => {
+  it("rests short content at its own height, with the top point right above it", async () => {
     await renderLayout(true);
     await sizeContent(200);
 
-    expect(lastSnapPoints()).toEqual([80, 224]);
+    expect(lastSnapPoints()).toEqual([80, 224, 225]);
     expect(lastMapProps()).toMatchObject({ bottomInset: 224, centerBottomPadding: 224 });
   });
 

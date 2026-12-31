@@ -8,7 +8,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import Layout from "../components/ui/Layout";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import TaxonChildrenList from "../components/Taxonomy/TaxonChildrenList";
 import SpeciesViewSwitch from "../components/Taxonomy/SpeciesViewSwitch";
 import { ListSkeleton } from "../components/ui/Skeleton";
@@ -113,29 +113,24 @@ const TaxonomyScreen = () => {
       title: title ?? (extinct ? t("extinct_species") : t(RANK_TITLE_KEY[rank])),
       headerRight: () => (
         <IconsHeader
-          onSortPress={openSortSheet}
           hasActiveFilters={hasTraitFilters(traits)}
           headerRightEnd={[
-            overflowButton([
-              {
-                condition: !!sharePath,
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  if (!sharePath) return;
-                  const url = buildTaxonCatalogUrl(
-                    sharePath,
-                    traits,
-                    sort,
-                    search,
-                  );
-                  track("share_tapped", { type: "taxon_list" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
+            shareButton({
+              condition: !!sharePath,
+              onPress: () => {
+                if (!sharePath) return;
+                const url = buildTaxonCatalogUrl(
+                  sharePath,
+                  traits,
+                  sort,
+                  search,
+                );
+                track("share_tapped", { type: "taxon_list" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
               },
-            ]),
+            }),
           ]}
           onFilterPress={canFilter ? () => openTraitSheet() : undefined}
         />
@@ -147,7 +142,6 @@ const TaxonomyScreen = () => {
     rank,
     extinct,
     t,
-    openSortSheet,
     traits,
     canFilter,
     sharePath,
@@ -209,6 +203,7 @@ const TaxonomyScreen = () => {
         }
         extinct={extinct}
         sort={sort}
+        onSortPress={openSortSheet}
         traits={traits}
         onClearTraits={() => setTraits({})}
         onChangeTraits={setTraits}

@@ -3,7 +3,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleProp, ViewStyle } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { DrawerNavigationProp } from "@react-navigation/drawer";
-import { CompositeNavigationProp, RouteProp } from "@react-navigation/native";
+import {
+  CompositeNavigationProp,
+  NavigatorScreenParams,
+  RouteProp,
+} from "@react-navigation/native";
 import { AxiosResponse } from "axios";
 import { QueryObserverResult } from "@tanstack/react-query";
 import type { Feature, Geometry, GeoJsonProperties } from "geojson";
@@ -86,7 +90,7 @@ export type ErrorCode =
   | "VALIDATION"
   | "UNKNOWN";
 
-interface EmptyStateAction {
+export interface EmptyStateAction {
   label: string;
   onPress: () => void;
 }
@@ -142,6 +146,10 @@ export interface SocialAccountItem {
   email: string | null;
   last_login: string;
   date_joined: string;
+  // Apple only: the backend holds no token to revoke on account deletion, so
+  // the person has to remove DiBird from their Apple Account by hand
+  // (needs_manual_disconnect in myapi/services/apple_tokens.py).
+  needs_manual_disconnect?: boolean;
 }
 
 /** The providers the app can connect on its own — it holds no others' SDKs. */
@@ -214,6 +222,9 @@ export interface Profile {
   // The daily "you were overtaken" push for the rating and the photo year.
   // Optional: a server that predates it does not send it.
   rating_push?: boolean;
+  // May the author's photos be shown on species pages. Null — never answered,
+  // which is what the app asks on (hooks/Profile/useCatalogPhotosConsent.ts).
+  catalog_photos?: boolean | null;
   user: number | null;
   registration_ip: string;
   timezone: string;
@@ -586,6 +597,27 @@ export interface TaxonPhoto {
   ownername: string;
 }
 
+interface SpeciesGalleryPhotoBase {
+  thumb: string;
+  image: string;
+  author: string;
+}
+
+export interface SpeciesFlickrPhoto extends SpeciesGalleryPhotoBase {
+  source: "flickr";
+}
+
+// A user's photo picked for the species page in the admin, with its author's
+// permission. Paths are media-relative, like every observation photo's.
+export interface SpeciesUserPhoto extends SpeciesGalleryPhotoBase {
+  source: "user";
+  photo_id: number;
+  observation_id: number;
+  profile_id: number;
+}
+
+export type SpeciesGalleryPhoto = SpeciesFlickrPhoto | SpeciesUserPhoto;
+
 export interface TaxonSound {
   xeno_id: number;
   type: string;
@@ -716,7 +748,11 @@ export interface TaxonSpeciesDetail extends TaxonDetailBase {
   nonbreeding_region_text?: string | null;
   parents: TaxonParentCrumb[];
   subspecies: TaxonSubspecies[];
+  // Flickr only; read it through speciesGallery() (util/taxonomy.ts).
   photos: TaxonPhoto[];
+  // Flickr and users' photos, the main one first. Absent on responses cached
+  // before the field existed.
+  gallery?: SpeciesGalleryPhoto[];
   sounds: TaxonSound[];
   related: TaxonRelated;
   countries: TaxonCountry[];
@@ -849,6 +885,7 @@ export interface ProfileFormData {
   private: boolean;
   private_diary: boolean;
   rating_push?: boolean;
+  catalog_photos?: boolean | null;
 }
 
 export interface EditorFormData {
@@ -868,6 +905,10 @@ export interface EditorFormData {
 export interface CountryItem {
   territory_id: number;
   name: string;
+  // The name in each app language, for the offline copy (Notion #572). Absent
+  // from a backend older than these fields.
+  name_en?: string | null;
+  name_ru?: string | null;
   code: string;
   favourite: boolean;
 }
@@ -933,6 +974,8 @@ export interface ObservationPhoto {
   local_uri?: string;
   // EXIF shooting date (ISO), when the photo had one — see util/exifDate.ts.
   taken_at?: string | null;
+  // Client-only, for a photo just picked: PickedPhoto.takenDay.
+  taken_day?: string | null;
   // Photo year: whether this photo earns its species a point, and if not, why.
   // Sent to the owner only (null for everyone else and for a photo that is
   // still local). See PHOTO_YEAR_PLAN.md.
@@ -953,6 +996,10 @@ export type PhotoRatingStatus =
 export interface PickedPhoto {
   uri: string;
   takenAt: string | null;
+  // The same date as a "YYYY-MM-DD" on the camera's own calendar. Not derived
+  // from takenAt: that is an instant, and a morning in Tokyo is still the
+  // previous day for a traveller sorting the photos out back in Europe.
+  takenDay: string | null;
 }
 
 /**
@@ -1121,6 +1168,8 @@ export interface PlaceItem extends PlaceItemBase {
 
 export interface IconButtonProps {
   icon: IconType;
+  // What the button does, for VoiceOver and TalkBack: it has no text of its own.
+  accessibilityLabel: string;
   onPress?: () => void | undefined;
   tintColor?: string;
   active?: boolean;
@@ -1206,6 +1255,42 @@ export interface PhotoFrame {
 export interface PhotoFramesResponse {
   count: number;
   results: PhotoFrame[];
+}
+
+// myapi/services/achievements.py on the backend. Titles and hints come ready to
+// print, in the language of the request: a chain added there needs no release
+// here.
+export interface AchievementGoal {
+  code: string;
+  chain: string;
+  level: number;
+  value: number;
+  title: string;
+  hint: string;
+}
+
+export interface Achievement {
+  code: string;
+  chain: string;
+  level: number;
+  title: string;
+  // The date of the observation that reached the level.
+  achieved_at: string;
+  // Not shown to the user yet.
+  is_new: boolean;
+}
+
+export interface AchievementsResponse {
+  // The next level of every unfinished chain, those not started yet last.
+  goals: AchievementGoal[];
+  // The goal of the year in one country: by the id of the country, "any" for
+  // those with nothing recorded this year, null where every level is behind.
+  country_goals?: Record<string, AchievementGoal | null>;
+  // The code of the goal with the least left to do; null without observations.
+  // What the app shows first also depends on the filter: util/mainGoal.ts.
+  nearest: string | null;
+  // Latest first.
+  achieved: Achievement[];
 }
 
 export interface PhotoMissingItem {
@@ -1383,7 +1468,9 @@ export type NavState = {
 
 // The Auth stack (all screens, including those that used to be in the Drawer)
 export type AuthStackParamList = CatalogParamList & {
-  Welcome: undefined;
+  // Holds the guest drawer. The nested type is what lets linking.ts describe the
+  // screen inside it.
+  Welcome: NavigatorScreenParams<AuthDrawerParamList> | undefined;
   Login: { emailConfirmed?: boolean; prefillEmail?: string } | undefined;
   Signup: undefined;
   CheckEmail: { email?: string; mode?: CheckEmailMode };
@@ -1440,7 +1527,8 @@ export type AppStackParamList = CatalogParamList & {
   // has no parameters, and a conditional key would force every use of the stack to
   // know about the onboarding state.
   Onboarding: undefined;
-  Main: undefined;
+  // Holds the drawer, same as Welcome in the guest stack.
+  Main: NavigatorScreenParams<AppDrawerParamList> | undefined;
   Profile: undefined;
   Settings: undefined;
   About: undefined;
@@ -1450,6 +1538,9 @@ export type AppStackParamList = CatalogParamList & {
   Checklist: ScreenWithFilters | undefined;
   Places: ScreenWithFilters | undefined;
   PlaceDetail: { placeId: number; initialPlace?: PlaceItem };
+  // `preselectedId`: the neighbour ticked from the start, when the user came
+  // from the card that suggested merging with it.
+  PlaceMerge: { place: PlaceItem; preselectedId?: number };
   PlaceEditor:
     | {
         place?: PlaceItem;

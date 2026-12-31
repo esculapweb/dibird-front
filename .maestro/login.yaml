@@ -7,26 +7,17 @@
 # since that happens the moment "Continue with email" is tapped, before
 # any credentials are submitted.
 #
-# appId matches the dev-client build (com.dibird.app.dev); other variants:
-# com.dibird.app.preview / com.dibird.app (production).
-#
-# tags: ios — lets .maestro/run.sh's `--include-tags` filter flows by platform.
-appId: com.dibird.app.dev
+# appId comes from run.sh (--env APP_ID). The tags are what its
+# `--include-tags` filters flows by.
+appId: ${APP_ID}
 tags:
   - ios
+  - android
 ---
 # NOTE: icon+label buttons (e.g. "Continue with email") get their
 # accessible text auto-joined as ", Continue with email" — text selectors
 # for those need `.*...*.` regex wrap, not a literal match.
-#
-# clearKeychain in addition to clearState: true — the session token lives
-# in iOS Keychain (expo-secure-store), which clearState does not wipe.
-# Without this, a prior login skips Welcome entirely.
-- clearKeychain
-- launchApp:
-    clearState: true
-
-- runFlow: common/ios-bootstrap.yaml
+- runFlow: common/guest-start.yaml
 
 # Phase 1: wrong password first — proves the attempt is actually
 # submitted and rejected.
@@ -48,7 +39,7 @@ tags:
 - setClipboard: "obviously-wrong-password-123"
 - pasteText
 # Tap a static label rather than hideKeyboard — see
-# common/ios-credential-entry.yaml for why.
+# common/credential-entry.yaml for why.
 - tapOn:
     text: "Welcome back"
 # id selector, not text: ".*Log In.*" ambiguously matches both the header
@@ -59,14 +50,16 @@ tags:
 
 # Phase 2: navigate back to Welcome instead of erasing the wrong password
 # in place — eraseText leaves stray characters behind unreliably.
-- tapOn:
-    id: "BackButton"
-- waitForAnimationToEnd
-- tapOn:
-    text: "Not Now"
-    optional: true
+- runFlow: common/back.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Not Now"
+          optional: true
 - assertVisible: ".*Continue with email.*"
-- runFlow: common/ios-credential-entry.yaml
+- runFlow: common/credential-entry.yaml
 # Confirms landing on the authenticated MainScreen, not just Welcome's
 # absence.
 - assertVisible: ".*Observations.*"

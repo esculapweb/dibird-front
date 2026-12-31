@@ -1,0 +1,22 @@
+# Waits until the place of place-flags.yaml has FAVOURITE, WANT and REMINDER on
+# the server, see common/place-flags-state.js. The change goes through the
+# offline queue, hence the attempts; the optional wait on an element that never
+# exists is the pause between them.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "__never_rendered__"
+          timeout: 2000
+          optional: true
+      - runScript:
+          file: place-flags-state.js
+          env:
+            ACTION: "check"
+            FAVOURITE: ${FAVOURITE}
+            WANT: ${WANT}
+            REMINDER: ${REMINDER}

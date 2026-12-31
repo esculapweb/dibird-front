@@ -15,6 +15,9 @@ export const profileTable = sqliteTable("profile", {
   // like on the server, so a row written before the column existed reads the
   // same as a fresh account.
   ratingPush: integer("rating_push", { mode: "boolean" }).notNull().default(true),
+  // The author's answer about photos on species pages. Nullable on purpose:
+  // null is "never answered", and only that makes the app ask.
+  catalogPhotos: integer("catalog_photos", { mode: "boolean" }),
   registrationIp: text("registration_ip"),
   timezone: text("timezone"),
   territory: integer("territory"),
@@ -49,6 +52,11 @@ export const mutationQueueTable = sqliteTable("mutation_queue", {
 export const countryTable = sqliteTable("country", {
   value: integer("value").primaryKey(),
   label: text("label").notNull(),
+  // `label` is in the language of the request that filled the table; these two
+  // are what an offline read shows after the language was switched. Null in rows
+  // cached before the backend started sending them.
+  nameEn: text("name_en"),
+  nameRu: text("name_ru"),
   code: text("code").notNull(),
   favourite: integer("favourite", { mode: "boolean" }).notNull(),
 });

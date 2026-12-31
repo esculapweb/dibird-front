@@ -1,7 +1,6 @@
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     showContent: jest.fn(),
     show: jest.fn(),
     hide: jest.fn(),
@@ -125,8 +124,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createNavigationMock,
   createRouteMock,
-  openOverflow,
-  overflowRow,
+  shareButton,
 } from "../test-utils";
 import TerritoryListScreen from "../TerritoryListScreen";
 import { useList } from "../../hooks/useList";
@@ -365,10 +363,7 @@ it("shares the list at the site's own path, carrying the current order", async (
   } as never);
 
   await render(<TerritoryListScreen />);
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   expect(sharedUrl(shareSpy)).toContain("/territory/?o=name");
 });
@@ -380,13 +375,13 @@ it("offers no share action while picking a country", async () => {
   await render(<TerritoryListScreen />);
 
   expect(() =>
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
+    shareButton(headerProps().headerRightEnd),
   ).toThrow();
 });
 
-it("opens the sort sheet from the header", async () => {
+it("opens the sort sheet from the line above the countries", async () => {
   await render(<TerritoryListScreen />);
-  (headerProps().onSortPress as () => void)();
+  await fireEvent.press(screen.getByTestId("sort-button"));
 
   expect(mockOpenSortSheet).toHaveBeenCalled();
 });
@@ -429,10 +424,7 @@ it("carries the region and the order into the shared link", async () => {
 
   await render(<TerritoryListScreen />);
   await fireEvent.press(screen.getByTestId("pick-region"));
-  overflowRow(
-    openOverflow(headerProps().headerRightEnd, mockShowMenu),
-    "share",
-  ).onPress();
+  shareButton(headerProps().headerRightEnd).onPress();
 
   expect(sharedUrl(shareSpy)).toContain("/territory/?region=15&o=name");
 });

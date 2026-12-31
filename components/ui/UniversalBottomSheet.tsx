@@ -26,6 +26,7 @@ import {
 } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import {
@@ -56,7 +57,8 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
   const { t } = useTranslation();
   const { height: screenHeight } = useWindowDimensions();
   const { Colors } = useTheme();
-  const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
+  const styles = stylesFn(Colors, insets);
   const bottomSheetRef = useRef<BottomSheetModal>(null);
   const [payload, setPayload] = useState<SheetPayload | null>(null);
   const [inputValue, setInputValue] = useState("");
@@ -334,7 +336,15 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
       enableContentPanningGesture={!content?.disableContentPanning}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      // Despite "adjustResize" in the manifest: that value makes gorhom leave
+      // the sheet where it is and rely on the window shrinking, and an
+      // edge-to-edge window does not shrink for the keyboard, which then covered
+      // the whole sheet — the field and the buttons (Notion #554).
+      // With "adjustPan" gorhom lifts the sheet itself, as it does on iOS.
+      android_keyboardInputMode="adjustPan"
+      // Lifted by the keyboard, a tall sheet (the dictation list) goes up to the
+      // top of its container: keep that below the status bar.
+      topInset={insets.top}
       onChange={handleChange}
       onDismiss={handleDismiss}
       backdropComponent={(props) => (
@@ -351,6 +361,17 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
         shadowOpacity: 0.08,
         shadowRadius: 8,
         elevation: 10,
+        // gorhom paints the background on a child view, so the view carrying
+        // the shadow is transparent: iOS then has no outline to build a
+        // shadowPath from, renders the shadow from pixels and warns on every
+        // frame of the sheet's animation. Same color and corners as
+        // backgroundStyle below, so nothing changes visually. iOS only: on
+        // Android a background would make `elevation` start casting a shadow.
+        ...(Platform.OS === "ios" && {
+          backgroundColor: Colors.primary100,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+        }),
       }}
       backgroundStyle={{
         backgroundColor: Colors.primary100,
@@ -571,7 +592,7 @@ const UniversalBottomSheet = forwardRef<BottomSheetRef>((_, ref) => {
 UniversalBottomSheet.displayName = "UniversalBottomSheet";
 export default UniversalBottomSheet;
 
-const stylesFn = (Colors: ThemeColors) =>
+const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
   StyleSheet.create({
     outer: {
       alignItems: "center",
@@ -579,7 +600,10 @@ const stylesFn = (Colors: ThemeColors) =>
     },
     container: {
       paddingHorizontal: 20,
-      paddingBottom: 24,
+      // The app is edge-to-edge, so the sheet runs under the system bar.
+      // Android's three-button bar is 48dp: with a fixed 24 it lay over the
+      // last button, and a tap on it minimised the app (2026-12-29).
+      paddingBottom: Math.max(24, insets.bottom),
       paddingTop: 8,
       gap: 10,
       width: "100%",

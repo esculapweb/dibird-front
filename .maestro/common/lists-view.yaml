@@ -1,0 +1,22 @@
+# Puts observations, diaries and places back from the map to the list:
+# useMapViewMode remembers the choice in AsyncStorage, across sign-outs, and
+# the other flows expect rows. Expects MainScreen, ends on MainScreen.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- runFlow:
+    file: list-view.yaml
+    env:
+      SECTION: Observations
+      SWITCH: observations-view
+- runFlow:
+    file: list-view.yaml
+    env:
+      SECTION: Diaries
+      SWITCH: diaries-view
+- runFlow:
+    file: list-view.yaml
+    env:
+      SECTION: Places
+      SWITCH: places-view

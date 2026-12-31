@@ -313,6 +313,45 @@ describe("fetchStat (resort + seen-split deriveFallback)", () => {
     expect(params).not.toHaveProperty("first_seen");
   });
 
+  it("asks for the whole list under a cache key of its own", async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { results: [] } });
+    const cachedKey = () =>
+      (listCacheRepository.cacheListResponse as jest.Mock).mock.calls.at(-1)[1];
+
+    await fetches.fetchStat({ territory: 5 }, "name", "", 1);
+    const pagedKey = cachedKey();
+    await fetches.fetchWholeStat({ territory: 5 }, "name", "", 1);
+
+    expect((api.get as jest.Mock).mock.calls.at(-1)[1].params).toMatchObject({
+      per_page: 2500,
+      o: "name",
+    });
+    expect(cachedKey()).not.toBe(pagedKey);
+    // What devices already hold is found by this key — it must not change.
+    expect(pagedKey).not.toContain("per_page");
+  });
+
+  it("offline, takes the ordinary first page for the whole list only if there are no more", async () => {
+    const err = new Error("boom");
+    (api.get as jest.Mock).mockRejectedValue(err);
+    (listCacheRepository.getCachedListResponse as jest.Mock).mockReturnValue(undefined);
+    const paged = (final: number) => (_table: unknown, prefix: string) =>
+      prefix.includes("per_page")
+        ? undefined
+        : { results: [{ species_id: 1 }], pagination: { count: 1, final } };
+    const byPrefix = listCacheRepository.getCachedListResponseByPrefix as jest.Mock;
+
+    byPrefix.mockImplementation(paged(1));
+    const result = await fetches.fetchWholeStat({ territory: 5 }, null, "", 1);
+    expect(result.results).toEqual([{ species_id: 1 }]);
+
+    byPrefix.mockImplementation(paged(3));
+    await expect(
+      fetches.fetchWholeStat({ territory: 5 }, null, "", 1),
+    ).rejects.toBe(err);
+    byPrefix.mockReset();
+  });
+
   it("does not attempt to derive from the 'all' tab when the target tab already is 'all'", async () => {
     const err = new Error("boom");
     (api.get as jest.Mock).mockRejectedValue(err);

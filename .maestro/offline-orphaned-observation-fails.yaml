@@ -32,7 +32,12 @@ tags:
 # entities this flow creates are gone by the end (the diary by deletion, the
 # observation by discarding its failed mutation), so it nets to zero without
 # either of them ever reaching the server.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 
 - runFlow: common/android-bootstrap.yaml
 
@@ -64,13 +69,6 @@ tags:
 - tapOn: ".*Location.*"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "diary-save-button"
 
 # ---- CREATE an Observation inside that still-unsynced Diary ----
 # Creating a diary goes on to its first observation with the species list
@@ -90,13 +88,6 @@ tags:
     id: "select-multiple-done"
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 # A diary-scoped save returns to the diary it was opened from (returnMode
 # "back"), unlike the quick-action path which replaces onto the new record.

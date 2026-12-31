@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 
-import { createTestDb, loadRepos } from "../testDb";
+import { createTestDb, loadRepos, sqlSentBy } from "../testDb";
 import { mutationQueueTable, profileTable } from "../../../services/db/schema";
 import * as schema from "../../../services/db/schema";
 import { Profile } from "../../../types";
@@ -60,6 +60,30 @@ describe("rating_push", () => {
     });
 
     expect(profileRepository.rowToProfile(rawRow()!).rating_push).toBe(false);
+  });
+});
+
+describe("catalog_photos", () => {
+  // "Not asked yet" has to survive the mirror: read back as "no", it would
+  // silently cancel the question.
+  it("stays unanswered when the server does not send it, or sends null", () => {
+    profileRepository.upsertProfileFromServer(SERVER_PROFILE);
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBeNull();
+
+    profileRepository.upsertProfileFromServer({ ...SERVER_PROFILE, catalog_photos: null });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBeNull();
+  });
+
+  it.each([true, false])("round-trips the answer %s", (answer) => {
+    profileRepository.upsertProfileFromServer({ ...SERVER_PROFILE, catalog_photos: answer });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBe(answer);
+  });
+
+  it.each([true, false])("keeps an answer %s given offline", (answer) => {
+    profileRepository.upsertProfileFromServer(SERVER_PROFILE);
+    profileRepository.applyLocalPatch({ catalog_photos: answer });
+    expect(profileRepository.rowToProfile(rawRow()!).catalog_photos).toBe(answer);
+    expect(mutationsFor("profile")).toHaveLength(1);
   });
 });
 
@@ -325,6 +349,16 @@ describe("clearProfile", () => {
     expect(rawRow()).toBeUndefined();
     expect(mutationsFor("profile")).toHaveLength(0);
     expect(mutationsFor("avatar")).toHaveLength(0);
+  });
+
+  // SQLite does not call the update hook for a DELETE without WHERE, so the
+  // profile context kept the signed-out user on screen (Notion #555).
+  it("deletes the row in a way that live queries notice", () => {
+    const deletes = sqlSentBy(db, () => profileRepository.clearProfile()).filter(
+      (sql) => sql.startsWith('delete from "profile"'),
+    );
+
+    expect(deletes).toEqual([expect.stringContaining(" where ")]);
   });
 });
 

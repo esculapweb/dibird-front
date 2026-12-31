@@ -1,7 +1,6 @@
-const mockShowMenu = jest.fn();
 jest.mock("../../services/bottomSheet", () => ({
   BottomSheet: {
-    showMenu: (payload: unknown) => mockShowMenu(payload),
+    showMenu: jest.fn(),
     showContent: jest.fn(),
     show: jest.fn(),
     hide: jest.fn(),
@@ -82,7 +81,7 @@ import Toast from "react-native-toast-message";
 import { useQuery } from "@tanstack/react-query";
 import { fetchRatingCompareHeader } from "../../util/fetches";
 import { useProfile } from "../../store/profile-context";
-import { createRouteMock, openOverflow, overflowRow } from "../test-utils";
+import { createRouteMock, shareButton } from "../test-utils";
 import RatingsCompareScreen from "../RatingsCompareScreen";
 
 const mockRoute = createRouteMock<{
@@ -191,10 +190,7 @@ describe("handleShare", () => {
     (useProfile as jest.Mock).mockReturnValue({ profile: {} });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<RatingsCompareScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, mockShowMenu),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
     expect(shareSpy).not.toHaveBeenCalled();
   });
 
@@ -202,10 +198,7 @@ describe("handleShare", () => {
     (useProfile as jest.Mock).mockReturnValue({ profile: { user: 1, private: true } });
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     await render(<RatingsCompareScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, mockShowMenu),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
 
     expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: "profile_private" }));
     expect(shareSpy).not.toHaveBeenCalled();
@@ -215,10 +208,7 @@ describe("handleShare", () => {
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
     Platform.OS = "ios";
     await render(<RatingsCompareScreen />);
-    overflowRow(
-      openOverflow(latestProps().headerRightEnd, mockShowMenu),
-      "share",
-    ).onPress();
+    shareButton(latestProps().headerRightEnd).onPress();
     expect(shareSpy).toHaveBeenCalledWith({ url: expect.stringContaining("users/compare/1/2/") });
   });
 });

@@ -37,7 +37,7 @@ import ProfileAvatar from "../components/Profile/ProfileAvatar";
 import ObservationPhotos from "../components/Observation/ObservationPhotos";
 import { useProfileDisplay } from "../hooks/Profile/useProfileDisplay";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import Layout from "../components/ui/Layout";
 import { AppStackNavigationProp, AppStackRouteProp } from "../types";
 import { useConfirmDelete } from "../hooks/useConfirmDelete";
@@ -160,6 +160,7 @@ const ObservationDetailScreen = () => {
           }),
         icon: "create-outline" as const,
         disabled: !observation || updateMutation.isPending,
+        accessibilityLabel: t("edit"),
         testID: "observation-edit-button",
       },
     ],
@@ -172,19 +173,16 @@ const ObservationDetailScreen = () => {
     [observation, observationId],
   );
 
-  // Editing stays an icon — it is what the owner comes here for. Sharing and
-  // deleting move into the menu: one is occasional, the other destructive, and
-  // both read better with a label than as a pictogram.
+  // Editing stays an icon — it is what the owner comes here for. Deleting is
+  // destructive and reads better with a label, so it goes under the menu.
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        onPress: () => {
+          void handleShare();
         },
+      }),
+      overflowButton([
         {
           condition: !!observation?.is_owner,
           label: t("delete_observation"),

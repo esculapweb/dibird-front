@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { mutationQueueTable } from "../../services/db/schema";
@@ -53,6 +53,15 @@ export const claimNextMutation = (entity: string): MutationRow | null =>
       .run();
     return { ...row, status: "inflight" };
   });
+
+// Any status counts: a rejected ("error") mutation is as unsent as a waiting one.
+export const hasQueuedMutations = (entities: string[]): boolean =>
+  db
+    .select({ id: mutationQueueTable.id })
+    .from(mutationQueueTable)
+    .where(inArray(mutationQueueTable.entity, entities))
+    .limit(1)
+    .all().length > 0;
 
 // The mutation is done with — applied, or dropped as pointless. A no-op if
 // the row is already gone (e.g. the user deleted the unsynced draft meanwhile).

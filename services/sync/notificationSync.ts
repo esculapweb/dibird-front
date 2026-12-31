@@ -82,8 +82,8 @@ const runNotificationSyncInternal = async () => {
     } catch (e) {
       const error = e as AppError;
       if (isLoggedOutError(error)) {
-        // Forced logout mid-pass (services/api.ts): keep everything for the
-        // next session, and no retry timer — nothing can sync while signed out.
+        // Forced logout mid-pass (services/api.ts): no retry timer — nothing can
+        // sync while signed out. ProfileProvider drops the queue on logout.
         notificationRepository.requeuePendingMutation(mutation.id);
         return;
       }

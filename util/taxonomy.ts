@@ -1,4 +1,5 @@
 import { Config } from "../constants/config";
+import { SpeciesGalleryPhoto, TaxonSpeciesDetail } from "../types";
 
 // Taxon images come back in three shapes depending on the endpoint:
 // an absolute URL (group lists are serialized by an ImageField), a raw
@@ -11,6 +12,19 @@ export const resolveTaxonImage = (path?: string | null): string | null => {
   if (path.startsWith("/")) return `${Config.mediaBaseUrl}${path}`;
   return `${Config.mediaUrl}/${path}`;
 };
+
+// Photos of a species, the main one first. An answer without `gallery` comes
+// from a server or a cache older than the field: Flickr photos are all it has.
+export const speciesGallery = (
+  detail?: Pick<TaxonSpeciesDetail, "photos" | "gallery"> | null,
+): SpeciesGalleryPhoto[] =>
+  detail?.gallery ??
+  (detail?.photos ?? []).map(({ thumb, url, ownername }) => ({
+    source: "flickr",
+    thumb,
+    image: url,
+    author: ownername,
+  }));
 
 // List/tree rows carry `name` as a display string — "Osprey / Pandion
 // haliaetus" when the localized name differs from the scientific one, plain

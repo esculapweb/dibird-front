@@ -11,209 +11,148 @@
 # Guest flows deliberately use common/connect.yaml instead — signing in is the
 # one thing they must not do.
 #
+# What a miss costs, and why nothing here just looks for a screen that might be
+# there. An optional tap or a `when: visible` on something absent searches for
+# 7s, and so does a `when: notVisible` on something present. The 7s run from
+# the last command Maestro counts as an interaction, and that includes
+# waitForAnimationToEnd, evalScript and any runFlow that has just finished — so
+# in a chain of such checks the first one pays, and removing it merely hands
+# the bill to the next (Notion #529: that was half of a batch). Free are the
+# checks that succeed, `when: true: ${...}`, which never looks at the screen,
+# and `notVisible` on something absent. Hence the shape below: one wait for any
+# screen we know, read which one it is, branch on the text.
+#
 # appId is inert here — see common/back.yaml.
 appId: ${APP_ID}
 ---
 - runFlow: connect.yaml
 
-# Every step below decides what to do from what is on screen, so none of them
-# may run before the JS has drawn anything: on a slow start the budget of the
-# app was unwound before it existed (Notion #491, 2026-11-08; see the MainScreen
-# wait further down). toast-container is mounted at the root of App.tsx on every
-# screen, signed in or not, so it means "JS is running" and nothing about where.
-# Optional: an app that never starts still fails below, on the assertion that
-# names MainScreen. The long timeout is only paid when something is broken.
-- extendedWaitUntil:
-    visible:
-      id: "toast-container"
-    timeout: 120000
-    optional: true
-
 # The deep link in connect.yaml can fail to start the app at all: no new process
 # after stopApp + openLink, the Android launcher on screen for the whole wait
-# above, and then the unwind below pressing back on the launcher
+# there, and then the unwind below pressing back on the launcher
 # (account-change-password in the 2026-12-17 Android batch; green on its own
-# rerun). Nothing on screen can recover from that, so connect once more. A
-# single visibility check when the app is up; on a JS start that is merely
-# slower than the wait above, it costs one more cold start, nothing else.
+# rerun). Nothing on screen can recover from that, so connect once more. On a
+# JS start that is merely slower than that wait, it costs one more cold start,
+# nothing else.
 - runFlow:
     when:
-      notVisible:
-        id: "toast-container"
-    commands:
-      - runFlow: connect.yaml
-      - extendedWaitUntil:
-          visible:
-            id: "toast-container"
-          timeout: 120000
-          optional: true
+      true: ${!output.jsStarted}
+    file: connect.yaml
 
-# A run that died on the Login form — or a session left there by hand — puts
-# the app inside AuthStack but *past* its root, and the sign-in guard below
-# recognises only Welcome, by its "Continue with email" button. Nothing then
-# signs in, and the bounded unwind further down presses back three times from
-# an AuthStack screen: Login -> Welcome -> out of the app, onto the launcher,
-# where no later step can recover. That cascade cost a whole batch on
-# 2026-08-15. One back turns Login into Welcome and the guard below takes it
-# from there. Cheap when nothing is wrong — a single visibility check.
+# The app must settle on some screen before anything is decided: otherwise the
+# unwind runs against an app that is about to show MainScreen, and `back` from
+# the stack root walks out of the app and onto the Android launcher, where
+# nothing can recover. The first screen after a cold start may take long; the
+# waits inside the loop are short, because by then the app is up.
 #
-# Only Login is handled: it is the one leftover seen in practice, and it is
-# the screen every flow passes through. The other AuthStack screens (Signup,
-# CheckEmail, ConfirmEmail) would need the same treatment if a flow ever
-# starts dying on them.
-- runFlow:
-    when:
-      visible:
-        id: "login-submit-button"
-    commands:
-      - runFlow: back.yaml
-
-- runFlow:
-    when:
-      visible: ".*Continue with email.*"
-    file: credential-entry.yaml
-
-# onboarding.yaml starts the flow by hand ("Replay onboarding"), and that
-# writes the `onboarding_pending` flag to disk. A run that dies in the middle
-# leaves it set — and then AppStack makes Onboarding the *root* of the stack
-# for every flow after it, so none of them reach MainScreen at all and the
-# report blames flows that were never broken (the same cascade shape as
-# ensure-english.yaml below, but total). Close whatever is left of the flow:
-# "Skip" on the ordinary steps, "Done" on the success screen, which has no
-# skip button. Both clear the flag. Cheap when nothing is wrong — two
-# visibility checks that skip the whole block.
-- runFlow:
-    when:
-      visible:
-        id: "onboarding-skip"
-    commands:
-      - tapOn:
-          id: "onboarding-skip"
-      - waitForAnimationToEnd
-- runFlow:
-    when:
-      visible:
-        id: "onboarding-success"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-      - waitForAnimationToEnd
-
-# A sheet left open by a previous run that died mid-flow comes back with the
-# restored screen, and it swallows the back gesture — on iOS there is no way
-# to unwind out from under it at all, since the header's back button is behind
-# the sheet. Dismiss it first if it's there; optional, because most runs have
-# nothing to dismiss.
-- tapOn:
-    id: "bottom-sheet-cancel-button"
-    optional: true
-
-# A guest flow that died mid-way leaves no session *and* a catalogue screen
-# restored on top of Welcome (guest-deeplink-no-session.yaml failing on the
-# species page took settings-language-switch down with it, 2026-10-28). The
-# sign-in guard above saw no Welcome and skipped, and the unwind then backed
-# out onto Welcome with nobody signing in. Hence the same guard inside every
-# unwind step: whichever `back` reaches Welcome signs in from there, and the
-# steps after it find MainScreen and skip. On Android that also stops the next
-# `back` from leaving the app from the AuthStack root.
-#
-# A warm relaunch can reopen on whatever screen was last open (React
-# Navigation restore), not necessarily MainScreen — pop back until the
-# MainScreen-only quick action appears. Bounded, not blind: `back` at the
-# stack root exits the app on Android, and iOS's BackButton simply isn't there
-# to tap. optional: true on the first wait so a cold start (JS thread not
-# painted yet) falls through to the unwind steps instead of hard-failing.
-#
-# The wait must not end before the app has settled on some screen: otherwise
-# the unwind below runs against an app that is about to show MainScreen, and
-# three `back`s from the stack root walk out of the app and onto the Android
-# launcher, where nothing can recover.
-#
-# The timeout looks far too long, and is not: Maestro counts it from the last
-# interaction (the deep link in connect.yaml), not from the start of this wait,
-# so everything above has already spent it. A 25s bound had expired before the
-# app existed and returned in 0.4s (Notion #491). It must stay above the
-# toast-container bound plus the time MainScreen needs after that.
-#
-# It is still quick on a leftover screen, because it accepts any state the steps
-# below know how to handle: MainScreen ("+ Observation", in either language),
-# Welcome, or a pushed screen's back button: "Navigate up" on Android, "Back"
-# on iOS (the accessibility label of id: BackButton, see back.yaml). Without
-# the iOS label a leftover screen matched nothing and cost the full wait —
-# ~140s on every flow that started from one (2026-12-16).
+# Known screens — the same regex three times below, Maestro has no way to name
+# it once:
+#  - MainScreen: "+ Observation", in either language;
+#  - Welcome: "Continue with email";
+#  - onboarding: "Skip", in either language;
+#  - anything pushed on top: its back button, "Navigate up" on Android, "Back"
+#    on iOS (the accessibility label of id: BackButton, see back.yaml).
 - extendedWaitUntil:
-    visible: ".*\\+ (Observation|Наблюдение).*|Navigate up|Back|.*Continue with email.*"
+    visible: ".*\\+ (Observation|Наблюдение).*|.*Continue with email.*|Skip|Пропустить|Navigate up|Back"
     timeout: 150000
     optional: true
-- runFlow:
-    when:
-      notVisible:
-        id: "quick-action-observation"
+
+- evalScript: ${output.onMain = false}
+# One step per pass, whatever is on screen. Bounded, not blind: `back` at the
+# stack root exits the app on Android, and iOS's BackButton simply isn't there
+# to tap. A healthy run leaves on the first pass; five are enough for three
+# leftover screens on top of Welcome plus the login.
+- repeat:
+    times: 5
+    while:
+      true: ${!output.onMain}
     commands:
-      - runFlow: back.yaml
-      - runFlow:
-          when:
-            visible: ".*Continue with email.*"
-          commands:
-            - runFlow: credential-entry.yaml
-            # The login round-trip outlasts the 4s wait below, and a step
-            # that misses MainScreen presses `back` on it.
-            - extendedWaitUntil:
-                visible:
-                  id: "quick-action-observation"
-                timeout: 25000
-                optional: true
+      - evalScript: ${output.screen = ""}
       - extendedWaitUntil:
-          visible:
-            id: "quick-action-observation"
+          visible: ".*\\+ (Observation|Наблюдение).*|.*Continue with email.*|Skip|Пропустить|Navigate up|Back"
           timeout: 4000
           optional: true
-- runFlow:
-    when:
-      notVisible:
-        id: "quick-action-observation"
-    commands:
-      - runFlow: back.yaml
+      # Not a bare copyTextFrom: with nothing to copy it would leave the text of
+      # an earlier step in maestro.copiedText, and that reads as an answer.
       - runFlow:
           when:
-            visible: ".*Continue with email.*"
+            visible: ".*\\+ (Observation|Наблюдение).*|.*Continue with email.*|Skip|Пропустить|Navigate up|Back"
           commands:
-            - runFlow: credential-entry.yaml
-            # The login round-trip outlasts the 4s wait below, and a step
-            # that misses MainScreen presses `back` on it.
-            - extendedWaitUntil:
-                visible:
-                  id: "quick-action-observation"
-                timeout: 25000
-                optional: true
-      - extendedWaitUntil:
-          visible:
-            id: "quick-action-observation"
-          timeout: 4000
-          optional: true
-- runFlow:
-    when:
-      notVisible:
-        id: "quick-action-observation"
-    commands:
-      - runFlow: back.yaml
+            - copyTextFrom: ".*\\+ (Observation|Наблюдение).*|.*Continue with email.*|Skip|Пропустить|Navigate up|Back"
+            - evalScript: ${output.screen = maestro.copiedText}
+
+      # A sheet left open by a previous run that died mid-flow comes back with
+      # the restored screen, and it swallows the back gesture — on iOS there is
+      # no way to unwind out from under it at all, since the header's back
+      # button is behind the sheet. Asked the other way round ("is it absent?"),
+      # because that is the answer that comes at once.
+      - evalScript: ${output.sheetOpen = true}
       - runFlow:
           when:
-            visible: ".*Continue with email.*"
+            notVisible:
+              id: "bottom-sheet-cancel-button"
+          commands:
+            - evalScript: ${output.sheetOpen = false}
+      - runFlow:
+          when:
+            true: ${output.sheetOpen}
+          commands:
+            - tapOn:
+                id: "bottom-sheet-cancel-button"
+                optional: true
+            - waitForAnimationToEnd
+
+      - runFlow:
+          when:
+            true: ${output.screen.includes("+ ")}
+            visible:
+              id: "quick-action-observation"
+          commands:
+            - evalScript: ${output.onMain = true}
+
+      # Welcome — on its own, or uncovered by a `back` of an earlier pass: a
+      # guest flow that died mid-way leaves no session *and* a catalogue screen
+      # restored on top of it (guest-deeplink-no-session.yaml failing on the
+      # species page took settings-language-switch down with it, 2026-10-28).
+      # The login round-trip has to be waited out here: until it is over the
+      # screen is still Login, and the next pass would press `back` on it.
+      - runFlow:
+          when:
+            true: ${output.screen.includes("Continue with email")}
           commands:
             - runFlow: credential-entry.yaml
-            # The login round-trip outlasts the 4s wait below, and a step
-            # that misses MainScreen presses `back` on it.
             - extendedWaitUntil:
-                visible:
-                  id: "quick-action-observation"
+                visible: ".*\\+ (Observation|Наблюдение).*|Skip|Пропустить"
                 timeout: 25000
                 optional: true
-      - extendedWaitUntil:
-          visible:
-            id: "quick-action-observation"
-          timeout: 4000
-          optional: true
+
+      # onboarding.yaml starts the flow by hand ("Replay onboarding"), and that
+      # writes the `onboarding_pending` flag to disk. A run that dies in the
+      # middle leaves it set — and then AppStack makes Onboarding the *root* of
+      # the stack for every flow after it, so none of them reach MainScreen at
+      # all and the report blames flows that were never broken (the same cascade
+      # shape as ensure-english.yaml below, but total). "Skip" clears the flag.
+      # A restart always reopens it on the first step, which has that button;
+      # the success screen, which doesn't, exists only within one process.
+      - runFlow:
+          when:
+            true: ${output.screen === "Skip" || output.screen === "Пропустить"}
+          commands:
+            - tapOn:
+                id: "onboarding-skip"
+            - waitForAnimationToEnd
+
+      # Everything else is a screen to leave. A warm relaunch can reopen on
+      # whatever was last open (React Navigation restore), not necessarily
+      # MainScreen. That includes Login, left by a run that died on the form:
+      # one back turns it into Welcome, and the next pass signs in from there.
+      # An unknown screen (empty text) goes the same way, hence "none of the
+      # above" rather than the names of the back buttons.
+      - runFlow:
+          when:
+            true: ${!output.onMain && !output.screen.includes("Continue with email") && output.screen !== "Skip" && output.screen !== "Пропустить"}
+          file: back.yaml
+
 - extendedWaitUntil:
     visible:
       id: "quick-action-observation"
@@ -221,5 +160,9 @@ appId: ${APP_ID}
 
 # Last, because it needs MainScreen to be up: undo a Russian interface left
 # behind by a language flow that died halfway. Every flow after such a failure
-# would otherwise look for English text that isn't there.
-- runFlow: ensure-english.yaml
+# would otherwise look for English text that isn't there. output.screen is the
+# text MainScreen was recognised by.
+- runFlow:
+    when:
+      true: ${output.screen.includes("Наблюдение")}
+    file: ensure-english.yaml

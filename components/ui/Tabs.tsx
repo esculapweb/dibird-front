@@ -1,4 +1,4 @@
-import { StyleSheet, View, Pressable, Text } from "react-native";
+import { Platform, StyleSheet, View, Pressable, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -72,17 +72,27 @@ const Tabs = <T extends string>({ tabOptions, tabsMode, setTabsMode }: TabsProps
 
 export default Tabs;
 
-const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
-  StyleSheet.create({
+// The labels may dip 8pt into the iOS home indicator's zone: the indicator is a
+// thin line at its very bottom. Android's three-button bar fills its whole 48dp
+// and cut the labels in half (2026-12-29), so there the inset is kept in full.
+const HOME_INDICATOR_OVERLAP = 8;
+
+const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) => {
+  const bottom =
+    Platform.OS === "ios"
+      ? insets.bottom - HOME_INDICATOR_OVERLAP
+      : insets.bottom;
+
+  return StyleSheet.create({
     container: {
       flexDirection: "row",
       backgroundColor: Colors.primary100,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: Colors.tabBorder,
-      paddingBottom: Math.max(16, insets.bottom - 8),
+      paddingBottom: Math.max(16, bottom),
     },
     containerCompact: {
-      paddingBottom: Math.max(4, insets.bottom - 8),
+      paddingBottom: Math.max(4, bottom),
     },
     tab: {
       flex: 1,
@@ -137,3 +147,4 @@ const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
       color: Colors.main100,
     },
   });
+};

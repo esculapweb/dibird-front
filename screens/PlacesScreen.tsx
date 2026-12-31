@@ -199,6 +199,7 @@ const PlacesScreen = () => {
         allowedFilters={MAP_FILTERS}
         errorTitle={t("places_unavailable")}
         onAdd={handleAdd}
+        addLabel={t("add_place")}
         title={t("places")}
         staleTime={StaleTime.FIVE_MINUTES}
         topEl={viewSwitch}
@@ -242,6 +243,7 @@ const PlacesScreen = () => {
       allowedFilters={LIST_FILTERS}
       errorTitle={t("places_unavailable")}
       onAdd={handleAdd}
+      addLabel={t("add_place")}
       onFiltersChange={async (val) => setCurrentFilters(val)}
       renderItem={renderItem}
       noItems={noItems}

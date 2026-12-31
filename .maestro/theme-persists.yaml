@@ -1,0 +1,64 @@
+# The dark theme survives a restart, and "Auto" gives the choice back to the
+# system.
+#
+# store/theme-context.tsx keeps the choice in AsyncStorage and reads it before
+# the first screen is drawn; what only a device shows is that round trip. The
+# selected button is what is checked — it is drawn from the same value the
+# colours are.
+#
+# Restored to "Auto" from onFlowComplete too: the theme is the installation's,
+# and somebody looking at the simulator after a red run should not wonder why
+# everything is dark.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.themeChanged === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/open-theme.yaml
+        - tapOn:
+            id: "theme-settings-auto"
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow: common/open-theme.yaml
+- assertVisible:
+    id: "theme-settings-auto"
+    selected: true
+
+- evalScript: ${output.themeChanged = true}
+- tapOn:
+    id: "theme-settings-dark"
+- extendedWaitUntil:
+    visible:
+      id: "theme-settings-dark"
+      selected: true
+    timeout: 6000
+
+# ---- a new process ----
+- runFlow: common/bootstrap.yaml
+- runFlow: common/open-theme.yaml
+- assertVisible:
+    id: "theme-settings-dark"
+    selected: true
+- assertVisible:
+    id: "theme-settings-auto"
+    selected: false
+
+- tapOn:
+    id: "theme-settings-auto"
+- extendedWaitUntil:
+    visible:
+      id: "theme-settings-auto"
+      selected: true
+    timeout: 6000
+- evalScript: ${output.themeChanged = false}

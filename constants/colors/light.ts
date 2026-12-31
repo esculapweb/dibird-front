@@ -14,6 +14,8 @@ export const LightColors = {
 
   main100: "#1d9e75",
   main300: "#e8f5f0",
+  // Small text and icons on main300, where main100 is only 3:1.
+  mainInk: "#14795A",
   // accent: "#f59e0b",
   accent100: "#EAB308",
   accent300: "#FEF3C7",

@@ -9,13 +9,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import ListScreen from "./ListScreen";
 import Tabs from "../components/ui/Tabs";
 import PhotoViewerModal from "../components/ui/PhotoViewerModal";
+import CatalogPhotosCard from "../components/Profile/CatalogPhotosCard";
+import { shareButton } from "../components/ui/overflowMenu";
 import { Config } from "../constants/config";
+import { useProfile } from "../store/profile-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import { useApiError } from "../hooks/useApiError";
 import { useMutationWithTranslation } from "../hooks/useMutationWithTranslation";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
+import { useCatalogPhotosConsent } from "../hooks/Profile/useCatalogPhotosConsent";
 import { track } from "../services/analytics";
 import { formatDateLong } from "../util/helpers";
+import { sharePhotoCollection } from "../util/share";
 import {
   arrangePhotoCollection,
   photoCollectionSections,
@@ -65,11 +70,16 @@ const PhotoCollectionScreen = () => {
   const { showErrorToast } = useApiError();
   const queryClient = useQueryClient();
 
-  const profileId = route.params?.profileId;
-  const isOwn = profileId == null;
+  // A link always names its owner, so one's own collection can arrive with an
+  // id as well (and as a string): it still gets the "not photographed" tab.
+  const { profile } = useProfile();
+  const linkedId = route.params?.profileId;
+  const isOwn = linkedId == null || Number(linkedId) === profile?.user;
+  const profileId = isOwn ? undefined : Number(linkedId);
   const [tab, setTab] = useState<PhotoCollectionTab>("photographed");
   const [page, setPage] = useState<PhotoCollectionPage | null>(null);
   const [currentFilters, setCurrentFilters] = useState<Filters | null>(null);
+  const [currentSort, setCurrentSort] = useState<string | null>(null);
   // The items outlive `visible`: PhotoViewerModal renders nothing without
   // photos, and dropping them on close would cut its fade-out short.
   const [viewer, setViewer] = useState<{
@@ -341,6 +351,36 @@ const PhotoCollectionScreen = () => {
     </View>
   );
 
+  // A link always names the owner, one's own collection included. Someone
+  // else's private one never gets here: the server answers 404.
+  const ownerId = profileId ?? profile?.user;
+  const isPrivate = isOwn && !!profile?.private;
+
+  // For those who added their photos before the question existed: the sheet
+  // only comes up after a new one (useCatalogPhotosConsent).
+  const { needsAnswer, answer } = useCatalogPhotosConsent();
+  const showConsent = isOwn && needsAnswer && !!page?.photographed_count;
+
+  const headerRightEnd = useMemo(
+    () => [
+      shareButton({
+        // The "not photographed" tab is for the owner alone: a link would
+        // open the other one, so there is nothing to share from here.
+        condition: tab === "photographed" && ownerId != null,
+        onPress: () => {
+          if (ownerId == null) return;
+          void sharePhotoCollection(
+            { id: ownerId, private: isPrivate },
+            t,
+            currentFilters,
+            currentSort,
+          );
+        },
+      }),
+    ],
+    [t, tab, ownerId, isPrivate, currentFilters, currentSort],
+  );
+
   const listHeader =
     tab === "missing" ? (
       <Text style={styles.hint}>{t("photo_missing_hint")}</Text>
@@ -355,6 +395,13 @@ const PhotoCollectionScreen = () => {
           <Text style={styles.headerRank}>
             {t("photo_collection_rank", { rank: page.rank })}
           </Text>
+        )}
+        {showConsent && (
+          <CatalogPhotosCard
+            onAnswer={(allowed) => {
+              void answer(allowed, "collection");
+            }}
+          />
         )}
       </View>
     );
@@ -432,6 +479,8 @@ const PhotoCollectionScreen = () => {
           tab === "photographed" ? photoCollectionSections : undefined
         }
         onFiltersChange={async (val) => setCurrentFilters(val)}
+        onSortChange={async (val) => setCurrentSort(val)}
+        headerRightEnd={headerRightEnd}
         onFirstPageData={handleFirstPage}
         // The counts are on the tabs and in the list header.
         showHeaderBadge={false}

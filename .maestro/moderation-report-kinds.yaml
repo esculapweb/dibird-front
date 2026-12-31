@@ -1,0 +1,201 @@
+# The complaints moderation-report-block.yaml does not make: about a photo,
+# about a user, with a text of one's own, and about a user's photo on a species
+# page (PHOTO_YEAR_PLAN.md, Notion #504, #566).
+#
+# What differs from one to the next is what happens to the screen: a reported
+# photo leaves the strip and the card stays, a reported observation closes its
+# card, "wrong species" hides nothing at all, and the full-screen viewer has to
+# go before the sheet opens, or the sheet comes up underneath it.
+#
+# The content is seeded by common/moderation-report-kinds.pre.sh, so run this
+# through `npm run e2e:*`, not bare `maestro test`. The next run's seed deletes
+# it together with the complaints.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "read"
+
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+# ---- a photo ----
+- openLink: dibird://my/community/${output.report.photos}/
+- extendedWaitUntil:
+    visible:
+      id: "observation-photo-tile-1"
+    timeout: 15000
+- tapOn:
+    id: "observation-photo-tile-0"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-more"
+    timeout: 6000
+- tapOn:
+    id: "photo-viewer-more"
+- extendedWaitUntil:
+    visible:
+      id: "report-photo-button"
+    timeout: 6000
+- tapOn:
+    id: "report-photo-button"
+- tapOn: "Violence or shocking content"
+- extendedWaitUntil:
+    visible: "Report sent"
+    timeout: 10000
+# The other photo and the card itself are still there.
+- extendedWaitUntil:
+    notVisible:
+      id: "observation-photo-tile-1"
+    timeout: 15000
+- assertVisible:
+    id: "observation-photo-tile-0"
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "check"
+      TARGET: "photo"
+      TARGET_ID: ${output.report.firstPhoto}
+      REASON: "violence"
+      COMMENT: ""
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "strip"
+      TARGET_ID: ${output.report.photos}
+      PHOTOS: "1"
+
+# ---- the user, from their page ----
+- tapOn: ".*e2e_report-author.*"
+- extendedWaitUntil:
+    visible:
+      id: "overflow-button"
+    timeout: 15000
+- tapOn:
+    id: "overflow-button"
+- extendedWaitUntil:
+    visible:
+      id: "report-user-button"
+    timeout: 6000
+- tapOn:
+    id: "report-user-button"
+- tapOn: "Spam or advertising"
+- extendedWaitUntil:
+    visible: "Report sent"
+    timeout: 10000
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "check"
+      TARGET: "target_profile"
+      TARGET_ID: ${output.report.author}
+      REASON: "spam"
+      COMMENT: ""
+
+# ---- an observation, in one's own words ----
+- openLink: dibird://my/community/${output.report.text}/
+- extendedWaitUntil:
+    visible:
+      id: "overflow-button"
+    timeout: 15000
+- tapOn:
+    id: "overflow-button"
+- extendedWaitUntil:
+    visible:
+      id: "report-observation-button"
+    timeout: 6000
+- tapOn:
+    id: "report-observation-button"
+- tapOn: "Something else"
+- extendedWaitUntil:
+    visible:
+      id: "report-comment-input"
+    timeout: 6000
+# Nothing written — nothing to send: the sheet stays.
+- tapOn:
+    id: "report-comment-submit"
+- assertVisible:
+    id: "report-comment-input"
+- tapOn:
+    id: "report-comment-input"
+- setClipboard: "E2E stolen picture"
+- pasteText
+- tapOn:
+    id: "report-comment-submit"
+- extendedWaitUntil:
+    visible: "Report sent"
+    timeout: 10000
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "check"
+      TARGET: "observation"
+      TARGET_ID: ${output.report.text}
+      REASON: "other"
+      COMMENT: "E2E stolen picture"
+
+# ---- a user's photo on the species page: its observation, then a complaint ----
+- openLink: dibird://species/${output.report.segment}/
+- extendedWaitUntil:
+    visible:
+      id: "species-photo-1"
+    timeout: 20000
+# The first one is from Flickr: nobody to complain about, no observation.
+- tapOn:
+    id: "species-photo-0"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-close"
+    timeout: 6000
+- assertNotVisible:
+    id: "species-photo-report"
+- tapOn:
+    id: "photo-viewer-close"
+- tapOn:
+    id: "species-photo-1"
+- extendedWaitUntil:
+    visible:
+      id: "species-photo-observation"
+    timeout: 6000
+- tapOn:
+    id: "species-photo-observation"
+- extendedWaitUntil:
+    visible: ".*seen too.*"
+    timeout: 15000
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "species-photo-1"
+    timeout: 10000
+- tapOn:
+    id: "species-photo-1"
+- extendedWaitUntil:
+    visible:
+      id: "species-photo-report"
+    timeout: 6000
+- tapOn:
+    id: "species-photo-report"
+- tapOn: "Wrong species"
+- extendedWaitUntil:
+    visible: "Report sent"
+    timeout: 10000
+- runScript:
+    file: common/moderation-reports.js
+    env:
+      ACTION: "check"
+      TARGET: "photo"
+      TARGET_ID: ${output.report.galleryPhoto}
+      REASON: "wrong_species"
+      COMMENT: ""
+# A dispute about the species hides nothing, not even from who raised it.
+- assertVisible:
+    id: "species-photo-1"

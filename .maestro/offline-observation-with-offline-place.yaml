@@ -108,10 +108,18 @@ tags:
       id: "place-coords-toggle"
     timeout: 6000
     optional: true
+# "Is it there?", not "is it absent?": the answer that comes at once is the usual
+# one — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.editorOpen = false}
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: "place-coords-toggle"
+    commands:
+      - evalScript: ${output.editorOpen = true}
+- runFlow:
+    when:
+      true: ${!output.editorOpen}
     commands:
       - tapOn:
           id: "list-add-button"
@@ -153,15 +161,14 @@ tags:
 
 - tapOn:
     id: "place-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "place-save-button"
 
 # A successful save replaces the editor with the detail screen.
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 10000
 - assertVisible: "Nested E2E Place"
 - back
 - assertVisible:
@@ -199,13 +206,6 @@ tags:
 
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 # Local-first create lands on the (temp-id) detail screen even offline —
 # place_data.name already resolves locally via the join to the pending

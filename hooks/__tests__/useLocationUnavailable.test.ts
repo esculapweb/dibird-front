@@ -13,7 +13,7 @@ const originalOS = Platform.OS;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
 });
 

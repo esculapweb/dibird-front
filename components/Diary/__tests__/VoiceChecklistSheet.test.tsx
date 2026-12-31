@@ -9,6 +9,9 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../../store/theme-context", () => ({
   useTheme: () => require("../../../screens/mockTheme").mockUseTheme(),
 }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 48, left: 0, right: 0 }),
+}));
 jest.mock("@gorhom/bottom-sheet", () => {
   const { ScrollView, TextInput } = require("react-native");
   return { BottomSheetScrollView: ScrollView, BottomSheetTextInput: TextInput };
@@ -85,6 +88,7 @@ jest.mock("../../../services/speechLanguageModel", () => ({
   prepareSpeechLanguageModel: (...args: unknown[]) => mockPrepareModel(...args),
 }));
 
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { useDropdownQuery } from "../../../hooks/useDropdownQuery";
@@ -166,6 +170,13 @@ afterEach(() => queryClient.clear());
 it("starts listening by itself once the species list is there", async () => {
   await renderSheet();
   expect(mockStart).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the end of the list clear of the system bar", async () => {
+  await renderSheet();
+
+  const { contentContainerStyle } = screen.getByTestId("voice-checklist-sheet").props;
+  expect(StyleSheet.flatten(contentContainerStyle).paddingBottom).toBe(48);
 });
 
 it("tells the recognizer which names to expect: the territory's species", async () => {

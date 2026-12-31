@@ -120,7 +120,7 @@ describe("request", () => {
   it("sends to the iOS settings once the permission was refused", async () => {
     getPermissionsAsync.mockResolvedValue({ status: "denied" });
     Platform.OS = "ios";
-    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 
     const { result } = await renderHook(() => usePushPermissionStatus());
     await flush();

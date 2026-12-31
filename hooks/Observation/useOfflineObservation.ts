@@ -20,6 +20,7 @@ import { clientTime } from "../../util/timeHelpers";
 import { runObservationSync } from "../../services/sync/observationSync";
 import * as observationRepository from "../repositories/observationRepository";
 import * as diaryRepository from "../repositories/diaryRepository";
+import * as placeRepository from "../repositories/placeRepository";
 import { INVALIDATION_MAP } from "../../util/invalidationMap";
 import {
   AppError,
@@ -228,7 +229,7 @@ export const useCreateObservation = () => {
         diaryPlaceData,
         diaryDateTime,
         diaryPrivate,
-      } = resolveObservationDiary(payload);
+      } = resolveObservationDiary(placeRepository.withCurrentPlace(payload));
 
       if (isConnected() && !diaryStillPending) {
         try {
@@ -352,7 +353,7 @@ const updateObservation = async (
     diaryPlaceData,
     diaryDateTime,
     diaryPrivate,
-  } = resolveObservationDiary(payload);
+  } = resolveObservationDiary(placeRepository.withCurrentPlace(payload));
 
   if (targetId > 0 && isConnected() && !diaryStillPending) {
     try {

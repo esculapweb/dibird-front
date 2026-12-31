@@ -1,0 +1,199 @@
+# Device-level online test: merging two of the user's places that sit on the
+# same spot (screens/PlaceMergeScreen.tsx, Notion #145).
+#
+# Shape: a place with a diary is seeded on the backend 30 m from the mock fix,
+# a second one is created through the app at the fix itself. Its detail screen
+# has to offer the merge by itself (the card), the merge screen has to arrive
+# with the neighbour ticked, and afterwards the server has to hold one place
+# with the other's diary and favourite flag.
+#
+# The second place is created in the app, not seeded as well: the create is
+# what makes the app re-read its place list, which is otherwise cached for a day
+# (see common/clear-places-at-fix.js).
+#
+# Runs on both platforms; text selectors are `.*regex.*` throughout because
+# iOS merges icon+label elements into one accessibility node — see
+# online-create-observation.yaml.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/merge-places-state.js
+      env:
+        ACTION: cleanup
+---
+# Any other place at the fix would take the card — see the script's header.
+# Coordinates must match setLocation below.
+- runScript:
+    file: common/clear-places-at-fix.js
+    env:
+      FIX_LAT: "48.8566"
+      FIX_LNG: "2.3522"
+- runScript:
+    file: common/merge-places-state.js
+    env:
+      ACTION: seed
+      FIX_LAT: "48.8566"
+      FIX_LNG: "2.3522"
+
+# Same permission spelling split as online-create-place.yaml.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - launchApp:
+          permissions:
+            location: allow
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          permissions:
+            location: inuse
+- setLocation:
+    latitude: 48.8566
+    longitude: 2.3522
+
+- runFlow: common/bootstrap.yaml
+
+- evalScript: ${output.mergeTargetName = "Merge Target " + Date.now()}
+
+# ---- SETUP: the second place, created in the app ----
+- scrollUntilVisible:
+    element:
+      id: "section-Places"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "section-Places"
+- extendedWaitUntil:
+    visible:
+      id: "list-add-button"
+    timeout: 10000
+- tapOn:
+    id: "list-add-button"
+# Same one-shot FAB retry as online-create-place.yaml — see the comment there.
+- extendedWaitUntil:
+    visible:
+      id: "place-name-input"
+    timeout: 8000
+    optional: true
+- evalScript: ${output.editorOpen = false}
+- runFlow:
+    when:
+      visible:
+        id: "place-name-input"
+    commands:
+      - evalScript: ${output.editorOpen = true}
+- runFlow:
+    when:
+      true: ${!output.editorOpen}
+    commands:
+      - tapOn:
+          id: "list-add-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-name-input"
+    timeout: 8000
+# The editor itself warns about the seeded neighbour when its place list is
+# fresh, and that card pushes the fields down. Whether it is fresh depends on
+# what earlier flows left cached, so the card is dismissed if it shows up.
+- extendedWaitUntil:
+    visible:
+      id: "nearby-place-dismiss"
+    timeout: 8000
+    optional: true
+- evalScript: ${output.nearbyCard = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "nearby-place-dismiss"
+    commands:
+      - evalScript: ${output.nearbyCard = false}
+- runFlow:
+    when:
+      true: ${output.nearbyCard}
+    commands:
+      - tapOn:
+          id: "nearby-place-dismiss"
+# Opened only for the "Latitude" label below, the keyboard's safe dismiss.
+- tapOn:
+    id: "place-coords-toggle"
+- tapOn:
+    id: "place-name-input"
+- eraseText: 50
+- setClipboard: ${output.mergeTargetName}
+- pasteText
+- tapOn: ".*Latitude.*"
+- tapOn:
+    id: "place-save-button"
+
+# ---- The detail screen offers the merge ----
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "nearby-place-suggestion"
+    timeout: 20000
+- assertVisible: ".*look like the same location.*"
+- assertVisible: ".*${output.mergeSeedName}.*"
+- tapOn:
+    id: "nearby-place-use"
+
+# ---- The merge screen ----
+- extendedWaitUntil:
+    visible:
+      id: "merge-places-button"
+    timeout: 15000
+- assertVisible: ".*${output.mergeSeedName}.*"
+- assertVisible: ".*${output.mergeTargetName}.*"
+# No observations at either: the place it was opened for is kept. "Keep" is
+# offered on the other row only if that row came ticked.
+- assertVisible: ".*This location stays.*"
+- assertVisible: ".*Keep this location.*"
+- tapOn:
+    id: "merge-places-button"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 6000
+- assertVisible: ".*1 diary will move.*"
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+
+# ---- Back on the place that stayed, with nothing left to merge ----
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 15000
+- assertVisible: ".*${output.mergeTargetName}.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "nearby-place-suggestion"
+    timeout: 15000
+- runScript:
+    file: common/merge-places-state.js
+    env:
+      ACTION: expect
+      TARGET_NAME: ${output.mergeTargetName}
+
+# ---- CLEANUP in the app, so its own cache follows ----
+- tapOn:
+    id: "overflow-button"
+- tapOn:
+    id: "place-delete-button"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 4000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+- extendedWaitUntil:
+    visible:
+      id: "list-add-button"
+    timeout: 10000

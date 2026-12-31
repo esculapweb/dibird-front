@@ -23,13 +23,12 @@ const AboutScreen = () => {
 
   const handleTellAFriend = async () => {
     track("share_tapped", { type: "app" });
+    const url = `${Config.baseUrl}/`;
+    const message = t("tell_a_friend_message");
+    // Android has no url field and drops it silently, so there the link has to
+    // be part of the message.
     await Share.share(
-      Platform.OS === "ios"
-        ? {
-            url: `${Config.baseUrl}/`,
-            message: t("tell_a_friend_message"),
-          }
-        : { message: t("tell_a_friend_message") },
+      Platform.OS === "ios" ? { url, message } : { message: `${message} ${url}` },
     );
   };
 

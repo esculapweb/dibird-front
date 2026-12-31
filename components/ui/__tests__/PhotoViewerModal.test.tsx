@@ -130,8 +130,13 @@ const latestFor = (
 
 type Transform = { translateX: number; translateY: number; scale: number };
 
+// Reanimated types this helper by its web stub, which takes and returns nothing.
+const animatedStyleOf = getAnimatedStyle as unknown as (component: object) => {
+  transform: unknown;
+};
+
 const transformOf = (index = 0) => {
-  const style = getAnimatedStyle(screen.getAllByTestId("photo-viewer-image")[index]);
+  const style = animatedStyleOf(screen.getAllByTestId("photo-viewer-image")[index]);
   return Object.assign(
     {},
     ...(style.transform as unknown as Record<string, number>[]),

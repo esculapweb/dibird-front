@@ -26,6 +26,8 @@ export type ShareType =
   | "community_observation"
   | "rating"
   | "rating_compare"
+  | "photo_rating"
+  | "photo_collection"
   | "stat"
   | "user_stat"
   | "app";
@@ -69,6 +71,9 @@ export type AlertsEnabledSource = "settings" | "main_card";
 
 /** Where the donation page was opened from. */
 export type DonateSource = "settings";
+
+/** Where the permission to show photos on species pages was answered. */
+export type CatalogPhotosSource = "settings" | "after_photo" | "collection";
 
 /** What a complaint is about — mirrors ReportTarget in types.ts. */
 export type ReportTargetKind = "observation" | "photo" | "profile";
@@ -192,6 +197,8 @@ type EventParams = {
    */
   observation_viewed: { kind: "own" | "community" };
   place_viewed: undefined;
+  /** `merged_count` — how many places went into the one that stayed. */
+  places_merged: { merged_count: number };
   /**
    * A list search went from empty to non-empty. The query itself is not sent:
    * lists are searched by notes and place names, and free text typed by the
@@ -204,6 +211,13 @@ type EventParams = {
   photo_rating_viewed: undefined;
   /** `own` — the viewer's own collection rather than someone else's. */
   photo_collection_viewed: { own: boolean };
+  achievements_viewed: undefined;
+  /** A level the app has just told the user about, one event per level. */
+  achievement_earned: { chain: string; level: number };
+  /** The nearest-goal card on the main screen. */
+  next_goal_tapped: { chain: string };
+  /** Permission to show one's photos on species pages. */
+  catalog_photos_answered: { answer: "yes" | "no"; source: CatalogPhotosSource };
   /** `kind` — by observations or by photos (two photographers). */
   rating_compared: { kind: "observations" | "photos" };
   /** The user switched a list to the map — not a restored map mode. */
@@ -295,7 +309,14 @@ export const track = <K extends AnalyticsEventName>(
   }
 };
 
+// The contexts report who the person is once, on start, and that may come before
+// the answer to the analytics question — into a collector that is off and drops
+// it. Kept here so that resendIdentity can repeat it after a "yes".
+let lastUserId: string | null | undefined;
+let lastUserProps: Partial<UserProps> = {};
+
 export const setUserProps = (props: Partial<UserProps>): void => {
+  lastUserProps = { ...lastUserProps, ...props };
   try {
     setUserProperties(getAnalytics(), props).catch(
       swallow("analytics:userProps"),
@@ -307,9 +328,16 @@ export const setUserProps = (props: Partial<UserProps>): void => {
 
 /** `null` is a sign-out: further events must not stick to the previous id. */
 export const setAnalyticsUserId = (userId: string | null): void => {
+  lastUserId = userId;
   try {
     setUserId(getAnalytics(), userId).catch(swallow("analytics:userId"));
   } catch (e) {
     logError(e, "analytics:userId");
   }
+};
+
+/** Called once collection is switched on, see services/analyticsConsent.ts. */
+export const resendIdentity = (): void => {
+  if (lastUserId !== undefined) setAnalyticsUserId(lastUserId);
+  if (Object.keys(lastUserProps).length > 0) setUserProps(lastUserProps);
 };

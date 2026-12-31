@@ -14,6 +14,9 @@ jest.mock("../../../store/profile-context", () => ({ useProfile: jest.fn() }));
 jest.mock("../../../store/language-context", () => ({ useLanguage: jest.fn() }));
 jest.mock("../../../services/sync/networkStatus", () => ({ isConnected: jest.fn() }));
 jest.mock("../../../services/sync/diarySync", () => ({ runDiarySync: jest.fn() }));
+jest.mock("../../repositories/placeRepository", () => ({
+  withCurrentPlace: jest.fn((payload) => payload),
+}));
 jest.mock("../../repositories/diaryRepository", () => ({
   toServerId: jest.fn((id: number) => id),
   getDiary: jest.fn(),

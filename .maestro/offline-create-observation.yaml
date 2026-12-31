@@ -24,7 +24,12 @@ tags:
 # between flows, so each flow's create->update->delete cycle must net to
 # zero on its own; a crashed prior run can leave stray data behind (shows
 # up as the final count check reading one high — clean up by hand).
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 
 - runFlow: common/android-bootstrap.yaml
 
@@ -65,14 +70,6 @@ tags:
     id: "option-row-0"
 - tapOn:
     id: "observation-save-button"
-
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 
 # Local-first create lands on the (temp-id) detail screen even offline —
 # used only as a wait gate before `back` (is_owner is always true for a
@@ -122,16 +119,15 @@ tags:
     text: "Public"
 - tapOn:
     id: "observation-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "observation-save-button"
 # Edit-mode save navigates back to this same detail screen — assert the
 # flipped label rather than re-checking the list (an update's pending
 # badge isn't guaranteed to be on the first page).
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 10000
 - assertVisible: "Private"
 
 # Reconnect — drain/retry/backoff itself is covered directly by

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Text, Pressable, StyleSheet, Platform } from "react-native";
 import { BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
 import { useTranslation } from "react-i18next";
+import { EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemeColors, useTheme } from "../../store/theme-context";
 
@@ -31,7 +32,8 @@ interface ReportCommentSheetProps {
 const ReportCommentSheet = ({ dismiss, onSubmit }: ReportCommentSheetProps) => {
   const { t } = useTranslation();
   const { Colors } = useTheme();
-  const styles = stylesFn(Colors);
+  const insets = useSafeAreaInsets();
+  const styles = stylesFn(Colors, insets);
   const [comment, setComment] = useState("");
 
   const trimmed = comment.trim();
@@ -75,11 +77,12 @@ const ReportCommentSheet = ({ dismiss, onSubmit }: ReportCommentSheetProps) => {
 
 export default ReportCommentSheet;
 
-const stylesFn = (Colors: ThemeColors) =>
+const stylesFn = (Colors: ThemeColors, insets: EdgeInsets) =>
   StyleSheet.create({
     container: {
       paddingHorizontal: 20,
-      paddingBottom: 24,
+      // Clears the system bar, see UniversalBottomSheet.
+      paddingBottom: Math.max(24, insets.bottom),
       paddingTop: 8,
       gap: 10,
       width: "100%",

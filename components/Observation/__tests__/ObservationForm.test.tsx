@@ -580,3 +580,46 @@ describe("multi-species selection (diary create)", () => {
     expect(mockSetSpeciesValue).toHaveBeenCalledWith(10);
   });
 });
+
+// Photo year: a photo far from the observation's date does not count, so the
+// form offers the day it was taken on.
+describe("date from the photo", () => {
+  const PHOTO = {
+    id: -1,
+    image: "",
+    thumbnail: null,
+    sort_order: 0,
+    created_at: "",
+    taken_day: "2025-05-10",
+  };
+  const hint = () => screen.queryByTestId("observation-photo-date-hint");
+
+  it("offers the photo's day, and changes the date only when tapped", async () => {
+    await render(<ObservationForm {...baseProps()} photos={[PHOTO]} />);
+    expect(hint()).toBeOnTheScreen();
+    expect(mockSetFormData).not.toHaveBeenCalled();
+
+    await fireEvent.press(hint()!);
+    const update = mockSetFormData.mock.calls.at(-1)![0];
+    expect(update({ date_time: "2026-01-01", notes: "n" })).toEqual({
+      date_time: "2025-05-10",
+      notes: "n",
+    });
+  });
+
+  it("says nothing when the photo agrees with the date", async () => {
+    await render(
+      <ObservationForm
+        {...baseProps()}
+        photos={[{ ...PHOTO, taken_day: BASE_FORM_DATA.date_time }]}
+      />,
+    );
+    expect(hint()).toBeNull();
+  });
+
+  // The date there belongs to the diary, and the form has no field for it.
+  it("says nothing in a diary", async () => {
+    await render(<ObservationForm {...baseProps()} photos={[PHOTO]} isDiaryMode />);
+    expect(hint()).toBeNull();
+  });
+});

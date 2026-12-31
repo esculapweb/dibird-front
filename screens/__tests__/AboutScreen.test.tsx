@@ -78,7 +78,10 @@ it("tells a friend with a platform-appropriate share payload", async () => {
   Platform.OS = "android";
   await render(<AboutScreen />);
   await fireEvent.press(screen.getByText("settings_tell_a_friend"));
-  expect(shareSpy).toHaveBeenCalledWith({ message: "tell_a_friend_message" });
+  // Regression: the invitation used to go out on Android without the link.
+  expect(shareSpy).toHaveBeenCalledWith({
+    message: expect.stringMatching(/^tell_a_friend_message https?:\/\/\S+\/$/),
+  });
 });
 
 it("send feedback opens the in-app contact form", async () => {

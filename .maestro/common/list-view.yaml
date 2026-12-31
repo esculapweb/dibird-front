@@ -1,0 +1,25 @@
+# One screen of common/lists-view.yaml.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element:
+      id: "section-${SECTION}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-${SECTION}"
+- extendedWaitUntil:
+    visible:
+      id: "${SWITCH}-list"
+    timeout: 15000
+- tapOn:
+    id: "${SWITCH}-list"
+- waitForAnimationToEnd:
+    timeout: 2000
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "burger-menu-button"
+    timeout: 6000

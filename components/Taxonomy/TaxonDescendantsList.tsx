@@ -16,7 +16,9 @@ import { useOpenSpecies } from "../../hooks/useOpenSpecies";
 import { SpeciesLayout } from "../../hooks/useSpeciesViewMode";
 
 import SearchInput from "../ui/SearchInput";
+import SortLine from "../Sort/SortLine";
 import { createSearchMatcher } from "../../util/speciesSearch";
+import { compareNames } from "../../util/compareNames";
 import EmptyState from "../Empty/EmptyState";
 import TaxonRow from "./TaxonRow";
 import SpeciesTile, { PHOTO_GRID_COLUMNS } from "./SpeciesTile";
@@ -41,6 +43,8 @@ interface TaxonDescendantsListProps {
   // applied locally: the whole subtree is already here, and it arrives in
   // taxonomic order, so "ioc_id" is simply the order it came in.
   sort?: string | null;
+  // Opens the host's sort sheet; without it the list doesn't name its order.
+  onSortPress?: () => void;
   emptyMessage: string;
   listHeader?: ReactNode;
   // The subtree comes from the parent screen's query, so refreshing it is
@@ -77,7 +81,7 @@ const sortSections = (
       .map((s) => ({ ...s, data: s.data.slice().reverse() }));
 
   const direction = sort.startsWith("-") ? -1 : 1;
-  const byName = (a: string, b: string) => direction * a.localeCompare(b);
+  const byName = (a: string, b: string) => direction * compareNames(a, b);
 
   return sections
     .map((section) => ({
@@ -112,6 +116,7 @@ const TaxonDescendantsList = ({
   descendants,
   showGroupHeaders = false,
   sort = null,
+  onSortPress,
   emptyMessage,
   listHeader,
   onRefresh,
@@ -167,7 +172,7 @@ const TaxonDescendantsList = ({
     if (sort === "name" || sort === "-name") {
       const direction = sort === "name" ? 1 : -1;
       species.sort(
-        (a, b) => direction * a.d_name_lang.localeCompare(b.d_name_lang),
+        (a, b) => direction * compareNames(a.d_name_lang, b.d_name_lang),
       );
     }
     if (species.length === 0) return [];
@@ -216,6 +221,7 @@ const TaxonDescendantsList = ({
             onClear={() => setSearch("")}
             placeholder={t("search")}
           />
+          {onSortPress && <SortLine sort={sort} onPress={onSortPress} />}
         </>
       }
       renderSectionHeader={({ section }) => {

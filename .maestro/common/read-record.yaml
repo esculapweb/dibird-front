@@ -1,0 +1,39 @@
+# One record of common/read-records.yaml: section-SECTION on MainScreen → the row
+# with ROW in it → its own screen, recognised by EDIT_BUTTON → back to
+# MainScreen.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element:
+      id: "section-${SECTION}"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "section-${SECTION}"
+- runFlow:
+    when:
+      true: ${REFRESH === "true"}
+    file: pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
+- extendedWaitUntil:
+    visible: ".*${ROW}.*"
+    timeout: 15000
+- tapOn: ".*${ROW}.*"
+- extendedWaitUntil:
+    visible:
+      id: "${EDIT_BUTTON}"
+    timeout: 15000
+- assertVisible: ".*${ROW}.*"
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+    timeout: 10000
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "burger-menu-button"
+    timeout: 10000

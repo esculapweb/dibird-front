@@ -1,8 +1,9 @@
 jest.mock("../../../store/theme-context", () => ({
   useTheme: () => require("../../../screens/mockTheme").mockUseTheme(),
 }));
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("@expo/vector-icons", () => {
   const { Text } = require("react-native");
@@ -18,6 +19,7 @@ jest.mock("../../../hooks/useIsCompactHeight", () => ({
   useIsCompactHeight: () => mockCompactHeight,
 }));
 
+import { Platform, StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import Tabs from "../Tabs";
@@ -83,5 +85,27 @@ describe("phone landscape", () => {
     await render(<Tabs tabOptions={TAB_OPTIONS} tabsMode="seen" setTabsMode={mockSetTabsMode} />);
     expect(screen.getByTestId("tab-seen")).toHaveStyle({ flexDirection: "row" });
     expect(screen.getByTestId("tab-all")).toHaveStyle({ flexDirection: "row" });
+  });
+});
+
+describe("system bar under the tabs", () => {
+  const originalOS = Platform.OS;
+  afterEach(() => {
+    Platform.OS = originalOS;
+    mockInsets.bottom = 0;
+  });
+
+  // Three-button navigation is an opaque 48dp bar: anything less than the full
+  // inset and it cuts the labels.
+  it.each([
+    ["android", 48, 48],
+    ["ios", 34, 26],
+  ] as const)("%s: a %i inset leaves %i under the labels", async (os, inset, expected) => {
+    Platform.OS = os;
+    mockInsets.bottom = inset;
+    await render(<Tabs tabOptions={TAB_OPTIONS} tabsMode="seen" setTabsMode={jest.fn()} />);
+
+    const bar = screen.getByTestId("tab-seen").parent!;
+    expect(StyleSheet.flatten(bar.props.style).paddingBottom).toBe(expected);
   });
 });

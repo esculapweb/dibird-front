@@ -1,0 +1,33 @@
+# Swipes the card with CARD in its text to the DIRECTION: LEFT or RIGHT. Two
+# branches, because Maestro takes no variable in `direction`.
+# Ends with the button BUTTON (a testID regex) of the open row on screen.
+#
+# A row swiped open shuts by itself when the list redraws it, and right after
+# the screen opens the list does get redrawn — by the refetch. Hence the retry.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            true: ${DIRECTION === "LEFT"}
+          commands:
+            - swipe:
+                from:
+                  text: ".*${CARD}.*"
+                direction: LEFT
+      - runFlow:
+          when:
+            true: ${DIRECTION === "RIGHT"}
+          commands:
+            - swipe:
+                from:
+                  text: ".*${CARD}.*"
+                direction: RIGHT
+      - extendedWaitUntil:
+          visible:
+            id: "${BUTTON}"
+          timeout: 4000

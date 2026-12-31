@@ -85,6 +85,64 @@ describe("cacheCountries / getCachedCountries", () => {
   });
 });
 
+// Notion #572: the list is fetched in one language and may be read in another.
+describe("getCachedCountries after a language switch", () => {
+  const AUSTRIA: CountryItem = {
+    territory_id: 1,
+    name: "Австрия",
+    name_en: "Austria",
+    name_ru: "Австрия",
+    code: "AT",
+    favourite: false,
+  };
+  const SPAIN: CountryItem = {
+    territory_id: 2,
+    name: "Испания",
+    name_en: "Spain",
+    name_ru: "Испания",
+    code: "ES",
+    favourite: false,
+  };
+  const HUNGARY: CountryItem = {
+    territory_id: 3,
+    name: "Венгрия",
+    name_en: "Hungary",
+    name_ru: "Венгрия",
+    code: "HU",
+    favourite: false,
+  };
+
+  // The instance the repository of this test was loaded with.
+  const setLanguage = (language: string) => {
+    require("../../../services/i18n").default.language = language;
+  };
+
+  beforeEach(() => setLanguage("ru"));
+  afterEach(() => setLanguage("en"));
+
+  const labels = () =>
+    referenceRepository.getCachedCountries("name").map((c) => c.label);
+
+  it("shows and sorts the names of the current language", () => {
+    referenceRepository.cacheCountries([SPAIN, HUNGARY, AUSTRIA]);
+    expect(labels()).toEqual(["Австрия", "Венгрия", "Испания"]);
+
+    setLanguage("en");
+    expect(labels()).toEqual(["Austria", "Hungary", "Spain"]);
+  });
+
+  it("keeps the name it has when the language has none", () => {
+    referenceRepository.cacheCountries([{ ...AUSTRIA, name_en: null }]);
+    setLanguage("en");
+    expect(labels()).toEqual(["Австрия"]);
+  });
+
+  it("keeps rows of a backend that does not send the names yet", () => {
+    referenceRepository.cacheCountries([FRANCE]);
+    expect(labels()).toEqual(["France"]);
+  });
+});
+
 describe("cacheTimezones / getCachedTimezones", () => {
   const TIMEZONES: DropdownItem[] = [
     { value: "Europe/Paris", label: "Paris" },

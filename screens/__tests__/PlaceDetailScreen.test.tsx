@@ -13,11 +13,12 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("@gorhom/bottom-sheet", () => {
-  const { forwardRef } = require("react");
+  const { forwardRef, useImperativeHandle } = require("react");
   const { View, ScrollView } = require("react-native");
-  const BottomSheet = forwardRef((props: Record<string, unknown>, _ref: unknown) => (
-    <View {...props} />
-  ));
+  const BottomSheet = forwardRef((props: Record<string, unknown>, ref: unknown) => {
+    useImperativeHandle(ref, () => ({ expand: mockSheetExpand }));
+    return <View {...props} />;
+  });
   return { __esModule: true, default: BottomSheet, BottomSheetScrollView: ScrollView };
 });
 jest.mock("../../components/ui/Layout", () => {
@@ -49,6 +50,20 @@ jest.mock("../../hooks/Place/useOfflinePlace", () => ({
   useUpdatePlace: jest.fn(),
   useDeletePlace: jest.fn(),
 }));
+jest.mock("../../hooks/Place/usePlaceMerge", () => ({
+  useMergeSuggestion: jest.fn(),
+}));
+// Has its own suite; here only what the screen does with its buttons.
+jest.mock("../../components/Place/NearbyPlaceSuggestion", () => {
+  const { Text } = require("react-native");
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) => {
+      mockSuggestionProps(props);
+      return <Text>merge-suggestion</Text>;
+    },
+  };
+});
 jest.mock("../../hooks/repositories/placeRepository", () => ({
   getFailedMutationFor: jest.fn(),
   retryMutation: jest.fn(),
@@ -116,6 +131,7 @@ import {
   useUpdatePlace,
   useDeletePlace,
 } from "../../hooks/Place/useOfflinePlace";
+import { useMergeSuggestion } from "../../hooks/Place/usePlaceMerge";
 import * as placeRepository from "../../hooks/repositories/placeRepository";
 import { runPlaceSync } from "../../services/sync/placeSync";
 import { useFilters } from "../../store/filters-context";
@@ -127,6 +143,9 @@ import PlaceDetailScreen from "../PlaceDetailScreen";
 
 const mockShowErrorToast = jest.fn();
 const mockReminderBlockProps = jest.fn();
+const mockSheetExpand = jest.fn();
+const mockSuggestionProps = jest.fn();
+const mockDismissMerge = jest.fn();
 const mockNavigation = createNavigationMock();
 const mockRoute = createRouteMock("PlaceDetail", { placeId: 1 });
 const mockRefetch = jest.fn();
@@ -179,6 +198,7 @@ const headerButton = async (testID: string) => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPlaceItem();
+  (useMergeSuggestion as jest.Mock).mockReturnValue({ suggestion: null, dismiss: mockDismissMerge });
   (useUpdatePlace as jest.Mock).mockReturnValue({ mutate: mockUpdateMutate, isPending: false });
   (useDeletePlace as jest.Mock).mockReturnValue({ mutate: mockDeleteMutate, isPending: false });
   (useQueryClient as jest.Mock).mockReturnValue({ invalidateQueries: mockInvalidateQueries });
@@ -442,6 +462,15 @@ describe("visit reminder", () => {
     expect(screen.getByText("reminder-block")).toBeOnTheScreen();
   });
 
+  it("raises the sheet for the date picker", async () => {
+    await render(<PlaceDetailScreen />);
+    expect(mockSheetExpand).not.toHaveBeenCalled();
+
+    const { onDateOpen } = mockReminderBlockProps.mock.calls.at(-1)![0];
+    await act(async () => onDateOpen());
+    expect(mockSheetExpand).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for the notification permission and saves the moment", async () => {
     (requestPushPermission as jest.Mock).mockResolvedValue(true);
     await render(<PlaceDetailScreen />);
@@ -484,5 +513,44 @@ describe("visit reminder", () => {
     const error = { status: 400, response: { data: { visit_reminder_at: ["bad"] } } };
     onError(error);
     expect(mockShowErrorToast).toHaveBeenCalledWith(error, "PlaceDetailScreen:saveReminder:1");
+  });
+});
+
+describe("merging", () => {
+  it("opens the merge screen from the menu, with nothing ticked", async () => {
+    await render(<PlaceDetailScreen />);
+    (await menuRow("merge_places_menu")).onPress();
+
+    expect(mockNavigation.navigate).toHaveBeenCalledWith("PlaceMerge", {
+      place: PLACE,
+      preselectedId: undefined,
+    });
+  });
+
+  it("has no menu row for a place the server does not have yet", async () => {
+    mockPlaceItem({ data: { ...PLACE, id: -3 } });
+    await render(<PlaceDetailScreen />);
+
+    await expect(menuRow("merge_places_menu")).rejects.toThrow();
+  });
+
+  it("shows the card only when there is a likely duplicate, and ticks it on accept", async () => {
+    await render(<PlaceDetailScreen />);
+    expect(screen.queryByText("merge-suggestion")).toBeNull();
+
+    const suggestion = { place: { value: 9, label: "Dup" }, distanceM: 12 };
+    (useMergeSuggestion as jest.Mock).mockReturnValue({ suggestion, dismiss: mockDismissMerge });
+    await render(<PlaceDetailScreen />);
+
+    const props = mockSuggestionProps.mock.calls.at(-1)![0];
+    expect(props).toMatchObject({ nearest: suggestion, variant: "merge", isStrong: true });
+
+    props.onSelect(suggestion.place);
+    expect(mockNavigation.navigate).toHaveBeenCalledWith("PlaceMerge", {
+      place: PLACE,
+      preselectedId: 9,
+    });
+    props.onDismiss();
+    expect(mockDismissMerge).toHaveBeenCalledTimes(1);
   });
 });

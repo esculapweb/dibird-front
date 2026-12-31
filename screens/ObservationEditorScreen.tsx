@@ -28,6 +28,7 @@ import { useProfile } from "../store/profile-context";
 import { setSession } from "../util/sessionStore";
 import { setTypedNavigationCallback } from "../util/navigationCallbacks";
 import { useEditorForm } from "../hooks/useEditorForm";
+import { useCatalogPhotosConsent } from "../hooks/Profile/useCatalogPhotosConsent";
 import { useDefaultTerritory } from "../hooks/useDefaultTerritory";
 import * as observationRepository from "../hooks/repositories/observationRepository";
 import * as observationPhotoRepository from "../hooks/repositories/observationPhotoRepository";
@@ -91,6 +92,7 @@ const ObservationEditor = ({
   const queryClient = useQueryClient();
   const navigation = useNavigation<AppStackNavigationProp>();
   const { showErrorToast } = useApiError();
+  const { askAfterPhotos } = useCatalogPhotosConsent();
 
   const {
     defaultTerritory,
@@ -131,6 +133,7 @@ const ObservationEditor = ({
         created_at: now,
         local_uri: pickedPhoto.uri,
         taken_at: pickedPhoto.takenAt,
+        taken_day: pickedPhoto.takenDay,
         _pendingSync: "pending" as const,
       };
     });
@@ -378,7 +381,14 @@ const ObservationEditor = ({
             // The id is already known here, unlike on create — no need to
             // depend on what the update response happens to carry.
             if (observationWithParsedDate?.id != null) {
+              const addsPhotos = stagedUrisRef.current.size > 0;
               await commitPhotos(observationWithParsedDate.id);
+              // A diary's observation follows the diary, so the form has no
+              // privacy of its own to read.
+              const isPrivate = payload.diary
+                ? observationWithParsedDate.private
+                : payload.private;
+              if (addsPhotos && !isPrivate) askAfterPhotos();
             }
             Keyboard.dismiss();
             navigation.goBack();
@@ -391,7 +401,9 @@ const ObservationEditor = ({
         { payload, speciesData, placeData },
         {
           onSuccess: async (item) => {
+            const addsPhotos = stagedUrisRef.current.size > 0;
             await commitPhotos(item.id);
+            if (addsPhotos && !item.private) askAfterPhotos();
             setSession("lastDate", payload.date_time);
             setSession("lastTerritory", payload.territory);
             Keyboard.dismiss();
@@ -489,6 +501,7 @@ const ObservationEditor = ({
           ? updateObservationMutation.isPending
           : createObservationMutation.isPending ||
             createObservationsMutation.isPending,
+        accessibilityLabel: t("save"),
         testID: "observation-save-button",
       },
     ],

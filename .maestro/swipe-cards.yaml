@@ -1,0 +1,133 @@
+# The swipe actions of an observation's card and of a diary's card.
+#
+# online-swipe-delete-place.yaml covers the gesture itself, on the places: the
+# row underneath is the same SwipeableRow. What differs is what the buttons do,
+# and that is what this one is for: share is on the other side, "Edit" opens
+# the right editor, "Delete" deletes the right record.
+#
+# The records are seeded by common/swipe-cards.pre.sh and deleted here.
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+# ---- an observation ----
+- scrollUntilVisible:
+    element:
+      id: "section-Observations"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-Observations"
+# Server truth: the seeded record is not in the list this device remembers.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
+- extendedWaitUntil:
+    visible: ".*Strigops habroptilus.*"
+    timeout: 10000
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "Strigops habroptilus"
+      DIRECTION: RIGHT
+      BUTTON: "observation-swipe-share-.*"
+# The other side of the same row: the share button has to make way for these.
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "Strigops habroptilus"
+      DIRECTION: LEFT
+      BUTTON: "observation-swipe-edit-.*"
+- tapOn:
+    id: "observation-swipe-edit-.*"
+- extendedWaitUntil:
+    visible:
+      id: "observation-save-button"
+    timeout: 10000
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible: ".*Strigops habroptilus.*"
+    timeout: 6000
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "Strigops habroptilus"
+      DIRECTION: LEFT
+      BUTTON: "observation-swipe-delete-.*"
+- tapOn:
+    id: "observation-swipe-delete-.*"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 4000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+- extendedWaitUntil:
+    notVisible: ".*Strigops habroptilus.*"
+    timeout: 10000
+- runFlow: common/back.yaml
+
+# ---- a diary ----
+- scrollUntilVisible:
+    element:
+      id: "section-Diaries"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "section-Diaries"
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "list-header-badge-count"
+- extendedWaitUntil:
+    visible: ".*E2E Swipe Diary.*"
+    timeout: 10000
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "E2E Swipe Diary"
+      DIRECTION: RIGHT
+      BUTTON: "diary-swipe-share-.*"
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "E2E Swipe Diary"
+      DIRECTION: LEFT
+      BUTTON: "diary-swipe-edit-.*"
+- tapOn:
+    id: "diary-swipe-edit-.*"
+- extendedWaitUntil:
+    visible:
+      id: "diary-save-button"
+    timeout: 10000
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible: ".*E2E Swipe Diary.*"
+    timeout: 6000
+- runFlow:
+    file: common/swipe-card.yaml
+    env:
+      CARD: "E2E Swipe Diary"
+      DIRECTION: LEFT
+      BUTTON: "diary-swipe-delete-.*"
+- tapOn:
+    id: "diary-swipe-delete-.*"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 4000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+- extendedWaitUntil:
+    notVisible: ".*E2E Swipe Diary.*"
+    timeout: 10000

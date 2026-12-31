@@ -34,6 +34,12 @@ it("shows the pinned sort from a shared link", async () => {
   expect(result.current.sort).toBe("name");
 });
 
+it("ignores a pin the app has no name for", async () => {
+  const { result } = await renderHook(() => useTaxonomySort("segment"));
+
+  expect(result.current.sort).toBe("ioc_id");
+});
+
 it("falls back to the saved sort with no pin", async () => {
   const { result } = await renderHook(() => useTaxonomySort());
 

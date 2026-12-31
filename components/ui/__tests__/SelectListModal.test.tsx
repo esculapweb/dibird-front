@@ -19,17 +19,13 @@ jest.mock("../ModalWrapper", () => {
       visible,
       onClose,
       title,
-      onSort,
-      showSortIcon,
     }: {
       children: import("react").ReactNode;
       visible: boolean;
       onClose: () => void;
       title?: string;
-      onSort?: () => void;
-      showSortIcon?: boolean;
     }) => {
-      mockModalWrapperCapture({ visible, title, showSortIcon });
+      mockModalWrapperCapture({ visible, title });
       if (!visible) return null;
       return (
         <View>
@@ -37,11 +33,6 @@ jest.mock("../ModalWrapper", () => {
           <TouchableOpacity testID="modal-close" onPress={onClose}>
             <Text>close</Text>
           </TouchableOpacity>
-          {showSortIcon && (
-            <TouchableOpacity testID="modal-sort-toggle" onPress={onSort}>
-              <Text>sort</Text>
-            </TouchableOpacity>
-          )}
           {children}
         </View>
       );
@@ -309,40 +300,54 @@ describe("search filtering", () => {
 });
 
 describe("sort menu", () => {
-  it("hides the sort icon/menu without a type", async () => {
-    await render(<SelectListModal {...baseProps()} />);
-    expect(mockModalWrapperCapture).toHaveBeenLastCalledWith(
-      expect.objectContaining({ showSortIcon: false }),
-    );
-    expect(screen.queryByTestId("modal-sort-toggle")).not.toBeOnTheScreen();
+  it("has no sort line for a list with a single order", async () => {
+    const { rerender } = await render(<SelectListModal {...baseProps()} />);
+    expect(screen.queryByTestId("picker-sort-button")).not.toBeOnTheScreen();
+
+    await rerender(<SelectListModal {...baseProps({ type: "TaxonOrderDropdown", sort: "name" })} />);
+    expect(screen.queryByTestId("picker-sort-button")).not.toBeOnTheScreen();
   });
 
-  it("shows the sort icon with a type, and toggles the RadioGroup menu on press", async () => {
+  it("names the current order, and a tap on it unfolds and folds the options", async () => {
     await render(<SelectListModal {...baseProps({ type: "Places", sort: "name" })} />);
-    expect(mockModalWrapperCapture).toHaveBeenLastCalledWith(
-      expect.objectContaining({ showSortIcon: true }),
-    );
+    const line = () => screen.getByRole("button", { name: "sorting: sort_name" });
+    expect(line()).toBeCollapsed();
     expect(mockRadioGroupCapture).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByTestId("modal-sort-toggle"));
+    await fireEvent.press(line());
+    expect(line()).toBeExpanded();
     expect(mockRadioGroupCapture).toHaveBeenCalledWith(
       expect.objectContaining({ value: "name" }),
     );
+
+    await fireEvent.press(line());
+    expect(line()).toBeCollapsed();
+  });
+
+  it("keeps naming the order in force while a new one has not been accepted", async () => {
+    // "Distance" with no location permission: the hook asks for it first and
+    // leaves `sort` as it was.
+    await render(<SelectListModal {...baseProps({ type: "Places", sort: "name", onSortChange: mockOnSortChange })} />);
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
+    await act(async () => radioProps().onChange("distance"));
+
+    expect(mockOnSortChange).toHaveBeenCalledWith("distance");
+    expect(screen.getByText("sort_name")).toBeOnTheScreen();
   });
 
   it("applies a sort change, closing the menu and calling onSortChange", async () => {
     await render(<SelectListModal {...baseProps({ type: "Places", sort: "name", onSortChange: mockOnSortChange })} />);
-    await fireEvent.press(screen.getByTestId("modal-sort-toggle"));
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
 
     await act(async () => radioProps().onChange("-name"));
     expect(mockOnSortChange).toHaveBeenCalledWith("-name");
   });
 
-  it("resyncs sortOrder when the sort prop changes externally", async () => {
+  it("follows the sort prop when it changes externally", async () => {
     const { rerender } = await render(
       <SelectListModal {...baseProps({ type: "Places", sort: "name" })} />,
     );
-    await fireEvent.press(screen.getByTestId("modal-sort-toggle"));
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
     expect(radioProps().value).toBe("name");
 
     await rerender(<SelectListModal {...baseProps({ type: "Places", sort: "-name" })} />);
@@ -360,7 +365,7 @@ describe("sort menu", () => {
         })}
       />,
     );
-    await fireEvent.press(screen.getByTestId("modal-sort-toggle"));
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
 
     expect(radioProps().disabledValues).toEqual(
       expect.arrayContaining(["distance", "-distance"]),
@@ -371,11 +376,25 @@ describe("sort menu", () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
+  it("names the order by name while a distance sort has no coordinates to go by", async () => {
+    const props = { type: "PlacesDropdown", sort: "distance" };
+    const { rerender } = await render(
+      <SelectListModal {...baseProps({ ...props, locationAvailable: false })} />,
+    );
+    expect(screen.getByText("sort_name")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
+    expect(radioProps().value).toBe("name");
+
+    await rerender(<SelectListModal {...baseProps({ ...props, locationAvailable: true })} />);
+    expect(screen.getByText("sort_distance_nearest")).toBeOnTheScreen();
+    expect(radioProps().value).toBe("distance");
+  });
+
   it("leaves distance sort enabled when location is available", async () => {
     await render(
       <SelectListModal {...baseProps({ type: "Places", sort: "name", locationAvailable: true })} />,
     );
-    await fireEvent.press(screen.getByTestId("modal-sort-toggle"));
+    await fireEvent.press(screen.getByTestId("picker-sort-button"));
     expect(radioProps().disabledValues).toEqual([]);
   });
 });
@@ -495,7 +514,7 @@ describe("place map view", () => {
     expect(screen.getByTestId("map-place-7")).toBeOnTheScreen();
     expect(screen.queryByTestId("map-place-9")).not.toBeOnTheScreen();
     // Sorting has no meaning for points on a map.
-    expect(mockModalWrapperCapture.mock.calls.at(-1)![0].showSortIcon).toBe(false);
+    expect(screen.queryByTestId("picker-sort-button")).not.toBeOnTheScreen();
   });
 
   it("rings the current place and picks another from the map", async () => {

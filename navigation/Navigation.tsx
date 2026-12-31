@@ -61,12 +61,13 @@ const INITIAL_URL_TIMEOUT_MS = 150;
  */
 const getLaunchUrl = async (): Promise<string | null> => {
   try {
-    return await Promise.race([
+    const url = await Promise.race([
       Linking.getInitialURL(),
       new Promise<null>((resolve) =>
         setTimeout(() => resolve(null), INITIAL_URL_TIMEOUT_MS),
       ),
     ]);
+    return url ?? null;
   } catch {
     return null;
   }

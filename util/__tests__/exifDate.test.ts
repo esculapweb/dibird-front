@@ -1,4 +1,4 @@
-import { exifTakenAt } from "../exifDate";
+import { exifTakenAt, exifTakenDay } from "../exifDate";
 
 // Shooting date for the photo year (PHOTO_YEAR_PLAN.md). The two platforms
 // shape the picker's EXIF differently, and an unusable date must come back as
@@ -51,5 +51,30 @@ describe("exifTakenAt", () => {
     ["a non-string value", { DateTimeOriginal: 20260510 }],
   ])("returns null for %s", (_label, exif) => {
     expect(exifTakenAt(exif as Record<string, unknown> | undefined)).toBeNull();
+  });
+});
+
+// The day for the observation's date field: the one on the camera's calendar,
+// whatever the phone's time zone makes of the instant.
+describe("exifTakenDay", () => {
+  it.each(["+14:00", "-11:00"])("keeps the camera's own day (%s)", (offset) => {
+    expect(
+      exifTakenDay({
+        DateTimeOriginal: "2026:05:10 23:50:00",
+        OffsetTimeOriginal: offset,
+      }),
+    ).toBe("2026-05-10");
+  });
+
+  it("reads the nested {Exif} dictionary (iOS)", () => {
+    expect(
+      exifTakenDay({ "{Exif}": { DateTimeOriginal: "2026:05:10 00:10:00" } }),
+    ).toBe("2026-05-10");
+  });
+
+  it("is null without a usable date", () => {
+    expect(exifTakenDay(null)).toBeNull();
+    expect(exifTakenDay({})).toBeNull();
+    expect(exifTakenDay({ DateTimeOriginal: "0000:00:00 00:00:00" })).toBeNull();
   });
 });

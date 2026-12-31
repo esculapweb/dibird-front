@@ -42,15 +42,21 @@ safety сначала не заявляется (§2 п.1).
   На реальном Android проверена 27.12: Android 10, dev-сборка, распознавание через сеть. Android 13+
   (на устройстве, без сети) не проверен, такого телефона нет. Ручной сценарий —
   `RELEASE_CHECKLIST.md` §4 «Диктовка видов в дневнике», прогнать на релизной сборке.
-- Фотогод (Notion #75, To Release): ручная проверка EXIF на iOS и Android
-  сделана 23.12. Бэкенд-миграции `myapi/0063` и `0064` выкатить **до**
+- [x] → [Notion #75](https://app.notion.com/p/3355501934238099b4b4edb472c22cf7)
+  Фотогод — СДЕЛАНО (23.12.2026), включая ручную проверку EXIF на iOS и
+  Android. Бэкенд-миграции `myapi/0063` и `0064` должны быть на проде **до**
   клиента.
 - [x] → [Notion #437](https://app.notion.com/p/3c85501934238012b5c5f0dfd91cf4c3)
   EAS Observe — СДЕЛАНО (23.12.2026). Осталась проверка на сборке: доставка
   метрик и символикация на прод-сборке в TestFlight после отправки на ревью
   (`OBSERVE_PLAN.md` §2).
-- Privacy manifest (Notion #502, To Release): сделано 23.12, таблица — §1 п.1.
-- Бэкенд (Notion #498, #499, #501, #503, To Release): задеплоить до сабмита.
+- [x] → [Notion #502](https://app.notion.com/p/43d5501934238193bbfbd97ed89ee945)
+  Privacy manifest — СДЕЛАНО (23.12.2026), таблица — §1 п.1.
+- [x] → [Notion #498](https://app.notion.com/p/43d550193423817c9c01c44ed8ec9625),
+  [Notion #499](https://app.notion.com/p/43d55019342381ecbb97d8bf3a8da37f),
+  [Notion #501](https://app.notion.com/p/43d5501934238146bf54c8837594afdd),
+  [Notion #503](https://app.notion.com/p/43e5501934238106b5ccd825668b0ce6)
+  Бэкенд — СДЕЛАНО (22.12.2026). Должен быть на проде до сабмита.
 - [x] → [Notion #506](https://app.notion.com/p/43f5501934238126a533c7183444220e)
   Политика и правила на прод — СДЕЛАНО: §0, деплоем бэкенда (Notion #510).
   Проверено 28.12.2026: `/privacy/`, `/terms/` и их `/ru/` на проде с датой
@@ -303,6 +309,11 @@ sync_static_pages`, а та пишет их в `StaticPageMeta.short` и сбр�
      functionality» (`VOICE_INPUT_PLAN.md` § «Почему без сетевого фолбэка»);
    - **Install Referrer** — значения передаются в Firebase как событие и
      покрываются App interactions, отдельного типа не нужно.
+   - **С 27.01.0 (#536)** аналитика собирается только с согласия. После выхода
+     версии всем пользователям поменять на **optional**: App interactions,
+     Device or other IDs, Approximate location. Crash logs и Diagnostics
+     остаются required из-за Sentry. App Privacy у Apple не меняется: там
+     отвечают, что собирается, а не всегда ли.
 2. **Content rating (IARC) — разово.** Переответить: пользователи
    обмениваются контентом и изображениями, есть взаимодействие между
    пользователями. Рейтинг может измениться.
@@ -591,9 +602,13 @@ The app neither collects payments nor shows payment details, and nothing in
 the app is unlocked by donating.
 
 ACCOUNT DELETION
-Settings → "Delete account" removes the account and all its data —
-sightings, photos, diaries, places, profile — after an email
-confirmation. No support request or website visit is needed.
+Settings → "Delete account", after an email confirmation, closes the
+account at once: it is signed out and no longer visible to anyone. The
+data — photos, diaries, places, private sightings, profile — is
+permanently deleted 30 days later; until then signing in offers to
+restore the account. Public sightings are anonymised: only the species,
+date, country and count remain. No support request or website visit is
+needed.
 ```
 
 ## 5. Изображения и листинги → [Notion #508](https://app.notion.com/p/43f55019342381b5b152d55023972a2b)
@@ -708,8 +723,13 @@ confirmation. No support request or website visit is needed.
     автора почта. На время съёмки поставить ему в локальной БД
     `approved=False`, потом вернуть `True` (переснято 26.12). Дата в
     статус-баре перенесена со старого кадра, чтобы совпадала с набором.
-    Почту видят и пользователи, в приложении и на сайте →
-    [Notion #524](https://app.notion.com/p/44255019342381c1bc40e5818d571ee4);
+    Почту видели и пользователи, в приложении и на сайте →
+    [Notion #524](https://app.notion.com/p/44255019342381c1bc40e5818d571ee4) —
+    СДЕЛАНО (29.12.2026), уедет с деплоем бэкенда: API отдаёт часть ника до `@`
+    (`Flickr.public_ownername`), в базе ник прежний. Ники с `@` без домена
+    («T@hir'S Photography») не меняются. Так же закрыта почта в именах
+    авторов голосов с Xeno-canto (`Xeno.public_recorder`). При пересъёмке
+    прятать это фото больше не нужно;
   - кадр 2 на iPad: «Птица дня» целиком в кадре, а фото у неё каталожное.
     На время съёмки в локальной БД вид в `BirdOfDayHistory` (Канада,
     сегодня) заменён на ястребиную сову, для неё есть своё фото, а
@@ -756,9 +776,11 @@ confirmation. No support request or website visit is needed.
   `python3 store-screenshots/photo-year/src/build.py`. Текста и логотипа нет
   намеренно: Apple просит их избегать, название события накладывает сам.
   Событие длится не больше 31 дня, публикуется не раньше чем за 14 дней до
-  старта, проходит ревью и требует deep link. Своей ссылки у фоторейтинга нет
-  → [Notion #525](https://app.notion.com/p/442550193423813aafe4c59958a41c78),
-  до неё — `https://dibird.com/my/`.
+  старта, проходит ревью и требует deep link:
+  `https://dibird.com/users/photo/?year=2027`
+  (→ [Notion #525](https://app.notion.com/p/442550193423813aafe4c59958a41c78)).
+  Работает с версии приложения, где этот путь уже есть; пока она не выкачена —
+  `https://dibird.com/my/`.
 - **Тексты листингов (ASO) — ГОТОВЫ для en и ru (26.12.2026):** название,
   подзаголовок, ключевые слова, promo text («Фотогод 2027») и описания для
   обоих сторов — в [STORE_LISTINGS.md](STORE_LISTINGS.md). Вставить вместе с

@@ -45,7 +45,12 @@ onFlowComplete:
       ACTION: "collection"
 
 # No clearState: session reuse, like every other signed-in flow.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 - runFlow: common/bootstrap.yaml
 
 # ---- Main: the card counts photographed species ----
@@ -76,6 +81,13 @@ onFlowComplete:
     visible:
       id: "photo-collection-header"
     timeout: 15000
+# Refreshed for the same reason as the card: photo-viewer-cover.yaml runs right
+# before this one on Android and leaves its own collection in the cache, of
+# photos already deleted (Android batch, 2026-12-31).
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "photo-collection-header"
 - assertVisible:
     id: "photo-collection-tile-${output.photoYearSpecies}"
 # Regex, not the bare text: on iOS the tile Pressable is one accessibility
@@ -169,7 +181,8 @@ onFlowComplete:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       id: "rating-push-switch"
@@ -195,12 +208,12 @@ onFlowComplete:
 
 # ---- fresh process: the switch stays off ----
 - stopApp
-- launchApp
 - runFlow: common/bootstrap.yaml
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       id: "rating-push-switch"

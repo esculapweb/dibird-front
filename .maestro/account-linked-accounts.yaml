@@ -29,7 +29,12 @@ tags:
   - android
 ---
 # No clearState: session reuse, like every other signed-in flow.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -37,7 +42,8 @@ tags:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 # scrollUntilVisible, not a bare wait: `tapOn` does not scroll, and an
 # off-screen row is reported as "element not found". The Account section is
 # the first on the screen, so this is normally a no-op.

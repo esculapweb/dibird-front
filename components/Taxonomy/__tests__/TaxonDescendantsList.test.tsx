@@ -188,6 +188,15 @@ it("sorts genera and the species inside them alphabetically on request", async (
   );
 });
 
+it("names its order and opens the host's sort sheet", async () => {
+  const onSortPress = jest.fn();
+  await renderList({ sort: "ioc_id", onSortPress });
+
+  expect(screen.getByText("sort_taxonomic")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("sort-button"));
+  expect(onSortPress).toHaveBeenCalledTimes(1);
+});
+
 it("shows the empty message when the taxon has no species at all", async () => {
   await renderList({ descendants: [] });
 

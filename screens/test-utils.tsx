@@ -13,6 +13,7 @@ export function createNavigationMock(
     replace: jest.fn(),
     push: jest.fn(),
     popToTop: jest.fn(),
+    popTo: jest.fn(),
     setOptions: jest.fn(),
     setParams: jest.fn(),
     // Read by hooks/useOpenSpecies to tell "go back to the species page we came
@@ -37,7 +38,7 @@ export interface TestMenuItem {
 /**
  * Presses the "⋯" button of a header and returns the menu rows behind it.
  *
- * Sharing, deleting, reporting and blocking all moved into that menu (see
+ * Deleting, reporting, blocking and comparing all moved into that menu (see
  * components/ui/overflowMenu), so a screen test that used to press an icon now
  * has to open the menu and pick a row. The mock of `BottomSheet.showMenu` is
  * passed in rather than imported: services/bottomSheet reaches the real
@@ -72,4 +73,22 @@ export function overflowRow(items: TestMenuItem[], label: string): TestMenuItem 
     );
   }
   return row;
+}
+
+/**
+ * The share icon of a header (see shareButton in components/ui/overflowMenu).
+ */
+export function shareButton(headerRightEnd: unknown): { onPress: () => void } {
+  const buttons = (headerRightEnd ?? []) as Array<{
+    condition?: boolean;
+    testID?: string;
+    onPress: () => void;
+  }>;
+  const share = buttons.find((btn) => btn.testID === "share-button");
+
+  if (!share || share.condition === false) {
+    throw new Error("the header has no share button");
+  }
+
+  return share;
 }

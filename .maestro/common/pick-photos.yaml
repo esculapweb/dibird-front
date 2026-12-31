@@ -1,0 +1,42 @@
+# The Android photo picker (com.google.android.photopicker), already opening:
+# waits for the grid, closes the banner above it, and takes the first COUNT tiles
+# (up to four), or the one whose label matches TILE.
+#
+# appId is inert here — see back.yaml.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "Photo taken on .*"
+    timeout: 15000
+# A first-run banner; it only appears on some runs. Asked as "is it absent?" —
+# see "What a miss costs" in bootstrap.yaml.
+- evalScript: ${output.pickerBanner = true}
+- runFlow:
+    when:
+      notVisible: "Dismiss"
+    commands:
+      - evalScript: ${output.pickerBanner = false}
+- runFlow:
+    when:
+      true: ${output.pickerBanner}
+    commands:
+      - tapOn: "Dismiss"
+- runFlow:
+    when:
+      true: ${TILE !== ""}
+    commands:
+      - scrollUntilVisible:
+          element: ${TILE}
+          direction: DOWN
+          timeout: 15000
+      - tapOn: ${TILE}
+- evalScript: ${output.pickIndex = 0}
+- repeat:
+    while:
+      true: ${TILE === "" && output.pickIndex < Number(COUNT)}
+    commands:
+      - tapOn:
+          text: "Photo taken on .*"
+          index: ${output.pickIndex}
+      - evalScript: ${output.pickIndex = output.pickIndex + 1}
+- tapOn: "Done"

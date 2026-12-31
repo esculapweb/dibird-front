@@ -32,7 +32,7 @@ import IconsHeader from "../components/ui/IconsHeader";
 import ObservationPhotos from "../components/Observation/ObservationPhotos";
 import { track } from "../services/analytics";
 import Layout from "../components/ui/Layout";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { overflowButton, shareButton } from "../components/ui/overflowMenu";
 import { useModeration } from "../hooks/useModeration";
 import {
   AppStackNavigationProp,
@@ -143,14 +143,12 @@ const CommunityDetailScreen = () => {
   // about.
   const headerRightEnd = useMemo<IconButtonConfig[]>(
     () => [
-      overflowButton([
-        {
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        onPress: () => {
+          void handleShare();
         },
+      }),
+      overflowButton([
         {
           label: t("report_observation"),
           icon: "flag-outline",

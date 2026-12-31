@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { BirdSVG } from "../ui/Svgs";
 import { formatDateLong, isoToFlagEmoji } from "../../util/helpers";
 import { useTheme, ThemeColors } from "../../store/theme-context";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import ProfileAvatar from "../Profile/ProfileAvatar";
 import { useProfileDisplay } from "../../hooks/Profile/useProfileDisplay";
 import {
@@ -75,6 +76,16 @@ const RatingCard = ({
         isSelected && styles.selectedCard,
       ]}
       onPress={handlePress}
+      accessibilityState={onToggle ? { selected: isSelected } : undefined}
+      {...nestedActions([
+        onToggle && {
+          name: "toggle",
+          label: isSelected
+            ? t("remove_from_comparison")
+            : t("select_for_comparison"),
+          onPress: onToggle,
+        },
+      ])}
     >
       <View style={styles.row}>
         <ProfileAvatar
@@ -126,7 +137,12 @@ const RatingCard = ({
         </View>
 
         {onToggle && (
-          <Pressable style={styles.addIcon} onPress={onToggle} hitSlop={8}>
+          <Pressable
+            style={styles.addIcon}
+            onPress={onToggle}
+            hitSlop={8}
+            {...nestedButton(t("select_for_comparison"), isSelected)}
+          >
             <Ionicons
               name={isSelected ? "checkbox" : "square-outline"}
               size={28}

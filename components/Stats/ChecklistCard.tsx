@@ -267,7 +267,16 @@ const ChecklistCard = memo(
           </View>
         </Pressable>
         {personal ? (
-          <Pressable onPress={onToggle} style={styles.addIcon} hitSlop={8}>
+          <Pressable
+            onPress={onToggle}
+            style={styles.addIcon}
+            hitSlop={8}
+            // Not the bird's name: the row next to it is already called that,
+            // and a text selector would pick either of the two.
+            accessibilityRole="checkbox"
+            accessibilityLabel={t("species_observed")}
+            accessibilityState={{ checked: !!isSeen }}
+          >
             <Ionicons
               name={isSeen ? "checkbox" : "square-outline"}
               size={28}

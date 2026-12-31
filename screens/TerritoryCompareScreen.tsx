@@ -12,8 +12,9 @@ import Layout from "../components/ui/Layout";
 import Tabs from "../components/ui/Tabs";
 import ItemsList from "../components/ui/ItemsList";
 import SearchInput from "../components/ui/SearchInput";
+import SortLine from "../components/Sort/SortLine";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import EmptyState from "../components/Empty/EmptyState";
 import TerritoryCompareRow from "../components/Territory/TerritoryCompareRow";
 import { useScreenSort } from "../hooks/useScreenSort";
@@ -24,6 +25,7 @@ import { isoToFlagEmoji } from "../util/helpers";
 import { StaleTime } from "../constants/staleTime";
 import { useOpenSpecies } from "../hooks/useOpenSpecies";
 import { createSearchMatcher } from "../util/speciesSearch";
+import { compareNames } from "../util/compareNames";
 import { useLanguage } from "../store/language-context";
 import { useTheme, ThemeColors } from "../store/theme-context";
 import {
@@ -114,28 +116,23 @@ const TerritoryCompareScreen = () => {
       title: t("compare_territories"),
       headerRight: () => (
         <IconsHeader
-          onSortPress={bothChosen ? openSortSheet : undefined}
           headerRightEnd={[
-            overflowButton([
-              {
-                condition: bothChosen,
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  // Carries the open tab, the order and the search box, so the
-                  // link reopens on the same slice of the comparison.
-                  const url = buildTerritoryCompareUrl(
-                    segments[0] as string,
-                    segments[1] as string,
-                    { tab: tabMode, sort, search },
-                  );
-                  track("share_tapped", { type: "territory_compare" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
+            shareButton({
+              condition: bothChosen,
+              onPress: () => {
+                // Carries the open tab, the order and the search box, so the
+                // link reopens on the same slice of the comparison.
+                const url = buildTerritoryCompareUrl(
+                  segments[0] as string,
+                  segments[1] as string,
+                  { tab: tabMode, sort, search },
+                );
+                track("share_tapped", { type: "territory_compare" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
               },
-            ]),
+            }),
           ]}
         />
       ),
@@ -148,7 +145,6 @@ const TerritoryCompareScreen = () => {
     bothChosen,
     segments[0],
     segments[1],
-    openSortSheet,
     tabMode,
     sort,
     search,
@@ -223,7 +219,7 @@ const TerritoryCompareScreen = () => {
 
     if (sort === "name" || sort === "-name") {
       const sorted = [...found].sort((a, b) =>
-        a.name_lang.localeCompare(b.name_lang, language),
+        compareNames(a.name_lang, b.name_lang, language),
       );
       return sort === "-name" ? sorted.reverse() : sorted;
     }
@@ -303,12 +299,15 @@ const TerritoryCompareScreen = () => {
         {territoryCard(1)}
       </View>
       {bothChosen && !!data && (
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          onClear={() => setSearch("")}
-          placeholder={t("search_species_hint")}
-        />
+        <>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            onClear={() => setSearch("")}
+            placeholder={t("search_species_hint")}
+          />
+          <SortLine sort={sort} onPress={openSortSheet} />
+        </>
       )}
     </>
   );

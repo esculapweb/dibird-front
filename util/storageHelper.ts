@@ -354,6 +354,35 @@ export const saveReviewPromptAt = async (timestamp: number): Promise<void> => {
 };
 
 /**
+ * The profile that has already seen the "show your photos on species pages?"
+ * sheet on this device (hooks/Profile/useCatalogPhotosConsent.ts). The answer
+ * itself lives in the profile; this only keeps a sheet that was swiped away
+ * from coming back after every photo. Outside Logout()'s multiRemove, keyed by
+ * the profile instead: signing in again is no reason to ask again.
+ */
+const CATALOG_PHOTOS_ASKED_KEY = "catalog_photos_asked";
+
+export const wasCatalogPhotosAsked = async (userId: number): Promise<boolean> => {
+  try {
+    const raw = await AsyncStorage.getItem(CATALOG_PHOTOS_ASKED_KEY);
+    return raw === String(userId);
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${CATALOG_PHOTOS_ASKED_KEY}`, e);
+    // Same as the review prompt: a repeated question costs more than a missed
+    // one — the photo collection still offers it.
+    return true;
+  }
+};
+
+export const markCatalogPhotosAsked = async (userId: number): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(CATALOG_PHOTOS_ASKED_KEY, String(userId));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${CATALOG_PHOTOS_ASKED_KEY}`, e);
+  }
+};
+
+/**
  * The Play install referrer is read once per installation
  * (services/installReferrer.ts): it never changes after the install, and a
  * second event would count the same install twice. Outside Logout()'s
@@ -379,6 +408,37 @@ export const markInstallReferrerReported = async (): Promise<void> => {
   }
 };
 
+/**
+ * The answer to the analytics question (services/analyticsConsent.ts): when it
+ * was given and to which version of the question. Outside Logout()'s
+ * multiRemove: the question is about this installation, and guests answer it too.
+ */
+const CONSENT_KEY = "analytics_consent";
+
+export interface ConsentRecord {
+  granted: boolean;
+  version: number;
+  /** ISO 8601. */
+  answeredAt: string;
+}
+
+export const loadConsentRecord = async (): Promise<ConsentRecord | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(CONSENT_KEY);
+    const record: Partial<ConsentRecord> | null = raw ? JSON.parse(raw) : null;
+    // Anything but a clear answer means "ask": consent cannot be assumed.
+    if (typeof record?.granted !== "boolean") return null;
+    return record as ConsentRecord;
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to load ${CONSENT_KEY}`, e);
+    return null;
+  }
+};
+
+/** Unlike its neighbours it throws: a lost refusal has to be reported. */
+export const saveConsentRecord = (record: ConsentRecord): Promise<void> =>
+  AsyncStorage.setItem(CONSENT_KEY, JSON.stringify(record));
+
 export const initGlobalFilters = async (profileTerritory: number | null): Promise<void> => {
   const alreadyInited = await AsyncStorage.getItem("filters_inited");
   if (alreadyInited) return;
@@ -395,4 +455,44 @@ export const initGlobalFilters = async (profileTerritory: number | null): Promis
     });
 
   await AsyncStorage.setItem("filters_inited", "true");
+};
+
+// Pairs of places the user said are not the same one ("Different places" on
+// the merge suggestion of PlaceDetailScreen), so the card does not come back on
+// every visit. Kept per device and through a logout: ids are global, and
+// another account never sees these places.
+const DISMISSED_MERGES_KEY = "dismissed_place_merges";
+
+const placePairKey = (a: number, b: number): string =>
+  a < b ? `${a}-${b}` : `${b}-${a}`;
+
+/** The places already declared different from `placeId`. */
+export const loadDismissedMerges = async (
+  placeId: number,
+): Promise<number[]> => {
+  try {
+    const raw = await AsyncStorage.getItem(DISMISSED_MERGES_KEY);
+    const pairs: string[] = raw ? JSON.parse(raw) : [];
+    return pairs
+      .map((pair) => pair.split("-").map(Number))
+      .filter((pair) => pair.includes(placeId))
+      .map(([a, b]) => (a === placeId ? b : a));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to read ${DISMISSED_MERGES_KEY}`, e);
+    return [];
+  }
+};
+
+export const saveDismissedMerge = async (
+  a: number,
+  b: number,
+): Promise<void> => {
+  try {
+    const raw = await AsyncStorage.getItem(DISMISSED_MERGES_KEY);
+    const pairs = new Set<string>(raw ? JSON.parse(raw) : []);
+    pairs.add(placePairKey(a, b));
+    await AsyncStorage.setItem(DISMISSED_MERGES_KEY, JSON.stringify([...pairs]));
+  } catch (e) {
+    if (__DEV__) console.warn(`Failed to save ${DISMISSED_MERGES_KEY}`, e);
+  }
 };

@@ -31,4 +31,6 @@ export const SHARED_LINK_SCREEN_NAMES = [
   "Rating",
   "RatingsCompare",
   "UserStat",
+  "PhotoRating",
+  "PhotoCollection",
 ] as const;

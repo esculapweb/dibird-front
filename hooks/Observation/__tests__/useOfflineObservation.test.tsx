@@ -29,6 +29,9 @@ jest.mock("../../repositories/observationRepository", () => ({
   removeLocal: jest.fn(),
   deleteLocal: jest.fn(),
 }));
+jest.mock("../../repositories/placeRepository", () => ({
+  withCurrentPlace: jest.fn((payload) => payload),
+}));
 jest.mock("../../repositories/diaryRepository", () => ({
   resolveDiaryId: jest.fn((id: number | null | undefined) => id),
   getDiary: jest.fn(),

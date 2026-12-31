@@ -21,6 +21,22 @@ export const INVALIDATION_MAP = {
       ["Diary"],
       ["DashboardStat"],
     ],
+    // Merging moves the records themselves, so on top of what a place edit
+    // touches, everything filtered by a place changes as well.
+    merge: [
+      ["Places"],
+      ["Place"],
+      ["PlacesDropdown"],
+      ["Observations"],
+      ["Observation"],
+      ["Diaries"],
+      ["Diary"],
+      ["DiaryDetail"],
+      ["Stat"],
+      ["Checklist"],
+      ["Activity"],
+      ["DashboardStat"],
+    ],
   },
   Observation: {
     add: [
@@ -44,6 +60,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
     update: [
       ["Observations"],
@@ -67,6 +84,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
     delete: [
       ["Observations"],
@@ -89,6 +107,7 @@ export const INVALIDATION_MAP = {
       ["PhotoRating"],
       ["PhotoCollection"],
       ["PhotoCollectionMissing"],
+      ["Achievements"],
     ],
   },
   Diary: {
@@ -118,6 +137,7 @@ export const INVALIDATION_MAP = {
       ["RatingCompareHeader"],
       ["DashboardStat"],
       ["BirdOfDay"],
+      ["Achievements"],
     ],
   },
   Profile: {

@@ -5,9 +5,10 @@ import Toast from "react-native-toast-message";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ListScreen from "./ListScreen";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import {
   fetchStat,
+  fetchWholeStat,
   fetchChecklist,
   sortChecklistSpecies,
 } from "../util/fetches";
@@ -30,6 +31,8 @@ import { parseDeepLinkParams } from "../util/parseDeepLinkParams";
 import { BottomSheet } from "../services/bottomSheet";
 import { StaleTime } from "../constants/staleTime";
 import { useIsCompactHeight } from "../hooks/useIsCompactHeight";
+import { filterChecklistRows } from "../util/checklistSearch";
+import { filterStatSpecies } from "../util/speciesSearch";
 import {
   AppStackNavigationProp,
   AppStackRouteProp,
@@ -220,12 +223,15 @@ const StatScreen = () => {
     };
   }, [currentFilters, viewMode, seenMode, config, t, handleAdd]);
 
-  const fetchData = useCallback(
+  // `whole` — every row at once, for the statistics' search on the device; the
+  // checklist always arrives whole.
+  const loadRows = useCallback(
     (
       filters: Filters | null,
       sort: string | null,
       search: string,
       page: number,
+      whole: boolean,
     ) => {
       const safeFilters = { ...filters };
 
@@ -247,23 +253,67 @@ const StatScreen = () => {
       safeFilters.seen =
         seenMode === "seen" ? true : seenMode === "unseen" ? false : null;
 
-      const response = config.fetch(safeFilters, sort, search, page);
+      const fetchRows =
+        whole && viewMode === "stats" ? fetchWholeStat : config.fetch;
+      const response = fetchRows(safeFilters, sort, search, page);
       if (!isFlatChecklist) return response;
 
-      // The plain list is the same response with its group headers dropped
-      // and sorted here: /myapi/checklist2/ answers in taxonomic order and in
-      // one page, so there is nothing to ask the server for.
+      // The plain list is the same response with its group headers dropped;
+      // arrangeChecklist sorts it.
       return response.then((res) => ({
         ...res,
-        results: sortChecklistSpecies(
-          (res.results as ChecklistItem[]).filter(
-            (row) => row.type === "species",
-          ),
-          sort,
+        results: (res.results as ChecklistItem[]).filter(
+          (row) => row.type === "species",
         ),
       }));
     },
     [seenMode, viewMode, config, isFlatChecklist],
+  );
+
+  const fetchData = useCallback(
+    (
+      filters: Filters | null,
+      sort: string | null,
+      search: string,
+      page: number,
+    ) => loadRows(filters, sort, search, page, false),
+    [loadRows],
+  );
+
+  const statSearch = useMemo(
+    () => ({
+      fetchAll: (
+        filters: Filters | null,
+        sort: string | null,
+        search: string,
+        page: number,
+      ) => loadRows(filters, sort, search, page, true),
+      filter: (items: (SpeciesItem | ChecklistItem)[], search: string) =>
+        filterStatSpecies(items as SpeciesItem[], search),
+    }),
+    [loadRows],
+  );
+
+  // Without a country only the observed species make a list (see loadRows).
+  const hasRowsToSearch =
+    !!currentFilters?.territory ||
+    (viewMode === "stats" && seenMode === "seen");
+
+  // /myapi/checklist2/ answers in taxonomic order and in one page, so there is
+  // nothing to ask the server for: sort and search run here, offline too.
+  const arrangeChecklist = useCallback(
+    (
+      items: (SpeciesItem | ChecklistItem)[],
+      sort: string | null,
+      search: string,
+    ) => {
+      const rows = items as ChecklistItem[];
+      return filterChecklistRows(
+        isFlatChecklist ? sortChecklistSpecies(rows, sort) : rows,
+        search,
+      );
+    },
+    [isFlatChecklist],
   );
 
   const handleBottomSheetMenu = useCallback(
@@ -412,19 +462,15 @@ const StatScreen = () => {
   }, [profile, currentFilters, currentSort, t]);
 
   // The share link points at the stats page; in checklist mode there is
-  // nothing to point at, and the menu disappears with its only row.
+  // nothing to point at, and the share icon disappears.
   const headerRightEnd = useMemo(
     () => [
-      overflowButton([
-        {
-          condition: viewMode === "stats",
-          label: t("share"),
-          icon: "share-social-outline",
-          onPress: () => {
-            void handleShare();
-          },
+      shareButton({
+        condition: viewMode === "stats",
+        onPress: () => {
+          void handleShare();
         },
-      ]),
+      }),
     ],
     [t, handleShare, viewMode],
   );
@@ -542,6 +588,22 @@ const StatScreen = () => {
         // the switch would keep showing the pages fetched for the tree.
         queryKeyExtra={
           viewMode === "checklist" ? (isFlatChecklist ? "flat" : "tree") : null
+        }
+        arrangeItems={viewMode === "checklist" ? arrangeChecklist : undefined}
+        searchOnDevice={viewMode === "stats" ? statSearch : undefined}
+        searchPlaceholder={hasRowsToSearch ? t("search_species_hint") : null}
+        // The search looks through the open tab only. Someone checking whether
+        // a bird is on their list shouldn't take "not among the observed" for
+        // "not in the country".
+        searchEmptyActions={
+          seenMode === "all" || !currentFilters?.territory
+            ? undefined
+            : [
+                {
+                  label: t("search_all_species"),
+                  onPress: () => setSeenMode("all"),
+                },
+              ]
         }
         numColumns={isPhotos ? PHOTO_GRID_COLUMNS : 1}
         staleTime={config.staleTime}

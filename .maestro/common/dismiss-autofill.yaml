@@ -23,10 +23,21 @@
 # appId is inert here — see common/back.yaml.
 appId: ${APP_ID}
 ---
-- waitForAnimationToEnd
 - runFlow:
     when:
-      visible:
-        id: ".*autofill_dialog_picker.*"
+      platform: Android
     commands:
-      - pressKey: Back
+      - waitForAnimationToEnd
+      # Asked as "is it absent?" — see "What a miss costs" in bootstrap.yaml.
+      - evalScript: ${output.autofillOpen = true}
+      - runFlow:
+          when:
+            notVisible:
+              id: ".*autofill_dialog_picker.*"
+          commands:
+            - evalScript: ${output.autofillOpen = false}
+      - runFlow:
+          when:
+            true: ${output.autofillOpen}
+          commands:
+            - pressKey: Back

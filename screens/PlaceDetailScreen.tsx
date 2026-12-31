@@ -1,9 +1,10 @@
-import { useLayoutEffect, useCallback, useMemo, useEffect } from "react";
+import { useLayoutEffect, useCallback, useMemo, useEffect, useRef } from "react";
 import { ObserveInteractiveMarker } from "expo-observe";
 import { View, Text, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
+import BottomSheet from "@gorhom/bottom-sheet";
 import Toast from "react-native-toast-message";
 
 import { useTheme, ThemeColors } from "../store/theme-context";
@@ -16,6 +17,7 @@ import StatCard from "../components/ui/StatCard";
 import FilterChips from "../components/Filters/FilterChips";
 import FailedEditBanner from "../components/Profile/FailedEditBanner";
 import PlaceReminderBlock from "../components/Place/PlaceReminderBlock";
+import NearbyPlaceSuggestion from "../components/Place/NearbyPlaceSuggestion";
 import { requestPushPermission } from "../hooks/usePushNotifications";
 
 import {
@@ -24,6 +26,7 @@ import {
   useUpdatePlace,
   useDeletePlace,
 } from "../hooks/Place/useOfflinePlace";
+import { useMergeSuggestion } from "../hooks/Place/usePlaceMerge";
 import * as placeRepository from "../hooks/repositories/placeRepository";
 import { runPlaceSync } from "../services/sync/placeSync";
 import { useFilters } from "../store/filters-context";
@@ -144,6 +147,14 @@ const PlaceDetailScreen = () => {
     );
   }, [place, updateMutation.mutate]);
 
+  const sheetRef = useRef<BottomSheet>(null);
+  // The reminder is the last thing in the sheet: at the resting height the iOS
+  // date wheel unfolds under the edge of the screen, and the tap looks lost.
+  // Left raised afterwards — the save button comes up below the wheel's place.
+  const handleReminderDateOpen = useCallback(() => {
+    sheetRef.current?.expand();
+  }, []);
+
   // The OS dialog is asked for here, at the moment the user wants the
   // reminder — the same rule as requestPushPermission's other callers. A
   // refusal still saves the moment: it reaches the user's other devices and
@@ -178,6 +189,7 @@ const PlaceDetailScreen = () => {
         onPress: () => navigation.navigate("PlaceEditor", { place }),
         icon: "create-outline" as const,
         disabled: !place || updateMutation.isPending,
+        accessibilityLabel: t("edit"),
         testID: "place-edit-button",
       },
     ],
@@ -205,6 +217,16 @@ const PlaceDetailScreen = () => {
       tag: `PlaceDetailScreen:deletePlace:${placeId}`,
     });
   }, [place, placeId, deleteMutation, navigation, confirmDelete]);
+
+  const { suggestion: mergeSuggestion, dismiss: dismissMergeSuggestion } =
+    useMergeSuggestion(place);
+
+  const handleMerge = useCallback(
+    (preselectedId?: number) => {
+      if (place) navigation.navigate("PlaceMerge", { place, preselectedId });
+    },
+    [place, navigation],
+  );
 
   const filtersOverride = useMemo(() => {
     if (!place) return null;
@@ -271,6 +293,14 @@ const PlaceDetailScreen = () => {
           onPress: handleWantToVisit,
         },
         {
+          // Nothing to merge until the server knows the place.
+          condition: !!place && place.id > 0,
+          label: t("merge_places_menu"),
+          icon: "git-merge-outline",
+          testID: "place-merge-button",
+          onPress: () => handleMerge(),
+        },
+        {
           label: t("delete_place"),
           icon: "trash-outline",
           danger: true,
@@ -280,7 +310,7 @@ const PlaceDetailScreen = () => {
         },
       ]),
     ],
-    [t, place, handleFavourite, handleWantToVisit, handleDelete],
+    [t, place, handleFavourite, handleWantToVisit, handleMerge, handleDelete],
   );
 
   useLayoutEffect(() => {
@@ -318,6 +348,7 @@ const PlaceDetailScreen = () => {
   // No pull-to-refresh here: a downward drag folds the sheet.
   return (
     <MapSheetLayout
+      sheetRef={sheetRef}
       testID="place-detail-sheet"
       fitContent
       mapProps={{ currentCoords: [lng, lat], showCoords: true }}
@@ -341,6 +372,20 @@ const PlaceDetailScreen = () => {
             failedEdit={{ message: place._syncError, createdAt: Date.now() }}
             onRetry={handleRetrySync}
             onDiscard={handleDiscardSync}
+          />
+        </View>
+      )}
+      {/* Above the numbers: below them its buttons end up under the fold of the
+          half-open sheet. */}
+      {mergeSuggestion && (
+        <View style={styles.mergeSuggestion}>
+          <NearbyPlaceSuggestion
+            nearest={mergeSuggestion}
+            others={[]}
+            isStrong
+            variant="merge"
+            onSelect={(neighbour) => handleMerge(Number(neighbour.value))}
+            onDismiss={dismissMergeSuggestion}
           />
         </View>
       )}
@@ -373,6 +418,7 @@ const PlaceDetailScreen = () => {
           reminderAt={place.visit_reminder_at}
           onSave={handleSaveReminder}
           disabled={updateMutation.isPending}
+          onDateOpen={handleReminderDateOpen}
         />
       )}
 
@@ -413,6 +459,11 @@ const stylesFn = (Colors: ThemeColors) =>
       color: Colors.textSecondary,
       marginTop: 2,
       lineHeight: 28,
+    },
+
+    mergeSuggestion: {
+      paddingHorizontal: H_PAD,
+      paddingBottom: H_PAD,
     },
 
     meta: {

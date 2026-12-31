@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { BottomSheetView } from "@gorhom/bottom-sheet";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { BottomSheet } from "../../services/bottomSheet";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import {
   formatTimeString,
   timeStringToDate,
@@ -140,14 +141,24 @@ const TimeChip = ({
   // Android has no inline picker: the component is a dialog, so it cannot live
   // inside the sheet the way the iOS spinner does. The native dialog is opened
   // straight from the chip instead.
-  const [androidPickerOpen, setAndroidPickerOpen] = useState(false);
+  //
+  // The state is the time the dialog was opened with; null while it is closed.
+  // It is fixed at opening, and onChange goes through a ref, because a `value`
+  // or `onChange` that changes under an open dialog makes the picker reset it
+  // to `value`, dropping the time just picked — see DateInput. An empty chip
+  // stands for "now", so here every re-render was such a change.
+  const [androidPickerTime, setAndroidPickerTime] = useState<Date | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   const handlePress = useCallback(() => {
     if (disabled) return;
     Haptics.selectionAsync();
 
     if (Platform.OS === "android") {
-      setAndroidPickerOpen(true);
+      setAndroidPickerTime(timeStringToDate(value ?? undefined));
       return;
     }
 
@@ -165,13 +176,13 @@ const TimeChip = ({
 
   const handleAndroidChange = useCallback(
     (event: DateTimePickerEvent, selectedDate: Date | undefined) => {
-      setAndroidPickerOpen(false);
+      setAndroidPickerTime(null);
       if (event.type === "set" && selectedDate) {
-        onChange(dateToTimeString(selectedDate));
+        onChangeRef.current(dateToTimeString(selectedDate));
         Haptics.selectionAsync();
       }
     },
-    [onChange],
+    [],
   );
 
   const handleClear = useCallback(() => {
@@ -184,6 +195,14 @@ const TimeChip = ({
       <Pressable
         onPress={handlePress}
         disabled={disabled}
+        {...nestedActions([
+          !!value &&
+            !disabled && {
+              name: "clear",
+              label: t("clear_time"),
+              onPress: handleClear,
+            },
+        ])}
         testID={testID}
         style={({ pressed }) => [
           styles.chip,
@@ -207,6 +226,7 @@ const TimeChip = ({
           <Pressable
             onPress={handleClear}
             hitSlop={8}
+            {...nestedButton(t("clear_time"))}
             testID={testID ? `${testID}-clear` : undefined}
           >
             <Ionicons
@@ -218,9 +238,9 @@ const TimeChip = ({
         ) : null}
       </Pressable>
 
-      {Platform.OS === "android" && androidPickerOpen && (
+      {Platform.OS === "android" && androidPickerTime && (
         <DateTimePicker
-          value={timeStringToDate(value ?? undefined)}
+          value={androidPickerTime}
           mode="time"
           is24Hour
           display="default"

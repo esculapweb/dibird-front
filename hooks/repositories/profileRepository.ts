@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "../../services/db/client";
 import { mutationQueueTable, profileTable } from "../../services/db/schema";
@@ -29,6 +29,7 @@ export const rowToProfile = (row: ProfileRow): Profile => ({
   private: row.private,
   private_diary: row.privateDiary,
   rating_push: row.ratingPush,
+  catalog_photos: row.catalogPhotos ?? null,
   registration_ip: row.registrationIp ?? "",
   timezone: row.timezone ?? "",
   territory: row.territory ?? null,
@@ -49,6 +50,7 @@ const toRow = (data: Profile, status: ProfileInsert["status"]): ProfileInsert =>
   privateDiary: data.private_diary,
   // A server that predates the field sends nothing: keep the default.
   ratingPush: data.rating_push ?? true,
+  catalogPhotos: data.catalog_photos ?? null,
   registrationIp: data.registration_ip,
   timezone: data.timezone,
   territory: data.territory ?? null,
@@ -86,6 +88,8 @@ export const applyLocalPatch = (patch: Partial<ProfileFormData>) => {
     if (patch.private !== undefined) fields.private = patch.private;
     if (patch.private_diary !== undefined) fields.privateDiary = patch.private_diary;
     if (patch.rating_push !== undefined) fields.ratingPush = patch.rating_push;
+    if (patch.catalog_photos !== undefined)
+      fields.catalogPhotos = patch.catalog_photos;
 
     tx.update(profileTable)
       .set({ ...fields, status: "pending", updatedAt: Date.now() })
@@ -277,7 +281,12 @@ export const discardMutation = (id: number) => {
 
 export const clearProfile = () => {
   db.transaction((tx) => {
-    tx.delete(profileTable).run();
+    // The condition matches every row and is still required: SQLite empties a
+    // table without calling the update hook when a DELETE has no WHERE
+    // (truncate optimization). useLiveQuery in profile-context listens to that
+    // hook, so without it the signed-out user's name and e-mail stayed on
+    // screen until a restart (Notion #555).
+    tx.delete(profileTable).where(isNotNull(profileTable.user)).run();
     tx.delete(mutationQueueTable)
       .where(inArray(mutationQueueTable.entity, [...PROFILE_ENTITIES]))
       .run();

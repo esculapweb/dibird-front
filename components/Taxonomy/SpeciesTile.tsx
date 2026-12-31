@@ -2,6 +2,7 @@ import { memo } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import { BirdSVG } from "../ui/Svgs";
@@ -39,6 +40,7 @@ const SpeciesTile = memo(
     onToggleSeen,
     testID,
   }: SpeciesTileProps) => {
+    const { t } = useTranslation();
     const { Colors } = useTheme();
     const styles = stylesFn(Colors);
     const uri = resolveTaxonImage(thumb);
@@ -99,6 +101,10 @@ const SpeciesTile = memo(
             onPress={onToggleSeen}
             hitSlop={8}
             style={styles.seenMark}
+            // The same name as the row's checkbox (ChecklistCard).
+            accessibilityRole="checkbox"
+            accessibilityLabel={t("species_observed")}
+            accessibilityState={{ checked: !!seen }}
             testID={testID ? `${testID}-seen` : undefined}
           >
             {seen ? (

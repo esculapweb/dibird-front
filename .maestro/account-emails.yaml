@@ -13,9 +13,12 @@
 # "The primary address receives..." hint and would check nothing.
 #
 # Cleans up after itself, and after a previous run that died: the extra address
-# is a fixed string, and the flow removes it up front if it is still there. The
-# primary address (the account's own, from .env.local) is never touched — the
-# server would refuse, and the whole batch logs in with it.
+# is a fixed string, and the flow removes it up front if it is still there. Fixed
+# per platform (EXTRA_EMAIL in run.sh): both accounts live on one backend, which
+# refuses an address another account already holds, so with a shared one a
+# leftover on iOS turned the Android run red. The primary address (the account's
+# own, from .env.local) is never touched — the server would refuse, and the whole
+# batch logs in with it.
 #
 # appId comes from run.sh (--env APP_ID).
 appId: ${APP_ID}
@@ -24,7 +27,12 @@ tags:
   - android
 ---
 # No clearState: session reuse, like every other signed-in flow.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -33,7 +41,8 @@ tags:
 - tapOn:
     id: "burger-menu-button"
 - waitForAnimationToEnd
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 # scrollUntilVisible, not a bare wait: `tapOn` does not scroll, and an
 # off-screen row is reported as "element not found". The Account section is
 # the first on the screen, so this is normally a no-op.
@@ -54,11 +63,18 @@ tags:
 # ---- leftovers from a run that died before its cleanup ----
 # Optional by construction: on a clean account there is no such row and the
 # whole block is skipped.
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.extraEmailLeft = true}
 - runFlow:
     when:
-      visible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+      notVisible: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
     commands:
-      - tapOn: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+      - evalScript: ${output.extraEmailLeft = false}
+- runFlow:
+    when:
+      true: ${output.extraEmailLeft}
+    commands:
+      - tapOn: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
       - extendedWaitUntil:
           visible: ".*Remove.*"
           timeout: 6000
@@ -66,7 +82,7 @@ tags:
       - tapOn:
           id: "bottom-sheet-confirm-button"
       - extendedWaitUntil:
-          notVisible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+          notVisible: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
           timeout: 15000
 
 # ---- the primary address offers nothing ----
@@ -89,7 +105,7 @@ tags:
 # moment it takes focus, as a dialog that swallows the paste and covers the
 # submit button — see common/dismiss-autofill.yaml.
 - runFlow: common/dismiss-autofill.yaml
-- setClipboard: "e2e-extra@example.com"
+- setClipboard: "${EXTRA_EMAIL}"
 - pasteText
 # Defocus before submitting — see common/credential-entry.yaml on why
 # hideKeyboard is avoided on this Input. The section heading above the field
@@ -102,7 +118,7 @@ tags:
 
 # It lands unconfirmed and not primary — the server sends a letter and waits.
 - extendedWaitUntil:
-    visible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+    visible: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
     timeout: 20000
 - assertVisible: "(Not verified|.*, Not verified,.*)"
 
@@ -110,7 +126,7 @@ tags:
 # "Make primary" must NOT be here: allauth would refuse to make an unverified
 # address primary, and the app mirrors that rule rather than discovering it
 # through an error toast.
-- tapOn: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+- tapOn: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
 - extendedWaitUntil:
     visible: ".*Resend confirmation.*"
     timeout: 6000
@@ -123,9 +139,15 @@ tags:
 - extendedWaitUntil:
     visible: ".*Confirmation email sent to.*"
     timeout: 20000
+# And wait it out: the toast sits at the bottom, above an open sheet, and on iOS
+# it covers the menu's "Remove" row for the 4s it is up. The row is still in the
+# element tree, so the tap below reports success while the toast swallows it.
+- extendedWaitUntil:
+    notVisible: ".*Confirmation email sent to.*"
+    timeout: 10000
 
 # ---- and remove it again ----
-- tapOn: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+- tapOn: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
 - extendedWaitUntil:
     visible: ".*Remove.*"
     timeout: 6000
@@ -142,7 +164,7 @@ tags:
 # Gone from the server's answer, not just from local state: the list is
 # refetched after the delete.
 - extendedWaitUntil:
-    notVisible: "(e2e-extra@example.com|.*, e2e-extra@example.com,.*)"
+    notVisible: "(${EXTRA_EMAIL}|.*, ${EXTRA_EMAIL},.*)"
     timeout: 20000
 # The account's own address survived it all.
 - assertVisible: "(Primary|.*, Primary,.*)"

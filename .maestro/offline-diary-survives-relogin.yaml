@@ -1,8 +1,9 @@
 # Device-level offline test: a record created offline must survive a logout
 # and a re-login by the same account.
 #
-# The branch under test is store/profile-context.tsx's account-switch check.
-# On every profile load it compares the freshly loaded profile.user against
+# The branch under test is the account-switch check, wipeIfUserChanged in
+# services/localUserData.ts. When a session starts it compares the user in the
+# access token against
 # lastLoggedInUserId (deliberately kept out of Logout()'s AsyncStorage wipe,
 # see util/storageHelper.ts) and, when the two differ, clears the local
 # observation/diary/place mirrors *and* the React Query cache. Getting that
@@ -10,8 +11,8 @@
 # unsynced work silently — which is exactly what a forced logout (a 401
 # routed through auth-context's logout) must never do.
 #
-# The decision itself is unit-tested (store/__tests__/profile-context.test.tsx,
-# "account switch detection"). What a unit test cannot show is that the row is
+# The decision itself is unit-tested (services/__tests__/localUserData.test.ts,
+# "prepareForSession"). What a unit test cannot show is that the row is
 # really still in sqlite afterwards and still drains through the mutation
 # queue. This flow asserts that against server truth: the diaries counter has
 # to end up exactly one above the baseline captured before the offline create,
@@ -23,9 +24,7 @@
 # has synced and lost its pending icon (list rows carry no testID).
 #
 # The mirror case — a *different* account signing in wipes everything — is
-# deliberately not here: it needs a third set of credentials, and the two in
-# .maestro/.env.local are one per platform precisely so the platforms can run
-# in parallel without fighting over the same data.
+# offline-account-switch.yaml.
 #
 # Like logout.yaml, this signs back in before it finishes; not for its own
 # sake (the assertions are done by then) but so the next flow in the batch
@@ -41,7 +40,12 @@ tags:
 # No clearState: session reuse — see offline-create-observation.yaml. The
 # local mutation-queue db isn't reset between flows either, so this flow's own
 # create->delete cycle must net to zero on its own.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 
 - runFlow: common/android-bootstrap.yaml
 
@@ -79,13 +83,6 @@ tags:
 - tapOn: ".*Location.*"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - back
-      - tapOn:
-          id: "diary-save-button"
 
 # Where the app lands after a create depends on the device (Notion #291, see
 # common/fresh-diary-species-list.yaml): without on-device dictation it goes
@@ -97,10 +94,17 @@ tags:
     visible:
       id: "modal-close-button|diary-voice-button"
     timeout: 25000
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.speciesListOpen = true}
 - runFlow:
     when:
-      visible:
+      notVisible:
         id: "modal-close-button"
+    commands:
+      - evalScript: ${output.speciesListOpen = false}
+- runFlow:
+    when:
+      true: ${output.speciesListOpen}
     commands:
       - tapOn:
           id: "modal-close-button"

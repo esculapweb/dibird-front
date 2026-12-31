@@ -31,6 +31,25 @@ export const createTestDb = (): BetterSQLite3Database<typeof schema> => {
   return db;
 };
 
+// The SQL `run` sends to the database. For what the resulting rows cannot show:
+// better-sqlite3 has no update hook, so a DELETE that expo-sqlite would not
+// report to useLiveQuery looks the same here as one that it would.
+export const sqlSentBy = (
+  db: BetterSQLite3Database<typeof schema>,
+  run: () => void,
+): string[] => {
+  const prepare = jest.spyOn(
+    (db as unknown as { $client: Database.Database }).$client,
+    "prepare",
+  );
+  try {
+    run();
+    return prepare.mock.calls.map(([source]) => source);
+  } finally {
+    prepare.mockRestore();
+  }
+};
+
 // Repository modules capture `db` via `import { db } from "../../services/db/client"`
 // once, when first evaluated. jest.setup.js globally mocks that module to
 // `{}` for every test, so any repository test needs a per-file override —

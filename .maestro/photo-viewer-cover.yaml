@@ -1,0 +1,130 @@
+# The full-screen photo viewer over one's own photo collection
+# (PHOTO_YEAR_PLAN.md): all photos of a species, choosing its cover, and the ways
+# on to the species and the observation.
+#
+# What only a device shows: the photos are swapped under the open viewer — it has
+# to start over on the first one, with a counter of the new set — and the viewer
+# is a native modal, which has to go before the next screen comes up.
+#
+# The photos are seeded by common/photo-viewer-cover.pre.sh, so run this through
+# `npm run e2e:*`, not bare `maestro test`; deleted by onFlowComplete.
+#
+# No takeScreenshot in here: a tap right after one gets lost
+# (RELEASE_CHECKLIST.md §1).
+#
+# appId comes from run.sh (--env APP_ID).
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runScript:
+      file: common/photo-cover-state.js
+      env:
+        ACTION: "cleanup"
+---
+- runScript:
+    file: common/photo-cover-state.js
+    env:
+      ACTION: "read"
+
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+
+- scrollUntilVisible:
+    element:
+      id: "photo-year-card-collection"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "photo-year-card-collection"
+# The seed went in behind the app's back, and the collection is cached for an
+# hour.
+- runFlow:
+    file: common/pull-to-refresh.yaml
+    env:
+      ANCHOR_ID: "photo-collection-header"
+- scrollUntilVisible:
+    element:
+      id: "photo-collection-tile-${output.cover.species}"
+    direction: DOWN
+    timeout: 10000
+
+# ---- all photos of the species ----
+- tapOn:
+    id: "photo-collection-tile-${output.cover.species}"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-frames"
+    timeout: 6000
+- tapOn:
+    id: "photo-viewer-frames"
+- extendedWaitUntil:
+    visible: "1 / 2"
+    timeout: 10000
+# It opens on the photo that is the cover already.
+- assertVisible:
+    id: "photo-viewer-is-cover"
+- assertNotVisible:
+    id: "photo-viewer-make-cover"
+
+# ---- the other one becomes the cover ----
+- swipe:
+    start: 85%, 50%
+    end: 15%, 50%
+    duration: 300
+- extendedWaitUntil:
+    visible: "2 / 2"
+    timeout: 6000
+- tapOn:
+    id: "photo-viewer-make-cover"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-is-cover"
+    timeout: 10000
+- runScript:
+    file: common/photo-cover-state.js
+    env:
+      ACTION: "changed"
+- tapOn:
+    id: "photo-viewer-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "photo-viewer-close"
+    timeout: 6000
+
+# ---- on to the observation, and to the species ----
+- tapOn:
+    id: "photo-collection-tile-${output.cover.species}"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-observation"
+    timeout: 6000
+- tapOn:
+    id: "photo-viewer-observation"
+- extendedWaitUntil:
+    visible:
+      id: "observation-edit-button"
+    timeout: 15000
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "photo-collection-tile-${output.cover.species}"
+    timeout: 10000
+- tapOn:
+    id: "photo-collection-tile-${output.cover.species}"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-species"
+    timeout: 6000
+- tapOn:
+    id: "photo-viewer-species"
+- extendedWaitUntil:
+    visible:
+      id: "species-photo-0"
+    timeout: 15000
+- assertNotVisible:
+    id: "photo-viewer-close"

@@ -14,7 +14,12 @@ tags:
   - ios
   - android
 ---
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 
 - runFlow: common/bootstrap.yaml
 
@@ -36,13 +41,6 @@ tags:
     id: "quick-action-diary"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "diary-save-button"
 # Creating a diary goes straight on to its first observation, with the
 # species list already open (DiaryDetailScreen's addObservation param) — unless
 # the device has dictation, then the app stays on the diary to offer it. Either
@@ -51,10 +49,17 @@ tags:
     visible:
       id: "modal-close-button|diary-voice-button"
     timeout: 8000
+# Asked as "is it absent?" — see "What a miss costs" in common/bootstrap.yaml.
+- evalScript: ${output.speciesListOpen = true}
 - runFlow:
     when:
-      visible:
+      notVisible:
         id: "modal-close-button"
+    commands:
+      - evalScript: ${output.speciesListOpen = false}
+- runFlow:
+    when:
+      true: ${output.speciesListOpen}
     commands:
       - tapOn:
           id: "modal-close-button"
@@ -71,13 +76,12 @@ tags:
 - tapOn: ".*Public.*"
 - tapOn:
     id: "diary-save-button"
-- runFlow:
-    when:
-      visible: "Reload"
-    commands:
-      - runFlow: common/back.yaml
-      - tapOn:
-          id: "diary-save-button"
+# The edit button, not only the text below: the editor shows that text as well,
+# so on its own it passes before the save has left the form.
+- extendedWaitUntil:
+    visible:
+      id: "diary-edit-button"
+    timeout: 10000
 - assertVisible: ".*Private.*"
 
 # ---- DELETE, online ----

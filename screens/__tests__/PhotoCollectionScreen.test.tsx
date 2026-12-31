@@ -15,6 +15,11 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../store/theme-context", () => ({
   useTheme: () => require("../mockTheme").mockUseTheme(),
 }));
+let mockProfile: { user: number; private?: boolean } = { user: 1 };
+jest.mock("../../store/profile-context", () => ({
+  useProfile: () => ({ profile: mockProfile }),
+}));
+jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 jest.mock("../../store/language-context", () => ({
   useLanguage: () => ({ language: "en" }),
 }));
@@ -49,7 +54,11 @@ jest.mock("../../services/sync/networkStatus", () => ({
   subscribeToReconnect: () => () => {},
 }));
 jest.mock("../../services/bottomSheet", () => ({
-  BottomSheet: { showContent: jest.fn() },
+  BottomSheet: {
+    showContent: jest.fn(),
+    showMenu: jest.fn(),
+    hide: jest.fn(),
+  },
 }));
 jest.mock("../../components/Filters/FilterSheetContent", () => ({
   __esModule: true,
@@ -95,6 +104,16 @@ const mockOpenSpecies = jest.fn();
 jest.mock("../../hooks/useOpenSpecies", () => ({
   useOpenSpecies: () => mockOpenSpecies,
 }));
+// The question itself is tested in hooks/Profile/__tests__; here only that the
+// screen asks it, and when.
+jest.mock("../../hooks/Profile/useCatalogPhotosConsent", () => ({
+  useCatalogPhotosConsent: () => ({
+    needsAnswer: mockNeedsAnswer,
+    answer: mockConsentAnswer,
+  }),
+}));
+let mockNeedsAnswer = false;
+const mockConsentAnswer = jest.fn();
 const mockShowErrorToast = jest.fn();
 jest.mock("../../hooks/useApiError", () => ({
   useApiError: () => ({ showErrorToast: mockShowErrorToast }),
@@ -113,6 +132,8 @@ jest.mock("@react-navigation/native", () => ({
   useFocusEffect: () => {},
 }));
 
+import { Platform, Share } from "react-native";
+import Toast from "react-native-toast-message";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
@@ -125,7 +146,11 @@ import {
   setPhotoAsCover,
 } from "../../util/fetches";
 import { track } from "../../services/analytics";
-import { createNavigationMock, createRouteMock } from "../test-utils";
+import {
+  createNavigationMock,
+  createRouteMock,
+  shareButton,
+} from "../test-utils";
 
 const mockNavigation = createNavigationMock();
 // Place and species are shared filters too, but not this screen's.
@@ -176,6 +201,8 @@ const renderScreen = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockSynced = { sort: "-date", search: "" };
+  mockProfile = { user: 1 };
+  mockNeedsAnswer = false;
   mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {});
   (fetchPhotoCollection as jest.Mock).mockResolvedValue(collection);
   (fetchPhotoCollectionMissing as jest.Mock).mockResolvedValue({
@@ -298,6 +325,76 @@ describe("PhotoCollectionScreen", () => {
 
     await act(async () => viewerAction("photo-viewer-species").onPress(0));
     expect(mockOpenSpecies).toHaveBeenCalledWith("cuckoo", "photo_collection");
+  });
+
+  describe("sharing", () => {
+    const originalOS = Platform.OS;
+    let shareSpy: jest.SpyInstance;
+    beforeEach(() => {
+      Platform.OS = "ios";
+      shareSpy = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction" } as never);
+    });
+    afterEach(() => {
+      Platform.OS = originalOS;
+    });
+    // ListScreen hands the header to the navigator through setOptions.
+    const headerRightEnd = () =>
+      (mockNavigation.setOptions as jest.Mock).mock.calls
+        .map(([options]) => options.headerRight)
+        .filter(Boolean)
+        .at(-1)().props.headerRightEnd;
+    const pressShare = () =>
+      act(async () =>
+        shareButton(headerRightEnd()).onPress(),
+      );
+
+    it("names the owner in the link to one's own collection", async () => {
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(shareSpy).toHaveBeenCalledWith({
+        url: expect.stringMatching(
+          /\/users\/photo\/1\/\?territory=7&o=-date&share=1$/,
+        ),
+      });
+    });
+
+    it("shares someone else's collection even from a private profile", async () => {
+      mockProfile = { user: 1, private: true };
+      mockRoute = createRouteMock("PhotoCollection", { profileId: 2 });
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(shareSpy).toHaveBeenCalledWith({
+        url: expect.stringContaining("/users/photo/2/"),
+      });
+    });
+
+    it("explains instead of sharing one's own while the profile is private", async () => {
+      mockProfile = { user: 1, private: true };
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await pressShare();
+
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({ text1: "profile_private" }),
+      );
+      expect(shareSpy).not.toHaveBeenCalled();
+    });
+
+    it("has nothing to share on the owner-only tab", async () => {
+      await renderScreen();
+      await screen.findByText("Cuckoo");
+      await fireEvent.press(screen.getByTestId("tab-missing"));
+
+      expect(headerRightEnd()).toEqual([
+        expect.objectContaining({ condition: false }),
+      ]);
+    });
   });
 
   describe("a species seen but not photographed", () => {
@@ -591,5 +688,62 @@ describe("PhotoCollectionScreen", () => {
       observationId: 101,
     });
     expect(track).toHaveBeenCalledWith("photo_collection_viewed", { own: false });
+  });
+
+  // `/users/photo/<id>/` names its owner, and navigation hands the id over as
+  // a string (Notion #525).
+  it("treats a link to one's own collection as one's own", async () => {
+    mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {
+      profileId: "1" as unknown as number,
+    });
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+
+    expect(fetchPhotoCollection).toHaveBeenCalledWith(undefined, expect.anything());
+    expect(screen.getByTestId("tab-missing")).toBeTruthy();
+    expect(track).toHaveBeenCalledWith("photo_collection_viewed", { own: true });
+  });
+});
+
+// For those who added their photos before the question existed, and those who
+// swiped the sheet away.
+describe("the question about showing the photos on species pages", () => {
+  it("is a card on one's own collection, and passes the answer on", async () => {
+    mockNeedsAnswer = true;
+    await renderScreen();
+
+    await fireEvent.press(await screen.findByTestId("catalog-photos-allow"));
+    expect(mockConsentAnswer).toHaveBeenLastCalledWith(true, "collection");
+
+    await fireEvent.press(screen.getByTestId("catalog-photos-decline"));
+    expect(mockConsentAnswer).toHaveBeenLastCalledWith(false, "collection");
+  });
+
+  it("is gone once answered", async () => {
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
+  });
+
+  it("is not asked on someone else's collection", async () => {
+    mockNeedsAnswer = true;
+    mockRoute = createRouteMock<{ profileId?: number }>("PhotoCollection", {
+      profileId: 77,
+    });
+    await renderScreen();
+    await screen.findByText("Cuckoo");
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
+  });
+
+  it("is not asked while there are no photos to show", async () => {
+    mockNeedsAnswer = true;
+    (fetchPhotoCollection as jest.Mock).mockResolvedValue({
+      count: 0,
+      rank: null,
+      results: [],
+    });
+    await renderScreen();
+    await act(async () => {});
+    expect(screen.queryByTestId("catalog-photos-card")).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import StatScreen from "../screens/StatScreen";
 import PlacesScreen from "../screens/PlacesScreen";
 import PlaceDetailScreen from "../screens/PlaceDetailScreen";
 import PlaceEditorScreen from "../screens/PlaceEditorScreen";
+import PlaceMergeScreen from "../screens/PlaceMergeScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import ObservationsScreen from "../screens/ObservationsScreen";
 import ActivityScreen from "../screens/ActivityScreen";
@@ -151,6 +152,19 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
           )}
         />
 
+        {/* Achievements — next to the profile: this too is about the user */}
+        <DrawerItem
+          label={t("achievements")}
+          labelStyle={{ color: Colors.textMain }}
+          onPress={() => {
+            navigation.closeDrawer();
+            navigation.navigate("Achievements");
+          }}
+          icon={({ color, size }) => (
+            <Ionicons name="ribbon-outline" color={color} size={size} />
+          )}
+        />
+
         {/* Community — navigated through the Stack */}
         <DrawerItem
           label={t("community")}
@@ -169,6 +183,7 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
         {/* Settings — navigated through the Stack */}
         <DrawerItem
           label={t("settings")}
+          testID="drawer-settings"
           labelStyle={{ color: Colors.textMain }}
           onPress={() => {
             navigation.closeDrawer();
@@ -399,6 +414,12 @@ const AppNavigator = () => {
         name="PlaceEditor"
         component={PlaceEditorScreen}
         options={{ title: t("new_place") }}
+      />
+
+      <Stack.Screen
+        name="PlaceMerge"
+        component={PlaceMergeScreen}
+        options={{ title: t("merge_places_title") }}
       />
 
       <Stack.Screen

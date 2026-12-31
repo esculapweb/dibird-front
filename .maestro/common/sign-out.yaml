@@ -1,0 +1,26 @@
+# Signs out through the drawer. Expects MainScreen, leaves Welcome on screen —
+# which means Navigation really swapped AppStack for AuthStack, not just that
+# the drawer closed. Works offline too: Logout() clears the tokens either way.
+#
+# logout.yaml, which tests exactly these steps, spells them out itself.
+#
+# appId is inert here — see common/back.yaml.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "burger-menu-button"
+    timeout: 10000
+- tapOn:
+    id: "burger-menu-button"
+- waitForAnimationToEnd
+- tapOn: ".*Logout.*"
+- extendedWaitUntil:
+    visible:
+      id: "bottom-sheet-confirm-button"
+    timeout: 4000
+- tapOn:
+    id: "bottom-sheet-confirm-button"
+- extendedWaitUntil:
+    visible: ".*Continue with email.*"
+    timeout: 20000

@@ -8,6 +8,7 @@ import { Config } from "../../constants/config";
 import { BottomSheet } from "../../services/bottomSheet";
 import { useTheme, ThemeColors } from "../../store/theme-context";
 import PhotoViewerModal from "../ui/PhotoViewerModal";
+import { nestedActions, nestedButton } from "../../util/nestedButton";
 import { ObservationPhoto, PhotoRatingStatus } from "../../types";
 
 // Photo year: the owner sees why a photo does not count (PHOTO_YEAR_PLAN.md)
@@ -100,6 +101,19 @@ const ObservationPhotos = ({
         return (
           <Pressable
             key={photo.id}
+            accessibilityLabel={[
+              t("photo_number", { number: index + 1 }),
+              uncountedKey && t(uncountedKey),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            {...nestedActions([
+              onRemove && {
+                name: "remove",
+                label: t("remove_photo"),
+                onPress: () => onRemove(photo),
+              },
+            ])}
             testID={`observation-photo-tile-${index}`}
             style={[styles.tile, readOnly && styles.viewTile]}
             onPress={() => {
@@ -150,6 +164,7 @@ const ObservationPhotos = ({
 
             {onRemove && (
               <Pressable
+                {...nestedButton(t("remove_photo"))}
                 testID={`observation-photo-remove-${index}`}
                 style={styles.remove}
                 onPress={() => onRemove(photo)}

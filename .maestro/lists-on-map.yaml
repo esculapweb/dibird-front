@@ -1,0 +1,105 @@
+# "Map" instead of "List" on the three screens that have it — observations,
+# diaries, places — and the way from a point on the map to the records of that
+# place.
+#
+# Nothing on a MapLibre map is in the accessibility tree, so a flow can only
+# tap a coordinate. The account has a single place (common/lists-on-map.pre.sh):
+# the map centres on it, and its dot is where the tap goes.
+#
+# The tiles are the local backend's; a map without them still draws the dot,
+# but the "connection timeout" plate over it means nothing to tap — that is the
+# usual reason for this flow to stop at "map-open-place-button".
+#
+# The choice between list and map is remembered per screen, for whoever is
+# signed in: it is put back to "List" at the end, on failure too.
+#
+# appId, PLATFORM: see run.sh.
+appId: ${APP_ID}
+tags:
+  - ios
+  - android
+onFlowComplete:
+  - runFlow:
+      when:
+        true: ${output.secondSignedIn === true}
+      commands:
+        - runFlow: common/bootstrap.yaml
+        - runFlow: common/lists-view.yaml
+        - runFlow: common/usual-account.yaml
+---
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- runFlow: common/bootstrap.yaml
+- runFlow:
+    file: common/switch-account.yaml
+    env:
+      EMAIL: e2e-lists-${PLATFORM}@dibird.test
+      PASSWORD: e2e-second-local-only
+
+# ---- observations: two at the place, so the point leads to the list ----
+- runFlow:
+    file: common/tap-map-point.yaml
+    env:
+      SECTION: Observations
+      SWITCH: observations-view
+      BUTTON: map-place-observations-button
+- assertVisible: ".*Show 2 observations.*"
+- tapOn:
+    id: "map-place-observations-button"
+# The list, narrowed to the place: the third observation is not at it.
+- extendedWaitUntil:
+    visible:
+      id: "list-header-badge-count"
+      text: "2"
+    timeout: 15000
+- assertVisible:
+    id: "observation-species-thumb-.*"
+- runFlow: common/back.yaml
+
+# ---- diaries: the only one opens itself ----
+- runFlow:
+    file: common/tap-map-point.yaml
+    env:
+      SECTION: Diaries
+      SWITCH: diaries-view
+      BUTTON: map-place-diaries-button
+- tapOn:
+    id: "map-place-diaries-button"
+- extendedWaitUntil:
+    visible: ".*E2E Map Diary.*"
+    timeout: 15000
+- assertNotVisible:
+    id: "diaries-view-map"
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "diaries-view-list"
+    timeout: 6000
+- runFlow: common/back.yaml
+
+# ---- places: to the page of the place ----
+- runFlow:
+    file: common/tap-map-point.yaml
+    env:
+      SECTION: Places
+      SWITCH: places-view
+      BUTTON: map-open-place-button
+- tapOn:
+    id: "map-open-place-button"
+- extendedWaitUntil:
+    visible:
+      id: "place-edit-button"
+    timeout: 15000
+- assertVisible: ".*E2E Map Place.*"
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "places-view-list"
+    timeout: 6000
+- runFlow: common/back.yaml
+
+- runFlow: common/lists-view.yaml
+- runFlow: common/usual-account.yaml
+- evalScript: ${output.secondSignedIn = false}

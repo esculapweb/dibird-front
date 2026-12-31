@@ -4,6 +4,10 @@ jest.mock("../../../store/theme-context", () => ({
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("@gorhom/bottom-sheet", () => {
   const { View } = require("react-native");
   return { BottomSheetView: View };
@@ -18,6 +22,7 @@ jest.mock("../AuthOptions", () => ({
   },
 }));
 
+import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import AuthGateSheet from "../AuthGateSheet";
@@ -28,6 +33,7 @@ const mockOnOpenDocument = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockInsets.bottom = 0;
 });
 
 const renderSheet = () =>
@@ -87,4 +93,16 @@ it("passes the email option straight through to the caller", async () => {
   authOptionsProps().onEmailPress();
 
   expect(mockOnEmailPress).toHaveBeenCalledTimes(1);
+});
+
+// Android's three-button bar is 48dp and lies over the sheet's bottom edge.
+it.each([
+  [0, 32],
+  [48, 48],
+])("keeps the last button clear of a %idp system bar", async (inset, expected) => {
+  mockInsets.bottom = inset;
+  await renderSheet();
+
+  const sheet = screen.getByTestId("auth-gate-cancel-button").parent!;
+  expect(StyleSheet.flatten(sheet.props.style).paddingBottom).toBe(expected);
 });

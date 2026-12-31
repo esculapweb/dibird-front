@@ -31,14 +31,16 @@ tags:
       ACTION: "read"
 
 # No clearState: session reuse — see offline-create-observation.yaml.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
 - runFlow: common/bootstrap.yaml
 
 # ---- Into the feed: a record link puts the list underneath the card ----
 - openLink: dibird://my/community/${output.feed.a}/
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible:
       id: "overflow-button"
@@ -122,7 +124,8 @@ tags:
     timeout: 10000
 - tapOn:
     id: "burger-menu-button"
-- tapOn: ".*Settings.*"
+- tapOn:
+    id: "drawer-settings"
 - scrollUntilVisible:
     element:
       text: ".*Blocked users.*"
@@ -147,9 +150,6 @@ tags:
 
 # ---- The feed gives back B and C, and A stays reported ----
 - openLink: dibird://my/community/${output.feed.b}/
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible:
       id: "overflow-button"

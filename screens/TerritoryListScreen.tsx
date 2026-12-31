@@ -8,9 +8,10 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import Layout from "../components/ui/Layout";
 import IconsHeader from "../components/ui/IconsHeader";
-import { overflowButton } from "../components/ui/overflowMenu";
+import { shareButton } from "../components/ui/overflowMenu";
 import ItemsList from "../components/ui/ItemsList";
 import SearchInput from "../components/ui/SearchInput";
+import SortLine from "../components/Sort/SortLine";
 import ErrorOverlay from "../components/Error/ErrorOverlay";
 import { ListSkeleton } from "../components/ui/Skeleton";
 import TerritoryRow from "../components/Territory/TerritoryRow";
@@ -91,24 +92,19 @@ const TerritoryListScreen = () => {
       title: title ?? t("countries"),
       headerRight: () => (
         <IconsHeader
-          onSortPress={openSortSheet}
           headerRightEnd={[
-            overflowButton([
-              {
-                // The picker is a transient sub-screen of the compare page,
-                // and the site has no URL for it.
-                condition: !pickerKey,
-                label: t("share"),
-                icon: "share-social-outline",
-                onPress: () => {
-                  const url = buildTerritoryListUrl(region, sort, search);
-                  track("share_tapped", { type: "territory_list" });
-                  void Share.share(
-                    Platform.OS === "ios" ? { url } : { message: url },
-                  );
-                },
+            shareButton({
+              // The picker is a transient sub-screen of the compare page,
+              // and the site has no URL for it.
+              condition: !pickerKey,
+              onPress: () => {
+                const url = buildTerritoryListUrl(region, sort, search);
+                track("share_tapped", { type: "territory_list" });
+                void Share.share(
+                  Platform.OS === "ios" ? { url } : { message: url },
+                );
               },
-            ]),
+            }),
           ]}
         />
       ),
@@ -116,7 +112,7 @@ const TerritoryListScreen = () => {
     // region and search belong here: the share button captures them, so
     // without them it keeps handing out the URL of the list as it was when
     // the screen opened.
-  }, [navigation, title, t, openSortSheet, pickerKey, sort, region, search]);
+  }, [navigation, title, t, pickerKey, sort, region, search]);
 
   const items = data?.pages.flatMap((page) => page.results) ?? [];
 
@@ -210,6 +206,7 @@ const TerritoryListScreen = () => {
               placeholder={t("search_country_hint")}
             />
             <RegionFilterChips value={region} onChange={setRegion} />
+            <SortLine sort={sort} onPress={openSortSheet} />
           </>
         }
       />

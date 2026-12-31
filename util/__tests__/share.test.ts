@@ -15,7 +15,12 @@ import Toast from "react-native-toast-message";
 import type { TFunction } from "i18next";
 import { track } from "../../services/analytics";
 import { buildShareUrl } from "../helpers";
-import { shareDiary, shareObservation } from "../share";
+import {
+  shareDiary,
+  shareObservation,
+  sharePhotoCollection,
+  sharePhotoRating,
+} from "../share";
 
 const t = ((key: string) => key) as unknown as TFunction;
 const originalOS = Platform.OS;
@@ -86,5 +91,48 @@ describe("shareDiary", () => {
 
     expect(buildShareUrl).toHaveBeenCalledWith("my/diary/3/", null, null);
     expect(shareSpy).toHaveBeenCalledWith({ message: "https://x/my/diary/3/" });
+  });
+});
+
+describe("the photo year", () => {
+  it("shares the rating's country, period and sort, not the shared place", async () => {
+    Platform.OS = "ios";
+    const date = { type: "year" as const, year: 2025 };
+    await sharePhotoRating({ territory: 7, date, place: 5, species: 9 }, "-last_update");
+
+    expect(buildShareUrl).toHaveBeenCalledWith(
+      "users/photo/",
+      { territory: 7, date },
+      "-last_update",
+    );
+    expect(shareSpy).toHaveBeenCalledWith({ url: "https://x/users/photo/?share=1" });
+    expect(track).toHaveBeenCalledWith("share_tapped", { type: "photo_rating" });
+  });
+
+  it("shares a collection under its owner's id", async () => {
+    Platform.OS = "android";
+    await sharePhotoCollection({ id: 2 }, t, null, "name");
+
+    expect(buildShareUrl).toHaveBeenCalledWith(
+      "users/photo/2/",
+      { territory: null, date: null },
+      "name",
+    );
+    expect(shareSpy).toHaveBeenCalledWith({
+      message: "https://x/users/photo/2/?share=1",
+    });
+    expect(track).toHaveBeenCalledWith("share_tapped", { type: "photo_collection" });
+  });
+
+  it("explains instead of sharing a private profile's collection", async () => {
+    await sharePhotoCollection({ id: 1, private: true }, t, null, null);
+
+    expect(Toast.show).toHaveBeenCalledWith({
+      type: "info",
+      text1: "profile_private",
+      text2: "profile_private_share_hint_photo_collection",
+    });
+    expect(shareSpy).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 });

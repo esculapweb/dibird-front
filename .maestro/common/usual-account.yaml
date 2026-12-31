@@ -1,0 +1,16 @@
+# Signs the current user out and the platform's account back in, for the flows
+# that signed in as somebody else. Expects MainScreen, ends on MainScreen.
+#
+# Belongs in onFlowComplete too, after common/bootstrap.yaml: a run that dies
+# while the other account is signed in would hand that session to every flow
+# after it.
+#
+# appId is inert here — see common/back.yaml.
+appId: ${APP_ID}
+---
+- runFlow: sign-out.yaml
+- runFlow: credential-entry.yaml
+- extendedWaitUntil:
+    visible:
+      id: "quick-action-observation"
+    timeout: 25000

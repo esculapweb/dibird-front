@@ -4,7 +4,12 @@ import i18n from "./i18n";
 import { track } from "./analytics";
 import { BottomSheet } from "./bottomSheet";
 import { hasShownErrorThisSession, logError } from "./errors";
-import { hasRouteKey, navigationRef, type RouteTree } from "./navigationRef";
+import {
+  currentRoute,
+  hasPendingPrompt,
+  promptAfterLeaving,
+  resetPromptMoment,
+} from "./promptMoment";
 import { openSupportEmail } from "../util/openSupportEmail";
 import { isE2eProfile } from "../util/e2eAccounts";
 import {
@@ -38,61 +43,10 @@ export const REVIEW_MIN_OBSERVATIONS = 3;
 export const REVIEW_MIN_LAUNCHES = 3;
 export const REVIEW_INTERVAL_MS = 120 * 24 * 60 * 60 * 1000;
 
-// The screen that created the observation is about to leave: the editor goes
-// back or replaces itself with the detail screen. The global sheet closes when
-// the screen it opened on leaves the stack (UniversalBottomSheet), so the
-// pre-prompt waits for that and then for the transition to settle.
-const SETTLE_MS = 600;
-// If the owner screen never leaves (an unexpected path), the moment is lost —
-// a prompt surfacing a minute later on an unrelated screen is no "moment of
-// success".
-const GIVE_UP_MS = 30_000;
-
-let pending = false;
-
 /** Tests only: module state outlives a single test. */
-export const resetReviewPromptState = (): void => {
-  pending = false;
-};
-
-const currentRoute = () =>
-  navigationRef.current?.isReady()
-    ? navigationRef.current.getCurrentRoute()
-    : undefined;
-
-const ownerIsGone = (ownerKey: string): boolean => {
-  const root = navigationRef.current?.getRootState() as RouteTree | undefined;
-  return !!root && !hasRouteKey(root, ownerKey);
-};
-
-const afterOwnerLeaves = (ownerKey: string, run: () => void): void => {
-  const nav = navigationRef.current;
-  if (!nav) {
-    pending = false;
-    return;
-  }
-
-  const settleThenRun = () => setTimeout(run, SETTLE_MS);
-
-  if (ownerIsGone(ownerKey)) {
-    settleThenRun();
-    return;
-  }
-
-  const unsubscribe = nav.addListener("state", () => {
-    if (!ownerIsGone(ownerKey)) return;
-    unsubscribe();
-    clearTimeout(giveUp);
-    settleThenRun();
-  });
-  const giveUp = setTimeout(() => {
-    unsubscribe();
-    pending = false;
-  }, GIVE_UP_MS);
-};
+export const resetReviewPromptState = resetPromptMoment;
 
 const showPrePrompt = (): void => {
-  pending = false;
   // Checked once more: an error toast may have appeared while the editor was
   // closing (a photo upload that failed after the record was saved).
   if (hasShownErrorThisSession()) return;
@@ -143,7 +97,7 @@ export const onObservationsCreated = async (
     // got the pre-prompt right after the onboarding (2026-12-22).
     if (owner?.name === "Onboarding") return;
     if (total < REVIEW_MIN_OBSERVATIONS) return;
-    if (pending || hasShownErrorThisSession()) return;
+    if (hasPendingPrompt() || hasShownErrorThisSession()) return;
     if ((await loadLaunchCount()) < REVIEW_MIN_LAUNCHES) return;
 
     const lastAskedAt = await loadReviewPromptAt();
@@ -151,12 +105,12 @@ export const onObservationsCreated = async (
       return;
     }
     if (!(await StoreReview.isAvailableAsync())) return;
-    if (pending || !ownerKey) return;
+    if (!ownerKey) return;
 
-    pending = true;
-    afterOwnerLeaves(ownerKey, showPrePrompt);
+    // False when another question got there first: this one waits for the next
+    // observation rather than replacing it on screen.
+    promptAfterLeaving(ownerKey, showPrePrompt);
   } catch (e) {
-    pending = false;
     logError(e, "reviewPrompt");
   }
 };

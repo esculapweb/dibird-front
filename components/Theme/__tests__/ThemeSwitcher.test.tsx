@@ -54,6 +54,15 @@ it("highlights the currently active option", async () => {
   );
 });
 
+it("names every option for a screen reader and marks the active one", async () => {
+  mockManualTheme("dark");
+  await render(<ThemeSwitcher />);
+
+  expect(screen.getByRole("button", { name: "auto", selected: false })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "light", selected: false })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "dark", selected: true })).toBeOnTheScreen();
+});
+
 describe("selecting an option", () => {
   it("calls toggleTheme(null) for auto", async () => {
     await render(<ThemeSwitcher />);

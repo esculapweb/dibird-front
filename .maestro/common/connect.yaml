@@ -24,22 +24,27 @@
 # depended on whichever address discovery happened to show — LAN vs a VPN
 # tunnel IP, which has flipped mid-session before.
 #
-# stopApp first is load-bearing on both platforms: every caller does launchApp
-# before this, so without it the link lands on the already-running chooser via
-# onNewIntent — which doesn't act on it — instead of a cold launch.
+# stopApp first is load-bearing on both platforms: on an app that is already
+# running (left by the previous flow, or just launched by a caller that needs
+# clearState or permissions) the link lands via onNewIntent — which doesn't act
+# on it — instead of a cold launch. It is also why callers don't launchApp for a
+# plain restart: that start would only be thrown away here.
+#
+# There is no tap on iOS's `Open in "DiBird (Dev)"?` prompt any more, though it
+# would swallow every tap underneath: run.sh approves the scheme on the
+# simulator before each run, so the prompt doesn't come up. As an optional tap
+# it cost 7s on every single connect, on Android too, where it never existed —
+# see "What a miss costs" in common/bootstrap.yaml.
+#
+# Leaves output.jsStarted behind: whether the JS came up at all.
 #
 # appId is inert here — see common/back.yaml.
 appId: ${APP_ID}
 ---
+- evalScript: ${output.jsStarted = false}
 - stopApp
 
 - openLink: "exp+dibird://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
-# iOS 26 can put an `Open in "DiBird (Dev)"?` system prompt in front of a
-# custom-scheme link, and it swallows every tap underneath while it is up.
-# Optional: it doesn't appear on every launch, nor on Android at all.
-- tapOn:
-    text: "Open"
-    optional: true
 # Metro takes a few seconds to reconnect — wait out the connecting toast
 # instead of racing it with a plain waitForAnimationToEnd.
 - extendedWaitUntil:
@@ -47,41 +52,90 @@ appId: ${APP_ID}
     timeout: 12000
 - waitForAnimationToEnd
 
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      # The dev-client's own onboarding tooltip, and its floating "Tools
-      # button" — both survive `clearState` and both sit on top of the app.
-      - tapOn:
-          text: "Continue"
-          optional: true
-      - waitForAnimationToEnd
-      - runFlow:
-          when:
-            visible: "Tools button"
-          commands:
-            - tapOn:
-                text: "Tools button"
-            - back
-
+# iOS: look away while the dev launcher hands the window over to the app,
+# 7-10s after the link. Reading the element tree at that very moment fails with
+# kAXErrorInvalidUIElement, which is a crash of the driver request, not a "not
+# found": `optional` and `retry` don't catch it and the flow is red. Any wait
+# below reads the tree ~10 times a second, so sooner or later one hits it (6
+# starts between 2026-12-25 and 12-29). A script is the only pause that doesn't
+# touch the screen. The app takes 8-10s to appear anyway, so this costs ~1s.
 - runFlow:
     when:
       platform: iOS
     commands:
-      # Nothing to dismiss on iOS any more: plugins/withDevMenuDefaults.js
-      # ships the dev menu's defaults with the build, so it no longer opens
-      # itself at launch and the floating gear isn't drawn at all. This flow
-      # used to open that menu and flip the "Tools button" switch off on every
-      # single run, since `launchApp: clearState` wipes the UserDefaults it
-      # was stored in.
-      #
-      # The assertion stays as the guard for exactly that arrangement: the
-      # gear sits on top of the header buttons underneath it (the observation
-      # editor's save button in particular), where every tap opens the dev
-      # menu instead of doing what the flow asked. A prebuild that lost the
-      # plugin would put it back silently — this fails here instead, several
-      # screens before the confusing part.
+      - evalScript: ${(() => { const end = Date.now() + 7500; while (Date.now() < end) {} })()}
+
+# Nobody may look at the screen before the JS has drawn anything: on a slow
+# start the budget of whatever comes next would be spent before the app exists
+# (Notion #491, 2026-11-08). toast-container is mounted at the root of App.tsx
+# on every screen, signed in or not, so it means "JS is running" and nothing
+# about where. Optional: the caller decides what an app that never started
+# means — bootstrap.yaml connects once more, the guest flows fail on their own
+# first assertion. The long timeout is only paid when something is broken.
+- extendedWaitUntil:
+    visible:
+      id: "toast-container"
+    timeout: 120000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "toast-container"
+    commands:
+      - evalScript: ${output.jsStarted = true}
+
+# The analytics question replaces the whole navigator until it is answered
+# (screens/AnalyticsConsentScreen.tsx), so after every clearState, and once on
+# an installation that has not seen it, it stands in front of any flow. Here and
+# not in bootstrap.yaml: the guest flows need it answered too. It is drawn in
+# the same render as toast-container above, so no wait of its own; and it is
+# asked "is it absent?", because that is the answer that comes at once (see
+# "What a miss costs" in bootstrap.yaml).
+#
+# Declined, unless the caller has set output.consentAnswer to "allow" — only
+# analytics-consent.yaml does. output.consentAsked tells it whether the question
+# was there.
+- evalScript: ${output.consentAsked = true}
+- runFlow:
+    when:
+      notVisible:
+        id: "analytics-consent-decline"
+    commands:
+      - evalScript: ${output.consentAsked = false}
+- runFlow:
+    when:
+      true: ${output.consentAsked}
+    commands:
+      - tapOn:
+          id: ${"analytics-consent-" + (output.consentAnswer || "decline")}
+      - extendedWaitUntil:
+          notVisible:
+            id: "analytics-consent-decline"
+          timeout: 10000
+
+# Nothing to dismiss: plugins/withDevMenuDefaults.js ships the dev menu's
+# defaults with the build, so on neither platform does it open itself at launch
+# (with its "Continue" onboarding) or draw its floating gear. This flow used to
+# do both by hand on every single run, since `launchApp: clearState` wipes the
+# preferences they were stored in.
+#
+# The assertions stay as the guard for exactly that arrangement: the gear sits
+# on top of the header buttons underneath it (the observation editor's save
+# button in particular), where every tap opens the dev menu instead of doing
+# what the flow asked. A prebuild that lost the plugin would put it back
+# silently — this fails here instead, several screens before the confusing
+# part. After the wait above, or they would pass on an app not drawn yet.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          notVisible: "Tools button"
+          timeout: 5000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
       - extendedWaitUntil:
           notVisible:
             id: "gearshape.fill"

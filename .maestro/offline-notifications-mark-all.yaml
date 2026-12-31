@@ -35,7 +35,12 @@ tags:
       EXPECTED: "2"
 
 # No clearState: session reuse — see offline-create-observation.yaml.
-- launchApp
+# Not launchApp: common/connect.yaml restarts the app anyway. This is the one
+# thing that launch was good for — it grants every permission by default.
+- setPermissions:
+    appId: com.dibird.app
+    permissions:
+      all: allow
 - runFlow: common/android-bootstrap.yaml
 
 - extendedWaitUntil:
@@ -73,7 +78,6 @@ tags:
 
 # ---- Still offline, fresh process: the read state is durable ----
 - stopApp
-- launchApp
 - runFlow: common/android-bootstrap.yaml
 
 - tapOn:
@@ -100,7 +104,6 @@ tags:
 # ---- Back online, fresh process: the queued mark-all is pushed ----
 - toggleAirplaneMode
 - stopApp
-- launchApp
 - runFlow: common/android-bootstrap.yaml
 
 # The push runs in the background of the launch; give it a few attempts

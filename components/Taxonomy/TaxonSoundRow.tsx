@@ -95,7 +95,12 @@ const TaxonSoundRow = ({ sound, isActive, onPlay }: TaxonSoundRowProps) => {
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>
-        <Pressable onPress={handlePress} hitSlop={8}>
+        <Pressable
+          onPress={handlePress}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={status.playing ? t("pause") : t("play")}
+        >
           <Ionicons
             name={status.playing ? "pause-circle" : "play-circle"}
             size={30}

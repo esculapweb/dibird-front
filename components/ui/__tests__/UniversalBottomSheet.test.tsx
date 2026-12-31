@@ -20,16 +20,24 @@ const mockInnerSnapToIndex = jest.fn();
 let capturedOnDismiss: (() => void) | undefined;
 let capturedOnChange: ((index: number) => void) | undefined;
 let capturedAccessible: boolean | undefined;
+let capturedKeyboardInputMode: string | undefined;
+let capturedTopInset: number | undefined;
 
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("@gorhom/bottom-sheet", () => {
   const React = require("react");
   const { View, TextInput } = require("react-native");
   return {
     __esModule: true,
-    BottomSheetModal: React.forwardRef((props: { children?: React.ReactNode; onDismiss?: () => void; onChange?: (index: number) => void; accessible?: boolean }, ref: React.Ref<unknown>) => {
+    BottomSheetModal: React.forwardRef((props: { children?: React.ReactNode; onDismiss?: () => void; onChange?: (index: number) => void; accessible?: boolean; android_keyboardInputMode?: string; topInset?: number }, ref: React.Ref<unknown>) => {
       capturedOnDismiss = props.onDismiss;
       capturedOnChange = props.onChange;
       capturedAccessible = props.accessible;
+      capturedKeyboardInputMode = props.android_keyboardInputMode;
+      capturedTopInset = props.topInset;
       React.useImperativeHandle(ref, () => ({
         present: mockInnerPresent,
         dismiss: mockInnerDismiss,
@@ -46,6 +54,7 @@ jest.mock("@gorhom/bottom-sheet", () => {
 });
 
 import { createRef } from "react";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import UniversalBottomSheet, { BottomSheetRef } from "../UniversalBottomSheet";
 import { navigationRef } from "../../../services/navigationRef";
@@ -123,6 +132,7 @@ const renderSheet = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockInsets.bottom = 0;
   jest.useFakeTimers();
   mockOnConfirm.mockResolvedValue(undefined);
   stateListeners.length = 0;
@@ -319,6 +329,20 @@ describe("confirm mode — no required input", () => {
     expect(screen.getByText("Are you sure?")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("bottom-sheet-cancel-button"));
     expect(mockInnerDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  // Android's three-button bar is 48dp and lies over the sheet's bottom edge:
+  // aiming at the last button minimised the app (caught on a device 2026-12-29).
+  it.each([
+    [0, 24],
+    [48, 48],
+  ])("keeps the last button clear of a %idp system bar", async (inset, expected) => {
+    mockInsets.bottom = inset;
+    const ref = await renderSheet();
+    await present(ref);
+
+    const container = screen.getByTestId("bottom-sheet-cancel-button").parent!;
+    expect(StyleSheet.flatten(container.props.style).paddingBottom).toBe(expected);
   });
 
   // The review pre-prompt's "Not really" is an answer, not a way out — but a
@@ -772,5 +796,20 @@ describe("accessibility", () => {
   it("keeps the sheet's contents reachable as their own elements", async () => {
     await renderSheet();
     expect(capturedAccessible).toBe(false);
+  });
+});
+
+// What the props do is up to gorhom and only shows on a device; see the
+// comments beside them for what each one broke (Notion #554).
+describe("keyboard", () => {
+  afterEach(() => {
+    mockInsets.top = 0;
+  });
+
+  it("has the sheet lifted above the keyboard, but not under the status bar", async () => {
+    mockInsets.top = 48;
+    await renderSheet();
+    expect(capturedKeyboardInputMode).toBe("adjustPan");
+    expect(capturedTopInset).toBe(48);
   });
 });

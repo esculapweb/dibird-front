@@ -56,6 +56,9 @@ includes `-dontoptimize`, which should be avoided»*
 
 ## Часть 1. Включить оптимизацию R8 → [Notion #470](https://app.notion.com/p/40e5501934238119a786d1cf47996f6b)
 
+**Плагин снят 28.12.2026** при переходе на Expo SDK 58 (часть 4.3): шаблон prebuild
+уже содержит `proguard-android-optimize.txt`. Ниже — как было на SDK 57.
+
 **СДЕЛАНО (16.11.2026):** `plugins/withAndroidR8Optimization.js` подключён в
 `app.config.js`. Проверено prebuild'ом в копии проекта на SDK 57 (шаблон всё ещё
 `proguard-android.txt`, AGP 8.12): в `app/build.gradle` стоит
@@ -238,6 +241,97 @@ R8 в full mode. Осталась только версия AGP — 8.12.0.
   AGP 9 включается сам. Сборку плагин не сломает: нужную строку он пропускает.
 - После сборки проверить `androidGradlePluginVersion` в AAB (команда — в
   «Verification») и повторить smoke-прогон из §1.3.
+
+### 4.3 Переход на Expo SDK 58 — журнал
+
+**Код готов (28.12.2026)**, в `staging`. Стало: Expo 58.1.5, RN 0.88.2, React 19.3.0,
+AGP 9.2.1, Gradle 9.4.1, Kotlin 2.2.0, compileSdk 37 / targetSdk 36 / minSdk 24, iOS от 16.4.
+
+- **Версия поднята до 27.01.0 сразу.** `runtimeVersion` = `appVersion`: OTA, собранный
+  на SDK 58 под версией 26.12.0, ушёл бы на бинарники SDK 57 и уронил их. Пока 26.12
+  жива, её OTA собирать только с `master`: там остаётся 26.12.0 на SDK 57.
+- **Снято:** `plugins/withAndroidR8Optimization.js` (см. 4.2), патч
+  `expo-modules-core` и `pinnedMainSession` (expo/expo#55262 вошёл в
+  expo-modules-core 58.2.4), `ios.enableSceneSupport` (на 58 ничего не делает),
+  исключение Reanimated в `expo.install.exclude`. `enableShrinkResourcesInReleaseBuilds`
+  оставлен: в шаблоне он выключен.
+- **Патч `expo-speech-recognition`** пересобран под 58.2.0, изменения те же.
+- **Firebase на iOS.** Плагин `@react-native-firebase/app` 24.1.1 не находит место
+  вставки в новом `AppDelegate.swift` и только предупреждает, а без
+  `FirebaseApp.configure()` аналитика не работает. Вызов вставляет
+  `plugins/withFirebaseConfigure.js`; если место вставки пропадёт, prebuild упадёт.
+  Предупреждение самого RNFirebase при prebuild ожидаемо. Плагин снять с RNFirebase
+  v27: она требует `useFrameworks: "dynamic"` для всех подов и Kotlin 2.4+, поэтому
+  сюда не вошла.
+- **`expo-location`** в `app.config.js` получил `locationFullAccuracyPermission: false`:
+  иначе плагин кладёт в Info.plist шаблонный `NSLocationTemporaryUsageDescriptionDictionary`.
+- **Jest:** резолвер Reanimated и мок одного модуля gesture-handler, причины — в
+  комментариях `jest.config.js` и `jest.setup.js`.
+
+Проверено локально: AGP и R8 full mode по содержимому release-APK, 15 холодных стартов
+release-APK без крашей, запуск release-сборки iOS в симуляторе, AndroidManifest после
+prebuild совпадает с SDK 57.
+
+**e2e iOS: 25 из 28 за первый полный прогон, 28 из 28 после исправлений (29.12.2026).**
+
+- `deeplink-active-session` — разовый сбой, повтор зелёный.
+- `account-emails` — не от SDK 58: на сборке SDK 57 падает там же. Тост «Confirmation
+  email sent…» 4 с закрывает строку «Remove» в открытом меню и забирает тап; флоу
+  теперь ждёт, пока тост исчезнет (29.12.2026).
+- `list-sort-persist` → [Notion #530](https://app.notion.com/p/4455501934238119bd22e1bbb522141a) — СДЕЛАНО (29.12.2026), ошибка доступности в приложении. При повторном
+  открытии `UniversalBottomSheet` подложка («Bottom sheet backdrop») пропадала из дерева
+  доступности: тап по ней работал, но VoiceOver и Maestro её не видели.
+  - **Причина.** Если `accessibilityViewIsModal` не задан, UIKit угадывает его сам:
+    полупрозрачная вьюха во весь экран считается затемнением, то есть модальной. Ответ
+    он запоминает на самой UIView (associated object `AXViewIsProbablyDimmingView`), а
+    Fabric эти UIView переиспользует. На втором открытии бывшая подложка становилась
+    контейнером шторки, оставалась «модальной» и скрывала соседа — новую подложку.
+    Проверено в lldb: указатели меняются местами, сброс запомненного значения сразу
+    возвращает подложку в дерево.
+  - **Исправление.** `patches/@gorhom+bottom-sheet+5.2.14.patch`: подложке явно задан
+    `accessibilityViewIsModal`. Тогда при переиспользовании вьюхи RN сам пишет `NO`, и
+    UIKit не угадывает. Снаружи проп не передать: `BottomSheetBackdrop` его не
+    пробрасывает. При обновлении gorhom патч пересобрать; `npx patch-package
+    @gorhom/bottom-sheet` 29.12.2026 падал на своём `npm install`, патч собран через
+    `npm pack` и `git diff`.
+  - Почему на SDK 57 не проявлялось, не проверено; вероятно, другой порядок
+    переиспользования вьюх.
+
+**e2e Android: 37 из 37** за один прогон (эмулятор, Debug-сборка, `--reset`), нативных
+крашей нет.
+
+**Сборки EAS 27.01.0 (29.12.2026)**, коммит `13a9b6f`: Android preview (APK, versionCode 21),
+в APK `androidGradlePluginVersion=9.2.1`; iOS production, сборка 24, отправлена в TestFlight.
+Preview для iOS не собран: в EAS нет подписи для `com.dibird.app.preview`, создать её можно
+только интерактивно, со входом в Apple.
+
+Android production — AAB, versionCode 22, тот же коммит: `androidGradlePluginVersion=9.2.1`,
+R8 в full mode (`isOptimizationsEnabled: true`, `isProGuardCompatibilityModeEnabled: false`).
+
+- **iPhone, сборка 24: проверено пользователем**, вход через Google и Apple работает.
+  События в Sentry приходят с обеих платформ.
+- **Android preview: вход через Google не работает, и это не от SDK 58.** `DEVELOPER_ERROR`
+  (REACT-NATIVE-1H): APK подписан ключом EAS (SHA-1 `AB:21:…:0E:06`), а в Firebase
+  зарегистрирован другой отпечаток. Поэтому вход проверяем на сборке из internal testing,
+  её подписывает Play.
+
+- **Android, сборка 22 из internal testing: проверено пользователем**, вход через Google
+  работает.
+
+СДЕЛАНО (29.12.2026).
+
+**Найдено на той же проверке: системная панель Android с тремя кнопками перекрывала низ
+шторок и вкладок** → [Notion #531](https://app.notion.com/p/4455501934238190a1a1c015641b90d6).
+СДЕЛАНО (29.12.2026), в сборки 22 и 24 не вошло. Приложение рисуется
+под панелью (edge-to-edge), её высота 48dp, а отступ снизу был меньше: в
+`UniversalBottomSheet` (все меню и подтверждения) и `ReportCommentSheet` — 24, в
+`AuthGateSheet` и `VoiceChecklistSheet` — 32, в `Tabs` — `insets.bottom - 8`, подписи
+вкладок срезались. Нажатие на край «Отмены» сворачивало приложение. Теперь отступ не меньше
+`insets.bottom`; вычитание 8 в `Tabs` оставлено только для iOS. Ошибка не от SDK 58: эти
+отступы те же в 26.12.0. На эмуляторе с жестами её не видно; включить три кнопки:
+`adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`.
+С ними e2e не гонять: `common/bootstrap.yaml` принимает системную кнопку «Back» за кнопку
+приложения.
 
 ---
 
